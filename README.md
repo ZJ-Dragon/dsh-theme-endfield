@@ -82,6 +82,7 @@ dsh plugin --profile web rm dsh-theme-endfield
 
 | 文档 | 内容 |
 | --- | --- |
+| [docs/codemap.md](docs/codemap.md) | 项目认知地图：系统边界、构建链、Host/Client 结构、偏好子系统、样式层与改动配方 |
 | [docs/design-language.md](docs/design-language.md) | 色板、令牌映射与对比度规则 |
 | [docs/features.md](docs/features.md) | 功能行为、默认值、存储键与边界情况 |
 | [docs/engineering-notes.md](docs/engineering-notes.md) | 算法、层叠、动画和性能实现说明 |
