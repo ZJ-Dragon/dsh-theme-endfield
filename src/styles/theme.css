@@ -651,6 +651,31 @@
       html:has([data-endfield-contour]) body > span[style*='--dsw-specific-sidebar-fill'] {
         background-color: transparent !important;
       }
+      /* ---------- 背景底色（06 调整 › 背景底色） ----------
+         A flat colour UNDER the whole page. Deliberately NOT 纸底色: that role
+         moves the app's paper / layer / overlay TOKENS (panels, cards, menus),
+         while this one paints the page base and clears the few opaque fills that
+         would otherwise cover it. The contour sheet draws ON TOP of this colour;
+         the two are independent, which is why the gate is a separate attribute.
+         WHY THE FILLS ARE CLEARED: the frame, the conversation columns, the
+         sidebar and the composer seat each paint an opaque bg-base/sidebar-fill,
+         so a body-level colour would be invisible under them — the same reason
+         the contour sheet has to neutralize them. The clear is gated on the
+         attribute, so with the role untouched not a single rule matches.
+         The frame TAKES the colour (rather than turning transparent) so the area
+         around the app still reads as the backdrop. */
+      body[data-endfield-backdrop] {
+        background-color: var(--edge-backdrop) !important;
+      }
+      body[data-endfield-backdrop] [class*='_frame'] {
+        background: var(--edge-backdrop) !important;
+      }
+      body[data-endfield-backdrop] [class*='_frame'] :is([class$='_centerCol'] [class$='_root'], [class$='_rightbarCol'], [class$='_sidebarCol']) {
+        background: transparent !important;
+      }
+      body[data-endfield-backdrop] [class*='_frame'] :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
+        background: transparent !important;
+      }
       /* Optional bounded frost. No full-window blur, nested filters or animation. */
       body[data-endfield-glass] {
         --edge-glass-fill: 248 247 240;

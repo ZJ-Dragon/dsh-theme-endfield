@@ -164,12 +164,12 @@ const buttons = nodes.filter((n) => n.type === 'button')
    credit readout) and the 11 audio rows. The count is asserted below against the
    rendered tree as well, so a row that exists in the page but not in this list
    still fails. */
-const ROW_KEYS = ['theme', 'palette', 'glass', 'radius', 'approval', 'contour', 'contour-anim', 'contour-trail', 'contour-renderer', 'contour-fps', 'contour-speed', 'contour-scroll-pause', 'scroll-anim', 'scroll-anim-level', 'watermark', 'watermark-persist', 'loader', 'thunder', 'thunder-anim', 'thunder-text', 'balance-capsule', 'balance-capsule-position', 'balance-capsule-sidebar-hide', 'balance-capsule-hover-hide', 'credit-display', 'audio', 'audio-boot', 'audio-start', 'audio-done', 'audio-volume', 'audio-attention', 'audio-fail', 'audio-source', 'audio-dir', 'audio-human', 'audio-diag', 'tune-accent', 'tune-caret', 'tune-focus', 'tune-ink', 'tune-paper', 'tune-line', 'tune-decor', 'tune-reset']
+const ROW_KEYS = ['theme', 'palette', 'glass', 'radius', 'approval', 'contour', 'contour-anim', 'contour-trail', 'contour-renderer', 'contour-fps', 'contour-speed', 'contour-scroll-pause', 'scroll-anim', 'scroll-anim-level', 'watermark', 'watermark-persist', 'loader', 'thunder', 'thunder-anim', 'thunder-text', 'balance-capsule', 'balance-capsule-position', 'balance-capsule-sidebar-hide', 'balance-capsule-hover-hide', 'credit-display', 'audio', 'audio-boot', 'audio-start', 'audio-done', 'audio-volume', 'audio-attention', 'audio-fail', 'audio-source', 'audio-dir', 'audio-human', 'audio-diag', 'tune-backdrop', 'tune-accent', 'tune-caret', 'tune-focus', 'tune-ink', 'tune-paper', 'tune-line', 'tune-decor', 'tune-reset']
 const rows = nodes.filter((n) => n.type === 'div' && n.props && ROW_KEYS.includes(n.props.key))
 const groups = (tree.children || []).filter((c) => c && c.type === 'div' && c.props && /^group-/.test(c.props.key))
 
-if (rows.length === 44) pass('panel has all 44 setting rows')
-else fail('expected 44 rows, found ' + rows.length)
+if (rows.length === 45) pass('panel has all 45 setting rows')
+else fail('expected 45 rows, found ' + rows.length)
 
 /* Count the rows the way the PAGE defines them. Since the folding subsections
    landed, a row is no longer a DIRECT child of its group container — it sits

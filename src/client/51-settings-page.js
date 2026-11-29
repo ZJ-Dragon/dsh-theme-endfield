@@ -1521,6 +1521,7 @@
             R.createElement('div', { key: 'group-tune' }, [
               groupTitle('06', 'groupTune', false),
               subSection('tune', 'subTune', tuneIsCustomised() ? t('tuneCustomised') : t('tuneDefault'), [
+                row('tune-backdrop', false, tuneRow('backdrop', 'tuneBackdropRow', 'tuneBackdropHint', true)),
                 row('tune-accent', false, tuneRow('accent', 'tuneAccentRow', 'tuneAccentHint', true)),
                 row('tune-caret', false, tuneRow('caret', 'tuneCaretRow', 'tuneCaretHint', false)),
                 row('tune-focus', false, tuneRow('focus', 'tuneFocusRow', 'tuneFocusHint', false)),

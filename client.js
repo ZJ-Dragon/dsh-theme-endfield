@@ -246,6 +246,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tintLine: '',
       tintLineBright: '100',
       tintLineAlpha: '100',
+      tintBackdrop: '',
+      tintBackdropBright: '100',
+      tintBackdropAlpha: '100',
       tintDecor: '100',
       approvalNative: '0',
     }
@@ -352,6 +355,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       'dsh-theme-endfield-tint-line': 'tintLine',
       'dsh-theme-endfield-tint-line-bright': 'tintLineBright',
       'dsh-theme-endfield-tint-line-alpha': 'tintLineAlpha',
+      'dsh-theme-endfield-tint-backdrop': 'tintBackdrop',
+      'dsh-theme-endfield-tint-backdrop-bright': 'tintBackdropBright',
+      'dsh-theme-endfield-tint-backdrop-alpha': 'tintBackdropAlpha',
       'dsh-theme-endfield-tint-decor': 'tintDecor',
       'dsh-theme-endfield-approval-native': 'approvalNative',
     }
@@ -1830,6 +1836,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     const TUNE_LINE_KEY = 'dsh-theme-endfield-tint-line'
     const TUNE_LINE_BRIGHT_KEY = 'dsh-theme-endfield-tint-line-bright'
     const TUNE_LINE_ALPHA_KEY = 'dsh-theme-endfield-tint-line-alpha'
+    const TUNE_BACKDROP_KEY = 'dsh-theme-endfield-tint-backdrop'
+    const TUNE_BACKDROP_BRIGHT_KEY = 'dsh-theme-endfield-tint-backdrop-bright'
+    const TUNE_BACKDROP_ALPHA_KEY = 'dsh-theme-endfield-tint-backdrop-alpha'
     const TUNE_DECOR_KEY = 'dsh-theme-endfield-tint-decor'
     const APPROVAL_NATIVE_KEY = 'dsh-theme-endfield-approval-native'
     /* The watermark strengths the stylesheet ships (theme.css: --edge-wm-alpha).
@@ -1842,7 +1851,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
        instead of remembering them per role. */
     const TUNE_VARS = [
       '--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper',
-      '--edge-caret', '--edge-focus-ring', '--edge-wm-alpha',
+      '--edge-caret', '--edge-focus-ring', '--edge-wm-alpha', '--edge-backdrop',
     ]
     const tuneIsDark = () => {
       if (typeof document === 'undefined' || document.body === null) return false
@@ -1895,13 +1904,18 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       ink: { hex: tuneReadHex(TUNE_INK_KEY), bright: tuneReadBright(TUNE_INK_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_INK_ALPHA_KEY) },
       paper: { hex: tuneReadHex(TUNE_PAPER_KEY), bright: tuneReadBright(TUNE_PAPER_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_PAPER_ALPHA_KEY) },
       line: { hex: tuneReadHex(TUNE_LINE_KEY), bright: tuneReadBright(TUNE_LINE_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_LINE_ALPHA_KEY) },
+      /* 背景底色: a flat colour UNDER everything (the contour sheet paints on top
+         of it, panels keep their own paper). Distinct from 纸底色, which moves the
+         app's paper/layer TOKENS — this one only paints the page base and clears
+         the opaque fills that would hide it. */
+      backdrop: { hex: tuneReadHex(TUNE_BACKDROP_KEY), bright: tuneReadBright(TUNE_BACKDROP_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_BACKDROP_ALPHA_KEY) },
       decor: tuneReadPct(TUNE_DECOR_KEY, 0, 100, 100),
     })
     /** Whether any role is actually tuned (used by the panel's status readout). */
     const tuneIsCustomised = () => {
       const tune = readTune()
       return tune.accent.hex !== '' || tune.caret.hex !== '' || tune.focus.hex !== ''
-        || tune.ink.hex !== '' || tune.paper.hex !== '' || tune.line.hex !== '' || tune.decor !== 100
+        || tune.ink.hex !== '' || tune.paper.hex !== '' || tune.line.hex !== '' || tune.backdrop.hex !== '' || tune.decor !== 100
     }
     /* The token layer is owned by 41-mount-tokens.js (one registration for the
        whole theme, disposed with the run). The tuner only asks it to rebuild,
@@ -1949,6 +1963,19 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         tuneVar(style, '--edge-accent-onpaper', tuneShade(accent, 85.5))
       } else {
         for (const name of ['--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper']) tuneVar(style, name, null)
+      }
+      /* 背景底色: the attribute is what gates the fill-clearing rules in the
+         stylesheet (the same shape as the approval switch), so it rides the same
+         body the inline variable does. Both halves are feature-detected for the
+         in-process test stand-ins. */
+      if (tune.backdrop.hex !== '') {
+        tuneVar(style, '--edge-backdrop', tuneWithAlpha(tuneShade(tune.backdrop.hex, tune.backdrop.bright), tune.backdrop.alpha))
+      } else {
+        tuneVar(style, '--edge-backdrop', null)
+      }
+      if (typeof document.body.setAttribute === 'function' && typeof document.body.removeAttribute === 'function') {
+        if (tune.backdrop.hex !== '') document.body.setAttribute('data-endfield-backdrop', '')
+        else document.body.removeAttribute('data-endfield-backdrop')
       }
       tuneVar(style, '--edge-caret', tune.caret.hex === '' ? null : tuneWithAlpha(tune.caret.hex, tune.caret.alpha))
       tuneVar(style, '--edge-focus-ring', tune.focus.hex === '' ? null : tuneWithAlpha(tune.focus.hex, tune.focus.alpha))
@@ -2024,6 +2051,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       ink: { hex: TUNE_INK_KEY, bright: TUNE_INK_BRIGHT_KEY, alpha: TUNE_INK_ALPHA_KEY },
       paper: { hex: TUNE_PAPER_KEY, bright: TUNE_PAPER_BRIGHT_KEY, alpha: TUNE_PAPER_ALPHA_KEY },
       line: { hex: TUNE_LINE_KEY, bright: TUNE_LINE_BRIGHT_KEY, alpha: TUNE_LINE_ALPHA_KEY },
+      backdrop: { hex: TUNE_BACKDROP_KEY, bright: TUNE_BACKDROP_BRIGHT_KEY, alpha: TUNE_BACKDROP_ALPHA_KEY },
       decor: { alpha: TUNE_DECOR_KEY },
     }
     const TUNE_NO_OPINION = { hex: '', bright: 100, alpha: 100 }
@@ -7196,6 +7224,31 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       html:has([data-endfield-contour]) body > span[style*='--dsw-specific-sidebar-fill'] {
         background-color: transparent !important;
       }
+      /* ---------- 背景底色（06 调整 › 背景底色） ----------
+         A flat colour UNDER the whole page. Deliberately NOT 纸底色: that role
+         moves the app's paper / layer / overlay TOKENS (panels, cards, menus),
+         while this one paints the page base and clears the few opaque fills that
+         would otherwise cover it. The contour sheet draws ON TOP of this colour;
+         the two are independent, which is why the gate is a separate attribute.
+         WHY THE FILLS ARE CLEARED: the frame, the conversation columns, the
+         sidebar and the composer seat each paint an opaque bg-base/sidebar-fill,
+         so a body-level colour would be invisible under them — the same reason
+         the contour sheet has to neutralize them. The clear is gated on the
+         attribute, so with the role untouched not a single rule matches.
+         The frame TAKES the colour (rather than turning transparent) so the area
+         around the app still reads as the backdrop. */
+      body[data-endfield-backdrop] {
+        background-color: var(--edge-backdrop) !important;
+      }
+      body[data-endfield-backdrop] [class*='_frame'] {
+        background: var(--edge-backdrop) !important;
+      }
+      body[data-endfield-backdrop] [class*='_frame'] :is([class$='_centerCol'] [class$='_root'], [class$='_rightbarCol'], [class$='_sidebarCol']) {
+        background: transparent !important;
+      }
+      body[data-endfield-backdrop] [class*='_frame'] :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
+        background: transparent !important;
+      }
       /* Optional bounded frost. No full-window blur, nested filters or animation. */
       body[data-endfield-glass] {
         --edge-glass-fill: 248 247 240;
@@ -9905,6 +9958,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
            the next (unthemed) mount would still be in "native" mode. */
         tuneClear()
         document.body.removeAttribute?.('data-endfield-approval')
+        /* Same reasoning for the 背景底色 gate: with the attribute left behind,
+           the next mount would paint a backdrop colour it no longer owns. */
+        document.body.removeAttribute?.('data-endfield-backdrop')
       }
       // The plate is styled by the theme stylesheet just torn down — an orphaned
       // plate would sit there as an unstyled black-less div, so drop it too.
@@ -10270,6 +10326,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       subTune: '颜色微调',
       tuneCustomised: '已微调',
       tuneDefault: '全部跟随主题',
+      tuneBackdropRow: '背景底色',
+      tuneBackdropHint: '页面最底层的纯色（等高线画在它上面）；面板与卡片保持自己的纸底',
       tuneAccentRow: '强调色',
       tuneAccentHint: '按钮填充、选中行、模式选择高亮、胶囊徽标；光标与焦点环默认跟它',
       tuneCaretRow: '光标',
@@ -10515,6 +10573,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       subTune: 'COLOUR',
       tuneCustomised: 'Customised',
       tuneDefault: 'All following the theme',
+      tuneBackdropRow: 'Backdrop',
+      tuneBackdropHint: 'A flat colour under the whole page — the contour sheet paints on top; panels and cards keep their own paper',
       tuneAccentRow: 'Accent',
       tuneAccentHint: 'Button fills, selected rows, model-menu highlight, capsule badges; caret and focus ring follow it by default',
       tuneCaretRow: 'Caret',
@@ -12088,6 +12148,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             R.createElement('div', { key: 'group-tune' }, [
               groupTitle('06', 'groupTune', false),
               subSection('tune', 'subTune', tuneIsCustomised() ? t('tuneCustomised') : t('tuneDefault'), [
+                row('tune-backdrop', false, tuneRow('backdrop', 'tuneBackdropRow', 'tuneBackdropHint', true)),
                 row('tune-accent', false, tuneRow('accent', 'tuneAccentRow', 'tuneAccentHint', true)),
                 row('tune-caret', false, tuneRow('caret', 'tuneCaretRow', 'tuneCaretHint', false)),
                 row('tune-focus', false, tuneRow('focus', 'tuneFocusRow', 'tuneFocusHint', false)),

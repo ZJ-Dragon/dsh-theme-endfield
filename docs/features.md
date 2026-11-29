@@ -8,7 +8,7 @@
 
 历史内存风格：这些开关最初存浏览器 `localStorage`。由于浏览器存储按「协议 + 主机 + 端口」的 origin 隔离，而 DSH Desktop 每次启动都在 127.0.0.1 绑定一个**随机临时端口**，端口一变 origin 就变，上次保存的设置永远读不到，表现为「重启后恢复默认」。已改用 DSH 官方的用户设置命名空间：
 
-- **DSH 0.2.0-rc.2 / 0.1.7-rc.1 及以后（当前）**：**Host 端（index.js）** 导出 schemastery `Config`，54 个字段全部 `.volatile()`——这两代都只把 volatile 字段投影成可编辑表单；命名空间就是本插件在 `cordis.patch.yml` 里那一行的 profile entry id（`theme-endfield`）。**浏览器端（client.js）** 用 `ctx.configForms.get('theme-endfield')` 读/写/订阅，值由 DSH 的设置服务写进 profile patch `<profile>/cordis.patch.yml`。另外 Host 会调用 `ctx.settings.configure({ auto: false }, ctx.fiber)` 告诉 DSH 本插件自带设置页，不要再自动生成一份。0.2 的这套接缝与 0.1.7 完全相同，本插件侧不需要改动；0.2 真正改掉的是三个**应用侧**细节（回合状态标签的类名与着色机制、右侧栏列名、插件卡片文案来源），见 [engineering-notes.md § DSH 0.2.0-rc.2](engineering-notes.md#dsh-020-rc2-上失效的三处应用侧钩子v116-已跟进)。
+- **DSH 0.2.0-rc.2 / 0.1.7-rc.1 及以后（当前）**：**Host 端（index.js）** 导出 schemastery `Config`，57 个字段全部 `.volatile()`——这两代都只把 volatile 字段投影成可编辑表单；命名空间就是本插件在 `cordis.patch.yml` 里那一行的 profile entry id（`theme-endfield`）。**浏览器端（client.js）** 用 `ctx.configForms.get('theme-endfield')` 读/写/订阅，值由 DSH 的设置服务写进 profile patch `<profile>/cordis.patch.yml`。另外 Host 会调用 `ctx.settings.configure({ auto: false }, ctx.fiber)` 告诉 DSH 本插件自带设置页，不要再自动生成一份。0.2 的这套接缝与 0.1.7 完全相同，本插件侧不需要改动；0.2 真正改掉的是三个**应用侧**细节（回合状态标签的类名与着色机制、右侧栏列名、插件卡片文案来源），见 [engineering-notes.md § DSH 0.2.0-rc.2](engineering-notes.md#dsh-020-rc2-上失效的三处应用侧钩子v116-已跟进)。
 - **≤ 0.1.5-rc.2（旧宿主，仍兼容）**：Host 通过 `ctx.settings.register('dsh-theme-endfield', schema)` 声明命名空间，由 `@deepseek-ai/dsh-settings-file` 落到 `<dshHome>/settings.yaml`；浏览器端用 `ctx.settingsScope` 的 `bind({ namespace, decode })` 读写。client 在找不到 `configForms` 时自动回落到这条路径。
 
 两代的落盘位置都由 DSH 决定（`$DSH_HOME` 或 `~/.dsh/...`），与浏览器 origin/端口无关，因此在 **dsh web（浏览器、固定/默认端口）** 和 **DSH Desktop（随机临时端口）** 两种运行方式下设置都能正确持久化——它们跑的都是 127.0.0.1 loopback 页面，DSH 会把连接解析为 `host` 持久化模式。
@@ -59,7 +59,8 @@
 | | 开始音仅认会话框 | 开 | `audioHumanOnly` |
 | | 自定义音效目录 | （空） | `audioSoundDir` |
 | | 诊断日志 | 关 | `audioDiag` |
-| 06 调整 | 强调色（颜色 / 亮度 / 不透明度） | 跟随主题 | `tintAccent` / `tintAccentBright` / `tintAccentAlpha` |
+| 06 调整 | 背景底色（颜色 / 亮度 / 不透明度） | 跟随主题 | `tintBackdrop` / `tintBackdropBright` / `tintBackdropAlpha` |
+| | 强调色（颜色 / 亮度 / 不透明度） | 跟随主题 | `tintAccent` / `tintAccentBright` / `tintAccentAlpha` |
 | | 光标（颜色 / 不透明度） | 跟随主题 | `tintCaret` / `tintCaretAlpha` |
 | | 焦点环（颜色 / 不透明度） | 跟随主题 | `tintFocus` / `tintFocusAlpha` |
 | | 文字墨色（颜色 / 亮度 / 不透明度） | 跟随主题 | `tintInk` / `tintInkBright` / `tintInkAlpha` |
@@ -369,6 +370,7 @@
 
 | 角色 | 作用面 | 可用维度 |
 | --- | --- | --- |
+| 背景底色 `tintBackdrop*` | **纯背景**：页面最底层的那一块颜色，等高线画在它上面；不动纸底令牌，面板与卡片保持自己的纸色 | 颜色、亮度、不透明度 |
 | 强调色 `tintAccent*` | 按钮填充、选中行、模式选择高亮、胶囊徽标；光标与焦点环的默认来源 | 颜色、亮度、不透明度 |
 | 光标 `tintCaret*` | 输入框里的插入竖线（默认浅色用墨、深色用强调） | 颜色、不透明度 |
 | 焦点环 `tintFocus*` | 键盘 Tab 的 2px 外环（默认是强调色的可用替代色） | 颜色、不透明度 |
@@ -384,6 +386,7 @@
 
 边界与取舍：
 
+- **背景底色不是「纸底色」**：纸底色改的是 app 的纸/层/弹层令牌（面板、卡片、菜单），背景底色只画页面最底层，并把挡住它的几块不透明填充（app frame、会话列、右栏、侧栏、输入区遮罩）清成透明——和等高线层让位的方式一致。两者可以同时开：等高线本身就画在这块底色上。
 - 不透明度作用在「角色画出来的那个颜色」上（实心填充、光标、焦点环、令牌本身）。`--edge-accent-rgb` 那 ~30 处 wash 仍然跟**色相**走、保有自己的设计透明度——否则整块版面会一起变淡。
 - 等高线的描边 alpha 在 JS 表里，不在 CSS：装饰强度直接缩放该调色板的 alpha 字节（worker 收到的是同一份 frame 颜色，两条渲染路径一致）。
 - 微调不会自动保对比度：把强调色调到 60% 不透明度是用户的决定。给「文字墨色 / 纸底色」单独调节就是为了让人把对比度调回来。

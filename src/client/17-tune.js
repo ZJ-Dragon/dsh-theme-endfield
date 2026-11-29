@@ -54,6 +54,9 @@
     const TUNE_LINE_KEY = 'dsh-theme-endfield-tint-line'
     const TUNE_LINE_BRIGHT_KEY = 'dsh-theme-endfield-tint-line-bright'
     const TUNE_LINE_ALPHA_KEY = 'dsh-theme-endfield-tint-line-alpha'
+    const TUNE_BACKDROP_KEY = 'dsh-theme-endfield-tint-backdrop'
+    const TUNE_BACKDROP_BRIGHT_KEY = 'dsh-theme-endfield-tint-backdrop-bright'
+    const TUNE_BACKDROP_ALPHA_KEY = 'dsh-theme-endfield-tint-backdrop-alpha'
     const TUNE_DECOR_KEY = 'dsh-theme-endfield-tint-decor'
     const APPROVAL_NATIVE_KEY = 'dsh-theme-endfield-approval-native'
     /* The watermark strengths the stylesheet ships (theme.css: --edge-wm-alpha).
@@ -66,7 +69,7 @@
        instead of remembering them per role. */
     const TUNE_VARS = [
       '--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper',
-      '--edge-caret', '--edge-focus-ring', '--edge-wm-alpha',
+      '--edge-caret', '--edge-focus-ring', '--edge-wm-alpha', '--edge-backdrop',
     ]
     const tuneIsDark = () => {
       if (typeof document === 'undefined' || document.body === null) return false
@@ -119,13 +122,18 @@
       ink: { hex: tuneReadHex(TUNE_INK_KEY), bright: tuneReadBright(TUNE_INK_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_INK_ALPHA_KEY) },
       paper: { hex: tuneReadHex(TUNE_PAPER_KEY), bright: tuneReadBright(TUNE_PAPER_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_PAPER_ALPHA_KEY) },
       line: { hex: tuneReadHex(TUNE_LINE_KEY), bright: tuneReadBright(TUNE_LINE_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_LINE_ALPHA_KEY) },
+      /* 背景底色: a flat colour UNDER everything (the contour sheet paints on top
+         of it, panels keep their own paper). Distinct from 纸底色, which moves the
+         app's paper/layer TOKENS — this one only paints the page base and clears
+         the opaque fills that would hide it. */
+      backdrop: { hex: tuneReadHex(TUNE_BACKDROP_KEY), bright: tuneReadBright(TUNE_BACKDROP_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_BACKDROP_ALPHA_KEY) },
       decor: tuneReadPct(TUNE_DECOR_KEY, 0, 100, 100),
     })
     /** Whether any role is actually tuned (used by the panel's status readout). */
     const tuneIsCustomised = () => {
       const tune = readTune()
       return tune.accent.hex !== '' || tune.caret.hex !== '' || tune.focus.hex !== ''
-        || tune.ink.hex !== '' || tune.paper.hex !== '' || tune.line.hex !== '' || tune.decor !== 100
+        || tune.ink.hex !== '' || tune.paper.hex !== '' || tune.line.hex !== '' || tune.backdrop.hex !== '' || tune.decor !== 100
     }
     /* The token layer is owned by 41-mount-tokens.js (one registration for the
        whole theme, disposed with the run). The tuner only asks it to rebuild,
@@ -173,6 +181,19 @@
         tuneVar(style, '--edge-accent-onpaper', tuneShade(accent, 85.5))
       } else {
         for (const name of ['--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper']) tuneVar(style, name, null)
+      }
+      /* 背景底色: the attribute is what gates the fill-clearing rules in the
+         stylesheet (the same shape as the approval switch), so it rides the same
+         body the inline variable does. Both halves are feature-detected for the
+         in-process test stand-ins. */
+      if (tune.backdrop.hex !== '') {
+        tuneVar(style, '--edge-backdrop', tuneWithAlpha(tuneShade(tune.backdrop.hex, tune.backdrop.bright), tune.backdrop.alpha))
+      } else {
+        tuneVar(style, '--edge-backdrop', null)
+      }
+      if (typeof document.body.setAttribute === 'function' && typeof document.body.removeAttribute === 'function') {
+        if (tune.backdrop.hex !== '') document.body.setAttribute('data-endfield-backdrop', '')
+        else document.body.removeAttribute('data-endfield-backdrop')
       }
       tuneVar(style, '--edge-caret', tune.caret.hex === '' ? null : tuneWithAlpha(tune.caret.hex, tune.caret.alpha))
       tuneVar(style, '--edge-focus-ring', tune.focus.hex === '' ? null : tuneWithAlpha(tune.focus.hex, tune.focus.alpha))
@@ -248,6 +269,7 @@
       ink: { hex: TUNE_INK_KEY, bright: TUNE_INK_BRIGHT_KEY, alpha: TUNE_INK_ALPHA_KEY },
       paper: { hex: TUNE_PAPER_KEY, bright: TUNE_PAPER_BRIGHT_KEY, alpha: TUNE_PAPER_ALPHA_KEY },
       line: { hex: TUNE_LINE_KEY, bright: TUNE_LINE_BRIGHT_KEY, alpha: TUNE_LINE_ALPHA_KEY },
+      backdrop: { hex: TUNE_BACKDROP_KEY, bright: TUNE_BACKDROP_BRIGHT_KEY, alpha: TUNE_BACKDROP_ALPHA_KEY },
       decor: { alpha: TUNE_DECOR_KEY },
     }
     const TUNE_NO_OPINION = { hex: '', bright: 100, alpha: 100 }

@@ -38,7 +38,7 @@ DSH profile (例：web)
 │
 ├─ Host 进程（Node）
 │   require('dsh-theme-endfield') → index.js
-│     ├─ Config        54 个 .volatile() 字符串字段 → ctx.settings 投影成表单
+│     ├─ Config        57 个 .volatile() 字符串字段 → ctx.settings 投影成表单
 │     │                 用户改动经 ctx.configEditor 写回 <profile>/cordis.patch.yml
 │     ├─ 音频引擎      lib/audio.js：事件 → 解析 wav → 派生播放器子进程
 │     └─ HTTP 路由     /theme-endfield/balance、/theme-endfield/audio/*
@@ -131,7 +131,7 @@ lib/slots.js + lib/tone.js ─► build-sounds.js ──► sounds/*.wav (5 个)
 | 片段 | 职责 | 关键点 |
 | --- | --- | --- |
 | `00-shell-head.js` | 模块头、两个顶层 `require`（`lib/audio.js`、`lib/slots.js`） | 必须保持普通 CommonJS |
-| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 54 个字段的默认值与极性都在这一处 |
+| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 57 个字段的默认值与极性都在这一处 |
 | `11-schema-specs.js` | 两个 schemastery 拼写、`SCHEMA_SOURCE`/`SCHEMA_MODE` 诊断位 | — |
 | `12-schema-resolution.js` | 候选根扫描（`resolutionRoots` / `processSeeds` / `pushLayout`）、`hasVolatile`、`hasVolatileMarker`、`selectBuilder` 所需的候选表 | 约 80 ms 的**求值期**成本会放大启动竞态，故有 fast-path + 进程级 Symbol 缓存 |
 | `13-schema-build.js` | `selectBuilder` / `loadSchemastery` / `buildSchemaWith` / `buildSchema` / `const Config = buildSchema(true)` | **`Config` 必须在模块求值期就存在** |
@@ -214,14 +214,14 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 | # | 片段 | 装了什么 / 声明了什么 |
 | --- | --- | --- |
 | 1 | `00-shell-head.js` | 模块壳、`SHEET_MARKER`、`insertCss`、幂等闸门、`apply()` 开场、取 `theme` |
-| 2 | `10-prefs-store.js` | 偏好命名空间常量、**54 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
+| 2 | `10-prefs-store.js` | 偏好命名空间常量、**57 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
 | 3 | `11-prefs-fields.js` | 音频/余额相关的 key、URL、阈值、读取器、`previewSlot` |
 | 4 | `12-attention.js` | 三个注意力锚点、`reportAttention`、**偏好运行时状态**（`prefsLocal`、`prefsDirty`、`prefsScope`…） |
 | 5 | `13-transport.js` | 双 transport 选择、`prefsGet` / `prefsSubscribe` / `prefsEmit` / `prefsMarkSettled` |
 | 6 | `14-durable-gate.js` | 写入门、dirty 回放、settle watch、boot 报告、`rebindPrefs(0)`、store 的 `ctx.effect`、圆角/玻璃同步 |
 | 7 | `15-palette.js` | 五套配色的 class 表、`activePalette()`（**从 DOM 读**）、`syncPaletteClass` |
 | 8 | `16-watermark.js` | 水印挂载点/层叠/透明度、**页面级 MutationObserver**（顺带驱动等高线与滚动动画重挂） |
-| 9 | `17-tune.js` | 颜色微调的取值模型/颜色数学/写入门 + 审批弹窗形态的 body 属性 |
+| 9 | `17-tune.js` | 颜色微调的取值模型/颜色数学/写入门；背景底色与审批形态的 body 属性 |
 | 10 | `20-contour.js` | 等高线内核：地形生成、marching squares、路径缝合、绘制、DPR/密度/扫描边界、Worker 切换、循环与拆除 |
 | 11 | `21-contour-worker.embed.js` | 内嵌 worker 源（生成物） |
 | 12 | `22-contour-visibility.js` | `visibilitychange` → 暂停/恢复 |
@@ -283,7 +283,7 @@ Client 侧 `acquisition` 先找 `configForms`（0.1.7 上 legacy 服务根本不
 ### 6.2 值模型与两张表
 
 - 所有字段都是**字符串**：默认开的存 `'1'`、读 `!== '0'`；默认关的存 `'0'`、读 `=== '1'`；枚举字段存固定字面量。
-- `PREFS_KEY_TO_FIELD`（55 条映射，覆盖 54 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
+- `PREFS_KEY_TO_FIELD`（58 条映射，覆盖 57 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
 - `PREFS_FIELD_TO_LEGACY_KEY` 是它的反推（只对真有旧拼写的复合字段），用于**修复已被写坏的老存档**。
 
 ### 6.3 读路径
@@ -440,7 +440,7 @@ prefsSet(key, value)
 `locale` **只在服务存在时才声明**：声明了 namespace 却没有 locale face 会让 `ui-renderer` 抛 `SlotAssemblyError`——一个没有 locale 插件的组合会从「设置页是中文」变成「设置页崩溃」。没有 locale 服务时 `t` 回落 zh 字典，再回落 key 本身（宁可显示 key，也不显示空白行）。
 
 ### 8.11 颜色微调与审批弹窗形态（`17-tune.js` + `41-mount-tokens.js` + 设置页 06 组）
-开关：17 个字段（六个颜色角色 × 颜色/亮度/不透明度 + 装饰强度）与 `approvalNative`，默认全是「没有意见」（`''` / `'100'`），
+开关：20 个字段（七个颜色角色 × 颜色/亮度/不透明度 + 装饰强度）与 `approvalNative`，默认全是「没有意见」（`''` / `'100'`），
 所以升级本身不改任何像素。
 值模型：`tint<Role>` 是 `#rrggbb` 或空；`Bright` 60–140；`Alpha` 0–100；非法值一律回落「跟随主题」。
 应用分两层：
@@ -678,5 +678,6 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | **slot** | 音效槽位：`boot` / `turn-start` / `turn-done` / `attention` / `turn-fail` |
 | **颜色微调 / tune** | 叠在配色之上的逐角色覆盖（颜色 / 亮度 / 不透明度），不是配色本身；重置 = 交还配色 |
 | **装饰强度 / decor** | 唯一作用于水印与等高线描边的透明度旋钮 |
+| **背景底色 / backdrop** | `body[data-endfield-backdrop]`：页面最底层的纯色；与等高线层、纸底令牌各自独立，挡住它的不透明填充会被清掉 |
 | **原生形态 / native approval** | `body[data-endfield-approval='native']`：审批弹窗回到 DSH 自己的形状，颜色仍归主题 |
 | **落款** | 雷霆大字下方那行萨卡兹字形 |

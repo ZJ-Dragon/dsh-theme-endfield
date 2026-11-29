@@ -111,6 +111,9 @@ const FIELD_DEFAULTS = {
   tintLine: '',
   tintLineBright: '100',
   tintLineAlpha: '100',
+  tintBackdrop: '',
+  tintBackdropBright: '100',
+  tintBackdropAlpha: '100',
   tintDecor: '100',
   approvalNative: '0',
 }
@@ -173,6 +176,9 @@ const KEY_TO_FIELD = {
   'dsh-theme-endfield-tint-line': 'tintLine',
   'dsh-theme-endfield-tint-line-bright': 'tintLineBright',
   'dsh-theme-endfield-tint-line-alpha': 'tintLineAlpha',
+  'dsh-theme-endfield-tint-backdrop': 'tintBackdrop',
+  'dsh-theme-endfield-tint-backdrop-bright': 'tintBackdropBright',
+  'dsh-theme-endfield-tint-backdrop-alpha': 'tintBackdropAlpha',
   'dsh-theme-endfield-tint-decor': 'tintDecor',
   'dsh-theme-endfield-approval-native': 'approvalNative',
 }

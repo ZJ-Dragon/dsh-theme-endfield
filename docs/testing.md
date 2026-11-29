@@ -295,6 +295,7 @@ npm run test:scroll                   # node test/scroll-anim.test.js
 
 - 强调色的颜色 × 亮度 × 不透明度合成到 `--edge-accent` / `-rgb` / `-deep`；光标与焦点环独立于强调色；装饰强度把水印
   alpha 按百分比缩放（0.13 → 0.065）。
+- 背景底色：`--edge-backdrop` 合成颜色与不透明度、body 写 `data-endfield-backdrop`、app frame 铺上该色而侧栏/会话列的不透明填充被清成透明；未微调时属性与变量都不存在、frame 保持 app 自己的底色。
 - 墨 / 纸 / 描边走 **token 层重注册**（`--dsw-alias-label-primary` / `-bg-base` / `-border-l1` 真的变了），且一次微调只多一层注册。
 - 未微调时 `--edge-accent` 回到配色表的值、焦点环回到样式表默认值、body 上**没有**内联属性——这条是「重置 = 交还配色」的证明。
 - 审批形态两种状态都测：native 时 body 带 `data-endfield-approval="native"`、面板 `position: static`（主题的 fixed 白条规则全部失配）但卡片仍是主题纸底；默认时面板 `position: fixed` + `z-index: 1000`。只测一边等于没测——开关失效的两种方向都会漏。

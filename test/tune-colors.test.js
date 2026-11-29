@@ -44,12 +44,17 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
   .plainfield{border:0;padding:4px}
   [data-approval-key]{display:flex;align-items:center}
   [data-approval-key] > [class*='_card']{padding:10px;background:#f5f5f0}
+  .Xyz_frame{position:relative;background:#e8e8e2}
+  .Xyz_centerCol{position:relative}
+  .Xyz_root{background:#ffffff}
+  .Xyz_sidebarCol{background:#f2f2ec}
 </style></head><body>
   <div role="menu">
     <div class="XyZ_searchRow"><div class="XyZ_search"><input id="q" role="searchbox" aria-label="搜索模型"></div></div>
   </div>
   <input id="bare" class="plainfield" role="searchbox" aria-label="bare">
   <div data-approval-key="k1"><div class="AbC123_card">approval</div></div>
+  <div class="Xyz_frame"><div class="Xyz_centerCol"><div class="Xyz_root">conversation</div></div><div class="Xyz_sidebarCol">sidebar</div></div>
 </body></html>`
 
 let failures = 0
@@ -101,6 +106,7 @@ async function main() {
       tintFocus: '#00aaff', tintFocusAlpha: '60',
       tintInk: '#112233', tintInkBright: '100', tintInkAlpha: '100',
       tintPaper: '#fafafa', tintLine: '#333333',
+      tintBackdrop: '#112233', tintBackdropBright: '100', tintBackdropAlpha: '60',
       tintDecor: '50',
       approvalNative: '1',
     })
@@ -144,6 +150,20 @@ async function main() {
     const registrations = await browser.evaluate('window.__tokens.length')
     if (registrations >= 2) pass('一次微调触发了一次 token 层重注册（不是第二层叠加上去）')
     else fail('expected the token layer to be re-registered, saw ' + registrations + ' registration(s)')
+
+    /* ---------------- 背景底色（纯背景，不是等高线、也不是纸底令牌） ---------------- */
+    const backdropVar = await browser.evaluate(cssVar('--edge-backdrop'))
+    if (backdropVar === 'rgba(17, 34, 51, 0.600)') pass('背景底色合成到 --edge-backdrop（颜色 + 不透明度）')
+    else fail('--edge-backdrop expected rgba(17, 34, 51, 0.600), got ' + JSON.stringify(backdropVar))
+    const backdropAttr = await browser.evaluate("document.body.hasAttribute('data-endfield-backdrop')")
+    if (backdropAttr) pass('背景底色开启时写 data-endfield-backdrop（样式表据此铺满 frame 并清掉不透明填充）')
+    else fail('backdrop attribute should be present when a backdrop colour is set')
+    const frameBg = await browser.evaluate("getComputedStyle(document.querySelector('.Xyz_frame')).backgroundColor")
+    if (frameBg === 'rgba(17, 34, 51, 0.6)') pass('app frame 铺上背景底色（页面外框也是同一色）')
+    else fail('frame background expected rgba(17, 34, 51, 0.6), got ' + frameBg)
+    const sidebarBg = await browser.evaluate("getComputedStyle(document.querySelector('.Xyz_sidebarCol')).backgroundColor")
+    if (sidebarBg === 'rgba(0, 0, 0, 0)') pass('侧栏/会话列的不透明填充被清掉，底色连成一片')
+    else fail('sidebar should be transparent under a backdrop, got ' + sidebarBg)
 
     /* ---------------- approval: native shape ---------------- */
     const nativeAttr = await browser.evaluate("document.body.getAttribute('data-endfield-approval')")
@@ -200,6 +220,13 @@ async function main() {
     /* The stylesheet declares the light-mode default; an untuned page must show
        THAT value, which proves the inline property was removed rather than
        written back as an opaque copy of it. */
+    const resetBackdrop = await browser.evaluate("document.body.hasAttribute('data-endfield-backdrop')")
+    if (resetBackdrop === false) pass('未微调时不写背景底色属性（默认底色与之前一致）')
+    else fail('backdrop attribute should be absent by default')
+    const resetFrame = await browser.evaluate("getComputedStyle(document.querySelector('.Xyz_frame')).backgroundColor")
+    if (resetFrame === 'rgb(232, 232, 226)') pass('未微调时 frame 保持 app 自己的底色')
+    else fail('untuned frame background expected the page default, got ' + resetFrame)
+
     const resetRing = await browser.evaluate(cssVar('--edge-focus-ring'))
     if (resetRing === '#4176e6') pass('未微调时焦点环回到样式表默认值（内联属性被移除，不是写回同色）')
     else fail('untuned --edge-focus-ring expected the stylesheet default #4176e6, got ' + JSON.stringify(resetRing))
@@ -214,7 +241,7 @@ async function main() {
     if (shade === '#404040') pass('tuneShade 按 50% 缩放通道')
     else fail('tuneShade expected #404040, got ' + shade)
     const writeKey = await browser.evaluate("Object.keys(window.__exports.__tune.TUNE_WRITE).join(',')")
-    if (writeKey === 'accent,caret,focus,ink,paper,line,decor') pass('TUNE_WRITE 覆盖全部七个可调角色')
+    if (writeKey === 'accent,caret,focus,ink,paper,line,backdrop,decor') pass('TUNE_WRITE 覆盖全部八个可调角色')
     else fail('TUNE_WRITE roles wrong: ' + writeKey)
   } finally {
     await browser.close()

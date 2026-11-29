@@ -183,6 +183,9 @@ const FIELD_DEFAULTS = {
   tintLine: '',              // 描边 —— 分隔线与 1px 关键线
   tintLineBright: '100',
   tintLineAlpha: '100',
+  tintBackdrop: '',          // 背景底色 —— 页面最底层的纯色（等高线画在它上面）
+  tintBackdropBright: '100',
+  tintBackdropAlpha: '100',
   tintDecor: '100',          // 装饰强度 —— 水印与等高线描边的不透明度
   // 审批弹窗形态：'0' = 终末地全屏白条（默认），'1' = DSH 自己的对话框（颜色仍跟主题）
   approvalNative: '0',

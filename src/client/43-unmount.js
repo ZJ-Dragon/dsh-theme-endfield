@@ -23,6 +23,9 @@
            the next (unthemed) mount would still be in "native" mode. */
         tuneClear()
         document.body.removeAttribute?.('data-endfield-approval')
+        /* Same reasoning for the 背景底色 gate: with the attribute left behind,
+           the next mount would paint a backdrop colour it no longer owns. */
+        document.body.removeAttribute?.('data-endfield-backdrop')
       }
       // The plate is styled by the theme stylesheet just torn down — an orphaned
       // plate would sit there as an unstyled black-less div, so drop it too.
