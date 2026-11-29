@@ -333,6 +333,32 @@ if (/\[class\*='turnStatus'\]/.test(src)) {
   pass('no dead [turnStatus] selector remains (0.2 moved the label to _running)')
 }
 
+/* --- 4b. the client module registration id must BE the package name ---
+   client-modules keys its factory table by the id passed to
+   window.__ModuleLoader__.load (a trailing "/client" is stripped), and the boot
+   graph row is the PACKAGE NAME. A bundle that registers under any other string
+   still executes without error, but never registers: the page reports
+   `client-modules: could not load "<pkg>": ... loaded without registering "<pkg>"
+   via __ModuleLoader__.load` and the theme simply never mounts.
+   That is not hypothetical — renaming the package to a scope left this id on the
+   old name, and the only symptom was a console line plus a missing theme. */
+const pkgName = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).name } catch (e) { return null }
+})()
+const regMatch = /__ModuleLoader__\.load\(\{\s*id:\s*"([^"]+)"/.exec(src)
+if (regMatch === null) {
+  fail('cannot find __ModuleLoader__.load({ id: "…" }) in client.js — the module loader contract changed')
+} else {
+  const regId = regMatch[1].replace(/\/client$/, '')
+  if (pkgName !== null && regId === pkgName) {
+    pass('client module registers as the package name ("' + pkgName + '")')
+  } else {
+    fail('client module registers as "' + regMatch[1] + '" but package.json name is "' + String(pkgName) + '"\n      '
+      + '-> client-modules looks the factory up by PACKAGE NAME, so the bundle loads and never registers '
+      + '(the page reports "loaded without registering"); keep the id equal to the package name')
+  }
+}
+
 /* --- 5. 雷霆大字 must resolve the CURRENT session from the live contract ---
    Regression guard for a shipped bug: 「雷霆大字在新版本失效了」. This file used to
    read the current session as `sessions.list.getSnapshot().current`, and the

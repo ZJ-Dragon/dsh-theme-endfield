@@ -112,6 +112,14 @@ const CASES = [
       '$1\n      {'),
     expect: /braces unbalanced/,
   },
+  {
+    name: 'the client module registers under a name that is not the package name (theme loads, never registers)',
+    /* The real incident: renaming the package to a scope left
+       __ModuleLoader__.load's id on the old name. Nothing throws; client-modules
+       just reports "loaded without registering" and the theme is absent. */
+    mutate: (s) => s.replace(/id: "@zj-dragon\/dsh-theme-endfield",/, 'id: "dsh-theme-endfield",'),
+    expect: /but package\.json name/,
+  },
   /* --- palette guards. Each of the three below is a failure mode the palette
      refactor introduced the possibility of, so each is proved to be caught. --- */
   {

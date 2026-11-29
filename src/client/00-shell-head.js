@@ -22,7 +22,7 @@
  * 通过 `dsh plugin --profile web add @zj-dragon/dsh-theme-endfield` 安装挂载。
  */
 window.__ModuleLoader__.load({
-	id: "dsh-theme-endfield",
+	id: "@zj-dragon/dsh-theme-endfield",
 	factory: (require) => {
 		var module = { exports: {} };
 		var exports = module.exports;

@@ -486,6 +486,8 @@ prefsSet(key, value)
 20. 强调色是 hex；只有 `--edge-accent-rgb` 是通道列表。
 21. 颜色微调只能写内联 `--edge-*` 或重新注册 token 层：**不许**用样式表去覆盖 app 内联的 `--dsw-*`（压不过），也不许另建第二层 token 注册。
 22. 审批弹窗的每条主题规则都必须闸在 `body:not([data-endfield-approval='native'])` 之下；默认形态的断言与原生形态的断言都要存在，只测一边等于没测。
+23. `client.js` 里 `window.__ModuleLoader__.load({ id })` 的 id 必须**等于 `package.json` 的 name**（client-modules 按包名找 factory；不一致时 bundle 照常执行但永不注册，界面只少一个主题）。`check.js` 钉住这一条，`selftest` 证明它会失败。
+24. 任何写进 YAML 的包名只要以 `@` 开头就必须加引号：YAML 的 plain scalar 不能以 `@` 起始，裸写会让整个 profile patch 解析失败、Host 启动即 fatal。
 
 ---
 
@@ -586,6 +588,9 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | 隐藏的 700 ms 空转 | 重启动画首帧 `dt=0` | 首帧推进一个标称步长 |
 | 胶囊两端是椭圆 | 宿主根上 `corner-shape: superellipse(1.5)` | 需要圆就显式 `corner-shape: round` |
 | 圆角模式下「搜索模型」输入框出现方框描边 | 聚焦环画在 `input` 上，可见的圆角框是它外层的容器 | 环画在容器上（`:focus-within`），内层 `input` 的环被后代选择器压掉 |
+| DSH 启动即崩：`failed to parse overlay … bad indentation` | 把 scoped 包名裸写进 profile 的 `cordis.patch.yml`（`@` 是 YAML 保留起始字符） | 含 `@` / `#` 的标量一律加引号；改 profile 前先用解析器验一遍 |
+| 主题整个消失，控制台只有一行 `loaded without registering "<包名>"` | 包名改成 scoped 后，`client.js` 的 `__ModuleLoader__.load` id 还停在旧名 | id 必须等于包名；`check.js` 现在守着，改名前 CI 就会红 |
+| 改 profile 文件的那一刻，正在跑的会话被杀掉 | profile 的 patch 是运行时文件：改写触发热重载，Host 重启会终止当前会话 | 改 profile 前先确认不在关键会话里；或改完立刻重启一次，不要边跑边改 |
 | 写「没有容器时」的回退规则却完全不生效 | `:has()` 嵌套在另一个 `:has()` 里是**非法选择器**，整条规则被丢弃且无报错 | 用后代选择器表达「在容器里」，用单层 `:has()` 表达「存在容器」 |
 
 > 方法论层面的坑同样记录在案：命中测试判断不了 `pointer-events:none` 的层叠与 `border-radius`；视觉模型的文字描述不能作为颜色结论；虚拟时间会快进过要拍的那一帧；注入式自检必须断言注入生效。详见 `docs/engineering-notes.md` 的「验证方法论」。
@@ -637,7 +642,8 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 8. **文档漂移（重要）**：README 仍说 `test:ci` 是「减去三项」，实际只减两项；`engineering-notes.md` 里若干历史小节的字段数与分组数是当时的快照（现为 **54 字段 / 6 组 10 子节**，以 `FIELD_DEFAULTS` 与设置页实现为准）。§10.5 另有完整清单。
 9. 在本仓库直接 `require('./index.js')` 时 `Config === undefined`（仓库里没有 node_modules，schemastery 不可达）——这是**预期**的降级路径，不是 bug；真实安装环境里它由宿主的 schemastery 构建。
 10. 少量注释带旧函数名：`src/client/15-palette.js` 末尾仍写着 `syncPalette()`，实际机制已改为 `20-contour.js` 在 `body` 上的属性 MutationObserver + `contourRefresh(false)`——读注释时不要去找不存在的函数。
-11. 分发身份有两套名字，别混：npm 包名是 `@zj-dragon/dsh-theme-endfield`，而 profile entry id 是 `theme-endfield`、旧设置命名空间是 `dsh-theme-endfield`（后者只用于 legacy 回落与 UI 键前缀）。改包名时必须同步 `cordis.patch.yml` 的 `name`——CI 的 `check-patch-yml.js` 现在从 `package.json` 读期望值，不同步会直接红。
+11. **profile 的 `cordis.patch.yml` 不是仓库文件**：它在运行时被 DSH 读取并热重载，改它等于重启 Host、会杀掉正在跑的会话；而格式错误会让 Host 启动即 fatal（DSH 会把坏文件隔离成 `cordis.patch.yml.bak-*` 再写一份最小的）。改这种文件前先本地解析校验。
+12. 分发身份有两套名字，别混：npm 包名是 `@zj-dragon/dsh-theme-endfield`，而 profile entry id 是 `theme-endfield`、旧设置命名空间是 `dsh-theme-endfield`（后者只用于 legacy 回落与 UI 键前缀）。改包名时必须同步 `cordis.patch.yml` 的 `name`——CI 的 `check-patch-yml.js` 现在从 `package.json` 读期望值，不同步会直接红。
 
 ---
 

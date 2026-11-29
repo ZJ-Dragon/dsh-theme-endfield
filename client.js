@@ -22,7 +22,7 @@
  * 通过 `dsh plugin --profile web add @zj-dragon/dsh-theme-endfield` 安装挂载。
  */
 window.__ModuleLoader__.load({
-	id: "dsh-theme-endfield",
+	id: "@zj-dragon/dsh-theme-endfield",
 	factory: (require) => {
 		var module = { exports: {} };
 		var exports = module.exports;
@@ -12238,7 +12238,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     })
   }
 
-		exports.name = "dsh-theme-endfield";
+		exports.name = "@zj-dragon/dsh-theme-endfield";
 		exports.inject = ["theme"];
 		exports.apply = apply;
 		/* The attention markers are attached by apply() itself (they are declared in
