@@ -1,5 +1,5 @@
 /**
- * dsh-theme-endfield — Edge Intelligence Theme (browser client bundle)
+ * @zj-dragon/dsh-theme-endfield — Edge Intelligence Theme (browser client bundle)
  * 还原自《明日方舟：终末地》（Arknights: Endfield）官网的「工业编辑风」。
  * 参考：https://endfield.hypergryph.com
  *
@@ -19,7 +19,7 @@
  * 各开关行为见 docs/features.md，实现决策与实测数据见 docs/engineering-notes.md。
  *
  * 由 dsh-client-modules 以 /plugins/theme-endfield/client.js 形式加载；
- * 通过 `dsh plugin --profile web add github:ymh0000123/dsh-theme-endfield` 安装挂载。
+ * 通过 `dsh plugin --profile web add @zj-dragon/dsh-theme-endfield` 安装挂载。
  */
 window.__ModuleLoader__.load({
 	id: "dsh-theme-endfield",

@@ -1,5 +1,5 @@
 {
-  "name": "dsh-theme-endfield",
+  "name": "@zj-dragon/dsh-theme-endfield",
   "version": "1.2.10",
   "description": "DeepSeek Harness web theme: the industrial editorial look of the Arknights: Endfield official site — cream paper, ink text, signal-yellow accents, zero radius. Settings persist through the DSH volatile Config + configForms transport (0.2.0-rc.2 and 0.1.7+), with a ctx.settingsScope fallback for older hosts.",
   "keywords": [
@@ -15,11 +15,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ymh0000123/dsh-theme-endfield.git"
+    "url": "git+https://github.com/ZJ-Dragon/dsh-theme-endfield.git"
   },
-  "homepage": "https://github.com/ymh0000123/dsh-theme-endfield#readme",
+  "homepage": "https://github.com/ZJ-Dragon/dsh-theme-endfield#readme",
   "bugs": {
-    "url": "https://github.com/ymh0000123/dsh-theme-endfield/issues"
+    "url": "https://github.com/ZJ-Dragon/dsh-theme-endfield/issues"
   },
   "main": "index.js",
   "scripts": {

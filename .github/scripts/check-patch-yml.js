@@ -12,8 +12,15 @@
  */
 'use strict'
 const fs = require('fs')
+const path = require('path')
 
-const PLUGIN = 'dsh-theme-endfield'
+/* The expected row name is the package's OWN name, read from package.json rather
+   than hard-coded: the loader resolves the row's `name` as the installed package,
+   so a rename (e.g. publishing under a scope) must move both together. Hard-coding
+   it here would make the rename gate fail on the correct patch — or worse, pass on
+   one that names a package nobody installs. */
+const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'))
+const PLUGIN = pkg.name
 const SOURCE = 'cordis.patch.yml'
 const esc = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
 
