@@ -7,7 +7,7 @@
  *   1) theme.overrideTokens —— 覆盖主题令牌（亮/暗双色），映射终末地官网色板；
  *   2) insertCss —— 注入字体栈、强调色、直角化、去蓝、hover 反色等全局样式。
  *      （动态插件环境走 styles.insert；安装为独立 bundle 时直接注入 <style> 到 head。）
- *   3) 设置页「终末地主题设置」—— 设置项按四组分类（主题 / 背景 / 动画 / 娱乐），
+ *   3) 设置页「终末地主题设置」—— 设置项按六组分类（主题 / 背景 / 动画 / 娱乐 / 音频 / 调整），
  *      默认值 / 语义标记通过 DSH 的设置命名空间随 profile 落盘。DSH 0.1.7-rc.1 起
  *      走 client `ctx.configForms`（host index.js 导出的 volatile `Config`，命名空间
  *      = profile entry id `theme-endfield`）；旧版 DSH 回落到 `ctx.settingsScope`
@@ -47,7 +47,7 @@ window.__ModuleLoader__.load({
    through and re-install. The marker also rides in the sheet as a comment, so
    which build is mounted can be read straight out of devtools. Bump it whenever
    the stylesheet changes. */
-const SHEET_MARKER = 'endfield-build/2026-10-06-darker-dim'
+const SHEET_MARKER = 'endfield-build/2026-11-29-tune'
 
 function insertCss(css) {
   // Dynamic Cordis runner provides the `styles` global; standalone bundle does not.

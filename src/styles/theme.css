@@ -1,4 +1,4 @@
-      /* endfield-build/2026-10-06-darker-dim — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-11-29-tune — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -977,29 +977,40 @@
         outline: 2px solid var(--edge-focus-ring, var(--edge-accent)) !important;
         outline-offset: 1px;
       }
-      a {
-        text-decoration-thickness: 1px;
+      /* ---------- 模型选择菜单「搜索模型」：环画在圆角容器上，不是方形的 input 上 ----------
+         The global rule above paints the ring ON the focused element. This field is
+         an <input role="searchbox"> nested inside a rounded field box (the app's
+         Input primitive: wrapper.<hash>_search > input), so the ring drew a SQUARE
+         around the inner box while the visible field is rounded — in 圆角模式 that
+         reads as a broken outline, and the menu auto-focuses this field the moment
+         it opens, so it is the first thing a user sees.
+         The fix moves the ring to the rounded box through :focus-within and drops
+         the inner one. No radius is hard-coded: the box keeps whatever radius the
+         active mode gives it (app-native --dsw-radius-md in 圆角模式, zeroed by the
+         blanket square pass in 直角模式), so the ring follows the mode with no JS
+         and no second rule.
+         Anchored on the semantic role, never a hash: '_search' is the app's own
+         field class, ':not(...Row)' keeps the wrapper AROUND the field from being
+         painted too (both carry '_search'), and the wrapper ring is drawn only when
+         the field is actually inside such a box.
+         TWO SELECTOR RULES TO KEEP IN MIND when editing this:
+           - the inner ring is suppressed by a DESCENDANT selector, not by
+             ':not(:has(...))': a :has() nested inside another :has() is an invalid
+             selector, and an invalid selector drops the whole rule silently — the
+             first draft of this fix did nothing for exactly that reason;
+           - the squared inner ring is what the report was about, so both halves
+             (suppress inner, paint box) have to be present for the fix to exist. */
+      [class*='_search']:not([class*='Row']):has([role='searchbox']):focus-within {
+        outline: 2px solid var(--edge-focus-ring, var(--edge-accent)) !important;
+        outline-offset: 1px;
       }
-      a:hover {
-        text-decoration-color: var(--edge-accent);
+      [class*='_search']:not([class*='Row']) [role='searchbox']:focus-visible {
+        outline: none !important;
       }
-      body[data-ds-dark-theme] a:hover {
-        color: var(--edge-accent);
-      }
-      ::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-      }
-      ::-webkit-scrollbar-thumb {
-        border-radius: 0;
-        background: var(--edge-line);
-      }
-      ::-webkit-scrollbar-thumb:hover {
-        background: var(--edge-accent) !important;
-      }
-      ::-webkit-scrollbar-track {
-        background: transparent;
-      }
+      /* A searchbox with no field box around it keeps the theme's global ring
+         (2px, offset 1px) — the same ring every other element gets. The wrapper
+         case above is the one that needed fixing, and it is the only shape the
+         app ships. */
       /* ---------- Hover text contrast (reference page inversion) ---------- */
       /* Note: plain buttons are excluded — their own fill/text color must survive hover
          (e.g. yellow toggle button keeps black text; white-on-dark send button stays white). */
@@ -1240,6 +1251,28 @@
         content-visibility: visible !important;
         contain: none !important;
       }
+      /* ---------- 审批弹窗：默认样式模式（开关开启时） ----------
+         The switch adds body[data-endfield-approval='native']; every themed rule
+         below is gated on the ABSENCE of that attribute, so turning it on makes
+         the whole block stop matching and hands the panel back to the app's own
+         dialog — no DOM surgery, no React involvement, no rules to undo.
+         COLOUR SURVIVES. The app's dialog paints from the same alias tokens this
+         theme overrides, but two of its surfaces default to a bluish app surface,
+         so they are pinned here. Geometry, spacing, buttons and animation are
+         entirely the app's — that is what "default style" means; only colour is
+         the theme's, which is what the switch promises. */
+      body[data-endfield-approval='native'] [data-approval-key] [class*='_card'] {
+        background: var(--edge-paper) !important;
+        border-color: var(--edge-line) !important;
+        color: var(--dsw-alias-label-primary);
+      }
+      body[data-endfield-approval='native'] [data-approval-key] [class*='_strip'] {
+        color: var(--dsw-alias-label-secondary);
+      }
+      body[data-endfield-approval='native'] [role='dialog'][class*='_confirmation'] {
+        background: var(--edge-paper) !important;
+        border-color: var(--edge-line) !important;
+      }
       /* ---------- 审批弹窗：全屏白条 + 上下遮罩（Endfield 寻访确认框） ----------
          The shipped panel is a rounded warn-bordered card parked inside the
          composer column (max-width: --dsh-chat-content-width). The reference
@@ -1265,7 +1298,7 @@
          never a broken dialog"; that was wrong, and #41 is the proof: fixed
          does not fall back to static, it keeps laying out against a seat that
          has just been emptied, so the band collapses instead of degrading. */
-      [data-approval-key] {
+      body:not([data-endfield-approval='native']) [data-approval-key] {
         position: fixed !important;
         inset: 0 !important;
         z-index: 1000;
@@ -1285,7 +1318,7 @@
          second class is appended — the band would keep its mask but lose the
          paper. The root's ONLY child is the card, so the looser hook cannot
          reach anything else. */
-      [data-approval-key] > [class*='_card'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] > [class*='_card'] {
         width: 100%;
         max-width: none !important;
         box-sizing: border-box;
@@ -1297,24 +1330,24 @@
       }
       /* 「等待审批」 strip: the reference top line is a bare centred caption,
          not a tinted bar — drop the warn fill, keep the dot + copy. */
-      [data-approval-key] [class*='_strip'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_strip'] {
         justify-content: center;
         background: transparent !important;
         padding: 0 0 6px !important;
         font-size: 12px;
         letter-spacing: 0.04em;
       }
-      [data-approval-key] [class*='_body'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_body'] {
         align-items: center;
         text-align: center;
         padding: 4px 0 0 !important;
         gap: 8px !important;
       }
-      [data-approval-key] [class*='_headline'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_headline'] {
         font-size: 17px;
         line-height: 1.5;
       }
-      [data-approval-key] [class*='_command'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_command'] {
         text-align: center;
         word-break: break-all;
       }
@@ -1329,12 +1362,12 @@
          radius as a squircle with ~3/4-radius caps (measured on Chrome 154:
          a 36px button drew 14px caps), so the declaration must be undone
          right here, on the same element that asks for the stadium. */
-      [data-approval-key] [class*='_actionRow'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] {
         justify-content: center;
         gap: 28px;
         padding: 22px 0 2px !important;
       }
-      body [data-approval-key] [class*='_actionRow'] button {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button {
         flex: none;
         min-width: 190px;
         padding: 9px 26px !important;
@@ -1349,29 +1382,29 @@
       /* 拒绝 = the dark capsule with a white ✕; 允许一次 = the signal-yellow
          capsule with the ◎ target. Ink-on-accent contrast is the same pairing
          test/palette-contrast.test.js pins at AA for every other solid chip. */
-      body [data-approval-key] [class*='_actionRow'] button:first-child {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:first-child {
         background: #33312e !important;
         color: #f5f5f0 !important;
       }
-      body [data-approval-key] [class*='_actionRow'] button:first-child:hover:not(:disabled) {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:first-child:hover:not(:disabled) {
         background: #46433f !important;
       }
-      body [data-approval-key] [class*='_actionRow'] button:last-child {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child {
         background: var(--edge-accent) !important;
         color: #101110 !important;
       }
-      body [data-approval-key] [class*='_actionRow'] button:last-child:hover:not(:disabled) {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child:hover:not(:disabled) {
         background: var(--edge-accent-deep) !important;
       }
-      body [data-approval-key] [class*='_actionRow'] button:disabled {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:disabled {
         opacity: 0.45;
       }
-      body [data-approval-key] [class*='_actionRow'] button:first-child::after {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:first-child::after {
         content: '✕';
         margin-left: 10px;
         font-weight: 700;
       }
-      body [data-approval-key] [class*='_actionRow'] button:last-child::after {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child::after {
         /* Drawn, not typed — see the note on the disc's background below. */
         content: '';
         margin-left: 10px;
@@ -1396,10 +1429,10 @@
          (_header_o6lrb_71), unlike the suffix form used above, so the child
          hooks are [class*='_word'] substrings — still hash-free and still
          pinned by test/selector-guard.test.js. */
-      [role='presentation']:has(> [role='dialog'][class*='_confirmation']) {
+      body:not([data-endfield-approval='native']) [role='presentation']:has(> [role='dialog'][class*='_confirmation']) {
         padding: 0 !important;
       }
-      [role='dialog'][class*='_confirmation'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] {
         width: 100% !important;
         max-width: none !important;
         max-height: none !important;
@@ -1459,7 +1492,7 @@
          stacking a second one on top. No fill mode: nothing may stay pinned
          after the run, or the dialog would keep a transform (and with it a
          containing block for any fixed descendant) forever. */
-      [role='dialog'][class*='_confirmation'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] {
         animation:
           endfield-band-wipe 130ms cubic-bezier(0.65, 0, 0.35, 1),
           endfield-band-fade 170ms cubic-bezier(0.3, 0.7, 0.4, 1);
@@ -1477,7 +1510,7 @@
          applied once it is done. One selector level only — the dialog's single
          child is the app's _content wrapper, so this is one fade, not a
          multiply-nested chain of them. */
-      [role='dialog'][class*='_confirmation'] > * {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] > * {
         animation: endfield-band-copy 100ms ease-out 195ms backwards;
       }
       @keyframes endfield-band-copy {
@@ -1487,8 +1520,8 @@
       /* The app already parks its own modal fade under reduced motion; ours has
          to be switched off by the same rule or the dialog would still slide. */
       @media (prefers-reduced-motion: reduce) {
-        [role='dialog'][class*='_confirmation'],
-        [role='dialog'][class*='_confirmation'] > * {
+        body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'],
+        body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] > * {
           animation: none !important;
         }
       }
@@ -1498,15 +1531,15 @@
          copy references flips at once, while elements carrying their own
          colour (a danger-red warning line) keep it. The explicit hooks catch
          the title and close glyph even if they switch token names. */
-      body[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] {
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] {
         --dsw-alias-label-primary: #101110;
         --dsw-alias-label-secondary: #4a4c48;
         --dsw-alias-label-primary-bluish: #101110;
         color: #101110;
       }
-      body[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_title'],
-      body[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_body'],
-      body[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_close'] {
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_title'],
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_body'],
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_close'] {
         color: #101110 !important;
       }
       /* The dark scheme needs a DARKER dim. The app's mask token is black at
@@ -1517,27 +1550,27 @@
          root only (the mask element itself is hash-named; the only hash-free
          mark it carries is aria-hidden) — every other modal keeps the app's
          own dim, and the light palette is untouched. */
-      body[data-ds-dark-theme] [role='presentation']:has(> [role='dialog'][class*='_confirmation']) > [aria-hidden='true']::after {
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='presentation']:has(> [role='dialog'][class*='_confirmation']) > [aria-hidden='true']::after {
         background: rgba(0, 0, 0, 0.8) !important;
       }
-      [role='dialog'][class*='_confirmation'] [class*='_header'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_header'] {
         position: relative;
         justify-content: center;
         padding: 0 56px !important;
       }
-      [role='dialog'][class*='_confirmation'] [class*='_title'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_title'] {
         font-size: 19px;
         font-weight: 700;
         letter-spacing: 0.02em;
         text-align: center;
       }
-      [role='dialog'][class*='_confirmation'] [class*='_close'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_close'] {
         position: absolute;
         right: 16px;
         top: 50%;
         transform: translateY(-50%);
       }
-      [role='dialog'][class*='_confirmation'] [class*='_body'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_body'] {
         align-items: center;
         gap: 16px;
         margin-top: 0;
@@ -1545,17 +1578,17 @@
       }
       /* The warning copy and the checkbox row stay left-aligned (they are
          paragraphs), but the column of them is centred on the band. */
-      [role='dialog'][class*='_confirmation'] [class*='_warning'],
-      [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_warning'],
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] {
         max-width: 640px;
       }
-      [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] {
         margin-top: 0;
       }
-      [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] input {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] input {
         accent-color: var(--edge-accent);
       }
-      [role='dialog'][class*='_confirmation'] [class*='_footer'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_footer'] {
         justify-content: center;
         gap: 28px;
         padding: 0 !important;
@@ -1568,8 +1601,8 @@
          into an app-grey slab. corner-shape: round undoes the host's
          superellipse(1.5) root default — without it the 999px radius draws
          as a squircle, not the reference's semicircular caps. */
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction'],
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction'],
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
         flex: none;
         min-width: 190px;
         padding: 9px 26px !important;
@@ -1581,18 +1614,18 @@
         letter-spacing: 0.06em;
         cursor: pointer;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction'] {
         background: #33312e !important;
         color: #f5f5f0 !important;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction']:hover {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction']:hover {
         background: #46433f !important;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
         background: var(--edge-accent) !important;
         color: #101110 !important;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:hover:not(:disabled) {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:hover:not(:disabled) {
         background: var(--edge-accent-deep) !important;
       }
       /* Disabled until the checkbox is ticked. The app dims disabled buttons
@@ -1605,17 +1638,17 @@
          matches the old 45%-over-paper look exactly), the label drops its
          alpha, and the keyline/disc dim through their own pseudo opacity. Both
          halves render identically and the yellow never turns grey. */
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled {
         opacity: 1 !important;
         background: color-mix(in srgb, var(--edge-accent) 42%, #f5f5f0) !important;
         color: rgba(16, 17, 16, 0.45) !important;
         box-shadow: none;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled::before,
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled::after {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled::before,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled::after {
         opacity: 0.35;
       }
-      body [role='dialog'][class*='_confirmation'] button:disabled {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] button:disabled {
         opacity: 0.45;
       }
       /* Reference dressing for both capsule pairs (approval band + this box):
@@ -1624,23 +1657,23 @@
          dialog's capsules all carry these three. The keyline and the disc are
          rounded shapes, so they pin corner-shape: round against the host's
          superellipse(1.5) default just like the capsule itself. */
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after {
         content: '✕';
         font-weight: 700;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
         /* Drawn, not typed — see the note on the disc's background below. */
         content: '';
       }
-      body [data-approval-key] [class*='_actionRow'] button,
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction'],
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction'],
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
         position: relative;
         box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
       }
-      body [data-approval-key] [class*='_actionRow'] button::before,
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction']::before,
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::before {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button::before,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction']::before,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::before {
         content: '';
         position: absolute;
         inset: 3px;
@@ -1651,16 +1684,16 @@
       }
       /* On the accent capsule the keyline reads white (paper-on-yellow in the
          reference); on the dark capsule the same ink-white at lower alpha. */
-      body [data-approval-key] [class*='_actionRow'] button:last-child::before,
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::before {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child::before,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::before {
         border-color: rgba(255, 255, 255, 0.7);
       }
       /* The trailing glyph lives in its own disc: darker-than-button for the
          dark capsule (white ✕), ink disc with accent glyph for the yellow one
          — the reference's ◎ target. */
-      body [data-approval-key] [class*='_actionRow'] button::after,
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after,
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button::after,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
         flex: none;
         display: inline-flex;
         align-items: center;
@@ -1673,8 +1706,8 @@
         font-size: 11px;
         line-height: 1;
       }
-      body [data-approval-key] [class*='_actionRow'] button:first-child::after,
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:first-child::after,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after {
         background: #211f1d;
         color: #f5f5f0;
       }
@@ -1697,8 +1730,8 @@
          still drives the mark — same reason the glyph carried a color before. The
          disc fill stays a solid #1c1b19 base layer: it is the ink the gap and the
          outside edge resolve to. */
-      body [data-approval-key] [class*='_actionRow'] button:last-child::after,
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child::after,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
         background:
           radial-gradient(circle at 50% 50%, currentColor 0 2.2px, transparent 2.6px),
           radial-gradient(circle at 50% 50%, transparent 0 5.6px, currentColor 5.8px 7.4px, transparent 7.8px),

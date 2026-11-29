@@ -1119,7 +1119,17 @@
     }
     const contourStroke = () => {
       const table = CONTOUR_STROKE[isDarkScheme() ? 'dark' : 'light']
-      return table[activePalette()] || table.valley
+      const base = table[activePalette()] || table.valley
+      /* 装饰强度 (颜色微调 → 装饰强度): the sheet's stroke alpha is part of its
+         palette table, not a CSS variable, so this is where the tuned percentage
+         has to land. `base` is '#rrggbbaa'; scaling only the alpha byte keeps the
+         measured per-palette hue and the client/worker contract (the worker
+         receives this same colour in its frame message) untouched. */
+      let decor = 100
+      try { decor = readTune().decor } catch (e) { decor = 100 }
+      if (decor >= 100) return base
+      const alpha = Math.max(0, Math.min(255, Math.round(parseInt(base.slice(7, 9), 16) * (decor / 100))))
+      return base.slice(0, 7) + alpha.toString(16).padStart(2, '0')
     }
 
     const contourDrawLines = () => {
@@ -1776,3 +1786,10 @@
     }
     // Let the page observer declared above re-attach the layer as the app renders.
     contourSyncHook = syncContour
+    /* 颜色微调 → 装饰强度 repaints the sheet: the stroke alpha is decided in
+       contourStroke() on every frame, so one refresh is enough, and doing it
+       through contourRefresh(false) reuses the static path (no geometry rebuild,
+       no new loop). A no-op until the layer is actually mounted. */
+    tuneContourHook = () => {
+      if (contourWrap !== null) contourRefresh(false)
+    }

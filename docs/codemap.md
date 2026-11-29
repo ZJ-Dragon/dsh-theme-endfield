@@ -38,7 +38,7 @@ DSH profile (例：web)
 │
 ├─ Host 进程（Node）
 │   require('dsh-theme-endfield') → index.js
-│     ├─ Config        36 个 .volatile() 字符串字段 → ctx.settings 投影成表单
+│     ├─ Config        54 个 .volatile() 字符串字段 → ctx.settings 投影成表单
 │     │                 用户改动经 ctx.configEditor 写回 <profile>/cordis.patch.yml
 │     ├─ 音频引擎      lib/audio.js：事件 → 解析 wav → 派生播放器子进程
 │     └─ HTTP 路由     /theme-endfield/balance、/theme-endfield/audio/*
@@ -64,7 +64,7 @@ DSH profile (例：web)
 | 路径 | 角色 | 能不能手改 |
 | --- | --- | --- |
 | `src/host/*.js` | Host 源码片段（10 段） | ✅ 真源 |
-| `src/client/*.js` | Client 源码片段（24 段） | ✅ 真源 |
+| `src/client/*.js` | Client 源码片段（25 段） | ✅ 真源 |
 | `src/styles/theme.css` | 样式表内容（=`insertCss` 模板字面量本体） | ✅ 真源 |
 | `src/styles/sarkaz-font.css` | 内嵌字体 `@font-face`（base64） | ❌ 由 `build-font.js` 生成 |
 | `src/contour/contour-worker.js` | Worker 外壳（kernel 用占位符注入） | ✅ 真源 |
@@ -80,7 +80,7 @@ DSH profile (例：web)
 | `check.js` | 样式表静态不变量（513 行） | ✅ 加规则前先看 `selftest.js` |
 | `selftest.js` | 对 `check.js` 做「注入式失败验证」 | ✅ 每条新规则都要在这里有对应 case |
 | `locale/{zh,en}.json` | **插件卡片**文案（`meta.title` / `meta.description`） | ✅ |
-| `test/` | 57 个条目：55 个 `*.test.js` + `fixtures/`、`tools/` | ✅ |
+| `test/` | 58 个条目：56 个 `*.test.js` + `fixtures/`、`tools/` | ✅ |
 | `docs/` | 专题文档 + 本文件 | ✅ |
 | `SECURITY.md` | 产物清单与运行时权限边界（CI `package-check.js` 核对） | ✅ 改 `files` 必须同步 |
 | `.github/` | CI 工作流与 5 个检查脚本（不进发布产物） | ✅ |
@@ -93,7 +93,7 @@ DSH profile (例：web)
 
 ```text
 src/host/manifest.js ──► build-host.js ──────────► index.js            (10 段)
-src/client/manifest.js ─► build-client.js ───────► client.js           (26 段)
+src/client/manifest.js ─► build-client.js ───────► client.js           (27 段)
    ├─ src/styles/sarkaz-font.css ─► build-font.js ─► (内嵌 ttf 的 @font-face)
 src/contour/*.js + src/client/20-contour.js 的 kernel 函数
    └─► build-contour-worker.js ─► src/client/21-contour-worker.embed.js
@@ -131,7 +131,7 @@ lib/slots.js + lib/tone.js ─► build-sounds.js ──► sounds/*.wav (5 个)
 | 片段 | 职责 | 关键点 |
 | --- | --- | --- |
 | `00-shell-head.js` | 模块头、两个顶层 `require`（`lib/audio.js`、`lib/slots.js`） | 必须保持普通 CommonJS |
-| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 36 个字段的默认值与极性都在这一处 |
+| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 54 个字段的默认值与极性都在这一处 |
 | `11-schema-specs.js` | 两个 schemastery 拼写、`SCHEMA_SOURCE`/`SCHEMA_MODE` 诊断位 | — |
 | `12-schema-resolution.js` | 候选根扫描（`resolutionRoots` / `processSeeds` / `pushLayout`）、`hasVolatile`、`hasVolatileMarker`、`selectBuilder` 所需的候选表 | 约 80 ms 的**求值期**成本会放大启动竞态，故有 fast-path + 进程级 Symbol 缓存 |
 | `13-schema-build.js` | `selectBuilder` / `loadSchemastery` / `buildSchemaWith` / `buildSchema` / `const Config = buildSchema(true)` | **`Config` 必须在模块求值期就存在** |
@@ -194,7 +194,7 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 
 ---
 
-## 5. Client 半部（`client.js`，26 段）
+## 5. Client 半部（`client.js`，27 段）
 
 ### 5.1 装载与幂等
 
@@ -214,33 +214,34 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 | # | 片段 | 装了什么 / 声明了什么 |
 | --- | --- | --- |
 | 1 | `00-shell-head.js` | 模块壳、`SHEET_MARKER`、`insertCss`、幂等闸门、`apply()` 开场、取 `theme` |
-| 2 | `10-prefs-store.js` | 偏好命名空间常量、**36 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
+| 2 | `10-prefs-store.js` | 偏好命名空间常量、**54 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
 | 3 | `11-prefs-fields.js` | 音频/余额相关的 key、URL、阈值、读取器、`previewSlot` |
 | 4 | `12-attention.js` | 三个注意力锚点、`reportAttention`、**偏好运行时状态**（`prefsLocal`、`prefsDirty`、`prefsScope`…） |
 | 5 | `13-transport.js` | 双 transport 选择、`prefsGet` / `prefsSubscribe` / `prefsEmit` / `prefsMarkSettled` |
 | 6 | `14-durable-gate.js` | 写入门、dirty 回放、settle watch、boot 报告、`rebindPrefs(0)`、store 的 `ctx.effect`、圆角/玻璃同步 |
 | 7 | `15-palette.js` | 五套配色的 class 表、`activePalette()`（**从 DOM 读**）、`syncPaletteClass` |
 | 8 | `16-watermark.js` | 水印挂载点/层叠/透明度、**页面级 MutationObserver**（顺带驱动等高线与滚动动画重挂） |
-| 9 | `20-contour.js` | 等高线内核：地形生成、marching squares、路径缝合、绘制、DPR/密度/扫描边界、Worker 切换、循环与拆除 |
-| 10 | `21-contour-worker.embed.js` | 内嵌 worker 源（生成物） |
-| 11 | `22-contour-visibility.js` | `visibilitychange` → 暂停/恢复 |
-| 12 | `23-scroll-anim.js` | 输出滚动动画（`scroll` 事件补偿 `translateY`） |
-| 13 | `30-boot-loader.js` | 开机屏（rAF + interval + 保险丝） |
-| 14 | `31-thunder.js` | 雷霆大字（读 `sessions` 的 turn 边界） |
-| 15 | `32-attention-watch.js` | 注意力轮询 + MutationObserver |
-| 16 | `33-balance-capsule.js` | 余额胶囊 DOM/轮询/防遮挡 |
-| 17 | `34-credits.js` | 渠道额度（jet-hub）替换钱包读数 |
-| 18 | `40-balance-pricing.js` | 峰谷窗口 + 法定节假日日历 + 挂载/收起 |
-| 19 | `41-mount-tokens.js` | `theme.overrideTokens(...)`（16 个令牌）+ 打开样式表字面量 |
-| 20 | `sarkaz-font.css` | 内嵌字体 `@font-face`（必须在样式表之前） |
-| 21 | `theme.css` | 样式表本体 |
-| 22 | `42-mount-tail.js` | 关闭字面量 + `syncRadiusMode/Glass/PaletteClass` |
-| 23 | `43-unmount.js` | `unmount()`、**首次挂载块**、`reconcileFromPrefs` |
-| 24 | `50-settings-copy.js` | zh/en 字典、`locale` 注册与 `t` |
-| 25 | `51-settings-page.js` | `settings.section` 注册：5 组 / 9 个二级折叠子节 |
-| 26 | `99-shell-tail.js` | 关闭 `apply`、`exports.name/inject/apply` |
+| 9 | `17-tune.js` | 颜色微调的取值模型/颜色数学/写入门 + 审批弹窗形态的 body 属性 |
+| 10 | `20-contour.js` | 等高线内核：地形生成、marching squares、路径缝合、绘制、DPR/密度/扫描边界、Worker 切换、循环与拆除 |
+| 11 | `21-contour-worker.embed.js` | 内嵌 worker 源（生成物） |
+| 12 | `22-contour-visibility.js` | `visibilitychange` → 暂停/恢复 |
+| 13 | `23-scroll-anim.js` | 输出滚动动画（`scroll` 事件补偿 `translateY`） |
+| 14 | `30-boot-loader.js` | 开机屏（rAF + interval + 保险丝） |
+| 15 | `31-thunder.js` | 雷霆大字（读 `sessions` 的 turn 边界） |
+| 16 | `32-attention-watch.js` | 注意力轮询 + MutationObserver |
+| 17 | `33-balance-capsule.js` | 余额胶囊 DOM/轮询/防遮挡 |
+| 18 | `34-credits.js` | 渠道额度（jet-hub）替换钱包读数 |
+| 19 | `40-balance-pricing.js` | 峰谷窗口 + 法定节假日日历 + 挂载/收起 |
+| 20 | `41-mount-tokens.js` | `theme.overrideTokens(...)`（16 个令牌）+ 打开样式表字面量 |
+| 21 | `sarkaz-font.css` | 内嵌字体 `@font-face`（必须在样式表之前） |
+| 22 | `theme.css` | 样式表本体 |
+| 23 | `42-mount-tail.js` | 关闭字面量 + `syncRadiusMode/Glass/PaletteClass` |
+| 24 | `43-unmount.js` | `unmount()`、**首次挂载块**、`reconcileFromPrefs` |
+| 25 | `50-settings-copy.js` | zh/en 字典、`locale` 注册与 `t` |
+| 26 | `51-settings-page.js` | `settings.section` 注册：6 组 / 10 个二级折叠子节 |
+| 27 | `99-shell-tail.js` | 关闭 `apply`、`exports.name/inject/apply` |
 
-> 读码提示：`mount()` 在 #19 定义、#22 收尾、#23 调用；设置页在挂载**之后**才注册（#25），所以它能依赖所有 `isXxxOn()` 读取器。
+> 读码提示：`mount()` 在 #20 定义、#23 收尾、#24 调用；设置页在挂载**之后**才注册（#26），所以它能依赖所有 `isXxxOn()` 读取器。
 
 ### 5.3 生命周期
 
@@ -282,7 +283,7 @@ Client 侧 `acquisition` 先找 `configForms`（0.1.7 上 legacy 服务根本不
 ### 6.2 值模型与两张表
 
 - 所有字段都是**字符串**：默认开的存 `'1'`、读 `!== '0'`；默认关的存 `'0'`、读 `=== '1'`；枚举字段存固定字面量。
-- `PREFS_KEY_TO_FIELD`（37 条映射，覆盖 36 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
+- `PREFS_KEY_TO_FIELD`（55 条映射，覆盖 54 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
 - `PREFS_FIELD_TO_LEGACY_KEY` 是它的反推（只对真有旧拼写的复合字段），用于**修复已被写坏的老存档**。
 
 ### 6.3 读路径
@@ -334,6 +335,8 @@ prefsSet(key, value)
 | **L1 令牌层** | `theme.overrideTokens('edge-intelligence-theme', {…})` | 16 个 `--dsw-*`：底色/层/描边/文字/状态色/侧栏/菜单面/深潜标签 | 覆盖 app 的别名令牌，可被 dispose |
 | **L2 样式表** | `insertCss(\`…\`)`（`theme.css` + 字体） | 全部选择器规则 | 一个 `<style data-plugin>` 或 `styles.insert` |
 | **L3 页面状态** | `<body>` 的 class / attribute | `theme-endfield-wuling|ember|abyss|foundation`、`theme-endfield-round`、`data-endfield-glass` | 一次 class 翻转即可全量重绘 |
+
+**L3 之上还有一层「用户的微调」**：颜色微调把 `--edge-*` 以内联自定义属性写在 `<body>` 上（内联压过样式表 body 规则），并把墨/纸/描边三个令牌角色通过**重新注册** token 层落地——app 的 `--dsw-*` 是内联写在 body 上的，样式表压不过它。重置是移除内联属性，配色 class 随即重新接管，所以「一键配色」与「逐项微调」不会互相锁死。
 
 **为什么配色切换不需要 JS 重绘**：app 把令牌以**内联样式写在 `<body>`**，本主题的令牌值可以是 `var(--edge-accent)`，而配色变量就声明在 `body` 上——同一个元素，class 一翻全部重解析。唯一的例外是 **canvas**（画不出 CSS 变量）：`20-contour.js` 在 `body` 上挂了 `attributes` MutationObserver（过滤 `class` 与 `data-ds-dark-theme`），一变就叫 `contourRefresh(false)` 重画。
 
@@ -433,8 +436,20 @@ prefsSet(key, value)
 
 ### 8.10 设置页与 i18n（`50/51`）
 `slots.register('settings.section', …)`，`order: 35`，`label` 是 thunk（语言切换时导航行自动跟随）。
-5 组：`01 主题`、`02 背景`、`03 动画`、`04 娱乐`、`05 音频`；9 个二级折叠子节：`contour / watermark / scroll / loader / thunder / balance / slots / sound / reserved`。
+6 组：`01 主题`、`02 背景`、`03 动画`、`04 娱乐`、`05 音频`、`06 调整`；10 个二级折叠子节：`contour / watermark / scroll / loader / thunder / balance / slots / sound / reserved / tune`。
 `locale` **只在服务存在时才声明**：声明了 namespace 却没有 locale face 会让 `ui-renderer` 抛 `SlotAssemblyError`——一个没有 locale 插件的组合会从「设置页是中文」变成「设置页崩溃」。没有 locale 服务时 `t` 回落 zh 字典，再回落 key 本身（宁可显示 key，也不显示空白行）。
+
+### 8.11 颜色微调与审批弹窗形态（`17-tune.js` + `41-mount-tokens.js` + 设置页 06 组）
+开关：17 个字段（六个颜色角色 × 颜色/亮度/不透明度 + 装饰强度）与 `approvalNative`，默认全是「没有意见」（`''` / `'100'`），
+所以升级本身不改任何像素。
+值模型：`tint<Role>` 是 `#rrggbb` 或空；`Bright` 60–140；`Alpha` 0–100；非法值一律回落「跟随主题」。
+应用分两层：
+
+- **样式表角色**（强调色族 / 光标 / 焦点环 / 水印）→ 内联 `--edge-*` on body；强调色同时派生 `--edge-accent-deep`（92%）与 `--edge-accent-onpaper`（85.5%），像素质不变的是派生关系而不是常量。重置 = `removeProperty`，角色交还配色 class。
+- **令牌角色**（墨 / 纸 / 描边）→ `applyTokenTints()` 改写 token 表后重新注册 `theme.overrideTokens`（滑动合并 120 ms）；纸底的 layer-1/2/overlay 与描边的 l1/l2 由所选色调按模式派生，只改颜色不改层级关系。
+
+审批开关只写 `<body data-endfield-approval="native">`；样式表里整个审批区块（含完全权限确认框）每条规则都闸在 `body:not([data-endfield-approval='native'])` 之下，属性一出现整块失配，面板交回 app；另有三条**只改颜色**的原生态规则（卡片纸底/描边、strip 文字）保证回退后仍戴主题的色。
+等高线的装饰强度在 `contourStroke()` 里缩放 alpha 字节（worker 收到的就是这份颜色，两条渲染路径一致）。
 
 ---
 
@@ -469,6 +484,8 @@ prefsSet(key, value)
 **可访问性/颜色**
 19. 每个文字角色在其**真实**背景上要过 AA 4.5:1；图标下限 3:1；装饰下限约 1.06:1。
 20. 强调色是 hex；只有 `--edge-accent-rgb` 是通道列表。
+21. 颜色微调只能写内联 `--edge-*` 或重新注册 token 层：**不许**用样式表去覆盖 app 内联的 `--dsw-*`（压不过），也不许另建第二层 token 注册。
+22. 审批弹窗的每条主题规则都必须闸在 `body:not([data-endfield-approval='native'])` 之下；默认形态的断言与原生形态的断言都要存在，只测一边等于没测。
 
 ---
 
@@ -480,9 +497,9 @@ prefsSet(key, value)
 | --- | --- | --- |
 | **静态护栏** | `check.js` 正则/结构检查 + `selftest.js` 注入式反证 | 反引号、注释提前闭合、`:root` 令牌、菜单面、节假日表 |
 | **构建门禁** | 4 个 `--check`（逐字节） | 改 `src` 忘了构建 → CI 报第一处差异行 |
-| **行为测试** | 55 个 `*.test.js`：Node 进程内（`vm` + stub `ctx` + stub 设置服务）或 headless Chrome（**真的跑 `client.js`** + 模拟 app DOM） | 配色切换真重绘、白条几何、滚动补偿、音频上传 |
+| **行为测试** | 56 个 `*.test.js`：Node 进程内（`vm` + stub `ctx` + stub 设置服务）或 headless Chrome（**真的跑 `client.js`** + 模拟 app DOM） | 配色切换真重绘、白条几何、滚动补偿、音频上传 |
 
-55 个文件里 **30 个需要真实 Chromium**（12 个走 CDP fixture，18 个 shell 出去跑 `--headless=new`）。没有 jsdom、没有 Puppeteer、零运行时依赖。
+56 个文件里 **31 个需要真实 Chromium**（12 个走 CDP fixture，18 个 shell 出去跑 `--headless=new`）。没有 jsdom、没有 Puppeteer、零运行时依赖。
 
 ### 10.2 测试族谱（按「守什么」分类）
 
@@ -502,15 +519,15 @@ prefsSet(key, value)
 | 动效与几何 | 3 | 白条入场曲线、包含块释放（#41）、滚动补偿不改变回读语义 |
 | 构建/导入新鲜度 | 2 | 复现 DSH web 启动导入路径；worker embed 在 LF/CRLF 下都稳定 |
 
-（表内计数含 `test/tools/thunder-shot.js` 这一个被当作测试调用的截图脚本。）
+（表内计数含 `test/tools/thunder-shot.js` 这一个被当作测试调用的截图脚本；`tune-colors` 归入「动效与几何」之外新增的一行「颜色微调 / 弹窗形态」。）
 
 ### 10.3 运行口径（三者不是同一个集合）
 
 | 脚本 | 口径（当前） | 说明 |
 | --- | --- | --- |
 | `npm run check` | 5 步 | 4 个构建校验 + `check.js`（**含 `build-font --check`**） |
-| `npm test` | 64 次调用 / 63 个唯一项 | 55 个 `.test.js`（`menu-surface` 跑 dark/light 两次）+ 2 个 `test/tools/*` + 6 个门禁脚本 |
-| `npm run test:ci` | 62 次调用 / 61 个唯一项 | 全量减 `contour-coverage` + `contour-perf`，实际执行 **53** 个测试文件 |
+| `npm test` | 65 次调用 / 64 个唯一项 | 56 个 `.test.js`（`menu-surface` 跑 dark/light 两次）+ 2 个 `test/tools/*` + 6 个门禁脚本 |
+| `npm run test:ci` | 63 次调用 / 62 个唯一项 | 全量减 `contour-coverage` + `contour-perf`，实际执行 **54** 个测试文件 |
 | CI 阻塞 job | 2 | `static`（6 个静态门禁）+ `test`（Chrome 冒烟 + `run-tests.js test:ci`，逐条跑、一次报全部失败） |
 | CI 非阻塞 job | 1 | `perf`：`test:perf` + `test:coverage`，`continue-on-error`，结果只进摘要 |
 | 不在任何门禁里 | — | `test:live`（需本机 GUI）、`shots` / `shots:verify`（人工目视） |
@@ -568,6 +585,8 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | 上传成功但还是旧声 | 解析顺序/时长缓存 | 上传目录优先 + 清缓存 + 原子写 |
 | 隐藏的 700 ms 空转 | 重启动画首帧 `dt=0` | 首帧推进一个标称步长 |
 | 胶囊两端是椭圆 | 宿主根上 `corner-shape: superellipse(1.5)` | 需要圆就显式 `corner-shape: round` |
+| 圆角模式下「搜索模型」输入框出现方框描边 | 聚焦环画在 `input` 上，可见的圆角框是它外层的容器 | 环画在容器上（`:focus-within`），内层 `input` 的环被后代选择器压掉 |
+| 写「没有容器时」的回退规则却完全不生效 | `:has()` 嵌套在另一个 `:has()` 里是**非法选择器**，整条规则被丢弃且无报错 | 用后代选择器表达「在容器里」，用单层 `:has()` 表达「存在容器」 |
 
 > 方法论层面的坑同样记录在案：命中测试判断不了 `pointer-events:none` 的层叠与 `border-radius`；视觉模型的文字描述不能作为颜色结论；虚拟时间会快进过要拍的那一帧；注入式自检必须断言注入生效。详见 `docs/engineering-notes.md` 的「验证方法论」。
 
@@ -585,6 +604,14 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 7. `src/client/50-settings-copy.js` 加 zh + en 两个键（键集必须一致），`51-settings-page.js` 加一行；
 8. `docs/features.md` 补一节；
 9. `npm run build:client && npm run build:host && npm test`。
+
+**加一个可调颜色角色**
+1. `src/client/17-tune.js`：加三（或两）个 `TUNE_*` 常量、写进 `readTune()`、`TUNE_WRITE` 与 `TUNE_VARS`（如果它写内联变量）；
+2. `src/client/10-prefs-store.js` + `src/host/10-identity.js`：加同名字段与默认值（`''` / `'100'`），映射表加 kebab 键；
+3. `syncTune()` 里写入/移除对应的内联变量；若属令牌角色，改 `41-mount-tokens.js` 的 `applyTokenTints()`；
+4. `src/client/51-settings-page.js`：`tuneRow(...)` 加一行（ROW_KEYS 是测试里的清单，记得同步）；
+5. `50-settings-copy.js` 加 zh + en 两个键；`test/fixtures/settings-scope*.js` 同步默认值；
+6. `test/tune-colors.test.js` 补一条断言；`docs/features.md` 的 06 表格补一行。
 
 **加一套配色**
 `15-palette.js`（`PALETTES` + `PALETTE_CLASSES`，顺序即下拉顺序）→ `theme.css` 加 `body.theme-endfield-<name> { …10 个变量… }` → `test/palette-contrast.test.js` 的对比度门限 → `docs/design-language.md`。`check.js` 会检查块是否存在。
@@ -607,7 +634,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 5. 玻璃不是性能特性；作曲卡刻意不做真模糊；全屏面板/对话框/代码块/菜单一律排除。
 6. `contour-perf` 的 8.3 ms 预算在虚拟化 runner 上会假失败，故非阻塞。
 7. `SECURITY.md` 的扫描记录早于音频特性，行号会漂移。
-8. **文档漂移（重要）**：README / `engineering-notes.md` 写「34 个 Config 字段」，实际是 **36**（`FIELD_DEFAULTS` 为准）；README 写「设置分四组」，实际是 **5 组**；README 又说 `test:ci` 是「减去三项」，实际只减两项。§10.5 另有完整清单。
+8. **文档漂移（重要）**：README 仍说 `test:ci` 是「减去三项」，实际只减两项；`engineering-notes.md` 里若干历史小节的字段数与分组数是当时的快照（现为 **54 字段 / 6 组 10 子节**，以 `FIELD_DEFAULTS` 与设置页实现为准）。§10.5 另有完整清单。
 9. 在本仓库直接 `require('./index.js')` 时 `Config === undefined`（仓库里没有 node_modules，schemastery 不可达）——这是**预期**的降级路径，不是 bug；真实安装环境里它由宿主的 schemastery 构建。
 10. 少量注释带旧函数名：`src/client/15-palette.js` 末尾仍写着 `syncPalette()`，实际机制已改为 `20-contour.js` 在 `body` 上的属性 MutationObserver + `contourRefresh(false)`——读注释时不要去找不存在的函数。
 11. 分发身份有两套名字，别混：npm 包名是 `@zj-dragon/dsh-theme-endfield`，而 profile entry id 是 `theme-endfield`、旧设置命名空间是 `dsh-theme-endfield`（后者只用于 legacy 回落与 UI 键前缀）。改包名时必须同步 `cordis.patch.yml` 的 `name`——CI 的 `check-patch-yml.js` 现在从 `package.json` 读期望值，不同步会直接红。
@@ -649,4 +676,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | **band / 白条** | 审批面板的全通栏纸带形态 |
 | **jet-hub** | `dsh-codearts-auth` 的管理 RPC 通道，用于渠道额度 |
 | **slot** | 音效槽位：`boot` / `turn-start` / `turn-done` / `attention` / `turn-fail` |
+| **颜色微调 / tune** | 叠在配色之上的逐角色覆盖（颜色 / 亮度 / 不透明度），不是配色本身；重置 = 交还配色 |
+| **装饰强度 / decor** | 唯一作用于水印与等高线描边的透明度旋钮 |
+| **原生形态 / native approval** | `body[data-endfield-approval='native']`：审批弹窗回到 DSH 自己的形状，颜色仍归主题 |
 | **落款** | 雷霆大字下方那行萨卡兹字形 |

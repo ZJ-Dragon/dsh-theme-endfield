@@ -2,10 +2,12 @@
     let disposeToken = () => {}
     let disposeStyles = () => {}
     let mounted = false
-    const mount = () => {
-      if (mounted) return
-      mounted = true
-      disposeToken = theme.overrideTokens('edge-intelligence-theme', {
+    /* The token layer's BASE map. One entry per --dsw-* the theme claims, each a
+       {light, dark} pair. Kept as a function (not a shared object) because the
+       颜色微调 block re-registers this layer with derived values, and mutating a
+       shared literal across registrations is how one tint would leak into the
+       next one. */
+    const edgeTokenBase = () => ({
       '--dsw-alias-bg-base': {
         light: '#e8e8e2',
         dark: '#101110',
@@ -150,5 +152,59 @@
         dark: 'var(--edge-status-dark-mid)',
       },
     })
-
-    disposeStyles = insertCss(`
+    /* ---------- 颜色微调 → token roles ----------
+       Ink / paper / borders are --dsw-* aliases, and those are the app's inline
+       properties on <body>: a stylesheet declaration cannot beat them, so the
+       tuning is applied by RE-REGISTERING this layer with derived values (see
+       17-tune.js for the value model). Only the roles the user actually tuned are
+       rewritten; every other token keeps the value above, so an untouched role
+       cannot drift when a neighbour is tuned.
+       The derived steps are derived ON PURPOSE:
+         paper  layer-1 sits a step lighter, layer-2 a step deeper (light mode)
+                or deeper still (dark mode) — one tone, hierarchy preserved;
+         line   l2 is the stronger keyline: deeper on cream, lighter on ink;
+         ink    secondary text follows the chosen ink at reduced strength so a
+                tuned primary never leaves a colder grey next to it. */
+    const applyTokenTints = (tokens, tune) => {
+      if (tune.paper.hex !== '') {
+        const paperAt = (delta) => tuneWithAlpha(
+          tuneShade(tune.paper.hex, tune.paper.bright + delta), tune.paper.alpha)
+        tokens['--dsw-alias-bg-base'] = { light: paperAt(0), dark: paperAt(0) }
+        tokens['--dsw-alias-bg-layer-1'] = { light: paperAt(5), dark: paperAt(6) }
+        tokens['--dsw-alias-bg-layer-2'] = { light: paperAt(-6), dark: paperAt(10) }
+        tokens['--dsw-alias-bg-overlay'] = { light: paperAt(5), dark: paperAt(6) }
+        tokens['--dsw-specific-sidebar-fill'] = { light: paperAt(0), dark: paperAt(0) }
+      }
+      if (tune.line.hex !== '') {
+        const lineAt = (factor) => tuneWithAlpha(
+          tuneShade(tune.line.hex, tune.line.bright * factor), tune.line.alpha)
+        tokens['--dsw-alias-border-l1'] = { light: lineAt(1), dark: lineAt(1) }
+        tokens['--dsw-alias-border-l2'] = { light: lineAt(0.84), dark: lineAt(1.35) }
+      }
+      if (tune.ink.hex !== '') {
+        const inkAt = (factor) => tuneWithAlpha(
+          tuneShade(tune.ink.hex, tune.ink.bright * factor), tune.ink.alpha)
+        tokens['--dsw-alias-label-primary'] = { light: inkAt(1), dark: inkAt(1) }
+        tokens['--dsw-alias-label-secondary'] = { light: inkAt(0.62), dark: inkAt(1.35) }
+      }
+    }
+    /* Re-register the whole token layer. Disposing first is what makes the call
+       idempotent: a tuned layer replacing an untuned one (or a second tuned pass
+       on the same page) must not leave two registrations fighting. */
+    const applyTokenLayer = () => {
+      try { disposeToken() } catch (e) { /* the previous layer may be gone with its run */ }
+      disposeToken = () => {}
+      const tokens = edgeTokenBase()
+      let tune = null
+      try { tune = readTune() } catch (e) { tune = null }
+      if (tune !== null) applyTokenTints(tokens, tune)
+      disposeToken = theme.overrideTokens('edge-intelligence-theme', tokens)
+    }
+    /* 17-tune.js owns the value model; this is the one seam it uses to rebuild
+       the layer, so the theme never has two competing token registrations. */
+    tuneTokenHook = () => { if (mounted) applyTokenLayer() }
+    const mount = () => {
+      if (mounted) return
+      mounted = true
+      applyTokenLayer()
+      disposeStyles = insertCss(`

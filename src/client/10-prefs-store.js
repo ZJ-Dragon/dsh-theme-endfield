@@ -134,6 +134,27 @@
       audioSoundDir: '',
       audioHumanOnly: '1',
       audioDiag: '0',
+      /* 颜色微调 —— 与 index.js FIELD_DEFAULTS 逐项对齐。'' / '100' / '100'
+         是「没有意见」，因此升级本身不会改变任何像素；取值与写入都经过
+         17-tune.js 的 readTune()/tuneWrite()，这里只负责存取。 */
+      tintAccent: '',
+      tintAccentBright: '100',
+      tintAccentAlpha: '100',
+      tintCaret: '',
+      tintCaretAlpha: '100',
+      tintFocus: '',
+      tintFocusAlpha: '100',
+      tintInk: '',
+      tintInkBright: '100',
+      tintInkAlpha: '100',
+      tintPaper: '',
+      tintPaperBright: '100',
+      tintPaperAlpha: '100',
+      tintLine: '',
+      tintLineBright: '100',
+      tintLineAlpha: '100',
+      tintDecor: '100',
+      approvalNative: '0',
     }
     /* Convert a namespaced storage key tail to the camelCase field the settings
        schema declares (index.js FIELD_DEFAULTS). A build that derived the field
@@ -218,6 +239,28 @@
       'dsh-theme-endfield-audio-sound-dir': 'audioSoundDir',
       'dsh-theme-endfield-audio-human-only': 'audioHumanOnly',
       'dsh-theme-endfield-audio-diag': 'audioDiag',
+      /* 颜色微调 + 审批弹窗形态. Listed explicitly for the same reason as every
+         other compound key above: the table is the one place a UI key becomes a
+         schema field, and test/settings-namespace.test.js requires it to cover
+         every declared host field. */
+      'dsh-theme-endfield-tint-accent': 'tintAccent',
+      'dsh-theme-endfield-tint-accent-bright': 'tintAccentBright',
+      'dsh-theme-endfield-tint-accent-alpha': 'tintAccentAlpha',
+      'dsh-theme-endfield-tint-caret': 'tintCaret',
+      'dsh-theme-endfield-tint-caret-alpha': 'tintCaretAlpha',
+      'dsh-theme-endfield-tint-focus': 'tintFocus',
+      'dsh-theme-endfield-tint-focus-alpha': 'tintFocusAlpha',
+      'dsh-theme-endfield-tint-ink': 'tintInk',
+      'dsh-theme-endfield-tint-ink-bright': 'tintInkBright',
+      'dsh-theme-endfield-tint-ink-alpha': 'tintInkAlpha',
+      'dsh-theme-endfield-tint-paper': 'tintPaper',
+      'dsh-theme-endfield-tint-paper-bright': 'tintPaperBright',
+      'dsh-theme-endfield-tint-paper-alpha': 'tintPaperAlpha',
+      'dsh-theme-endfield-tint-line': 'tintLine',
+      'dsh-theme-endfield-tint-line-bright': 'tintLineBright',
+      'dsh-theme-endfield-tint-line-alpha': 'tintLineAlpha',
+      'dsh-theme-endfield-tint-decor': 'tintDecor',
+      'dsh-theme-endfield-approval-native': 'approvalNative',
     }
     /* The pre-migration spelling of a compound field, for the sections that the
        buggy build already wrote: 'contourAnim' -> 'contour-anim'. Derived from

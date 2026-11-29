@@ -40,7 +40,13 @@ var __endfieldFieldDefaults = {
   watermarkPersist:'0', loader:'0', thunder:'0', thunderAnim:'0', balanceCapsule:'0',
   audioEnabled:'0', audioVolume:'100', audioBoot:'1', audioTurnStart:'1', audioTurnDone:'1',
   audioAttention:'1', audioTurnFail:'1', audioDebounceMs:'2500', audioSoundDir:'',
-  audioHumanOnly:'1', audioDiag:'0'
+  audioHumanOnly:'1', audioDiag:'0',
+  tintAccent:'', tintAccentBright:'100', tintAccentAlpha:'100',
+  tintCaret:'', tintCaretAlpha:'100', tintFocus:'', tintFocusAlpha:'100',
+  tintInk:'', tintInkBright:'100', tintInkAlpha:'100',
+  tintPaper:'', tintPaperBright:'100', tintPaperAlpha:'100',
+  tintLine:'', tintLineBright:'100', tintLineAlpha:'100',
+  tintDecor:'100', approvalNative:'0'
 };
 var __endfieldKeyToField = {
   'dsh-theme-endfield-enabled':'enabled', 'dsh-theme-endfield-palette':'palette',
@@ -63,7 +69,18 @@ var __endfieldKeyToField = {
   'dsh-theme-endfield-audio-turn-start':'audioTurnStart', 'dsh-theme-endfield-audio-turn-done':'audioTurnDone',
   'dsh-theme-endfield-audio-attention':'audioAttention', 'dsh-theme-endfield-audio-turn-fail':'audioTurnFail',
   'dsh-theme-endfield-audio-debounce-ms':'audioDebounceMs', 'dsh-theme-endfield-audio-sound-dir':'audioSoundDir',
-  'dsh-theme-endfield-audio-human-only':'audioHumanOnly', 'dsh-theme-endfield-audio-diag':'audioDiag'
+  'dsh-theme-endfield-audio-human-only':'audioHumanOnly', 'dsh-theme-endfield-audio-diag':'audioDiag',
+  'dsh-theme-endfield-tint-accent':'tintAccent', 'dsh-theme-endfield-tint-accent-bright':'tintAccentBright',
+  'dsh-theme-endfield-tint-accent-alpha':'tintAccentAlpha',
+  'dsh-theme-endfield-tint-caret':'tintCaret', 'dsh-theme-endfield-tint-caret-alpha':'tintCaretAlpha',
+  'dsh-theme-endfield-tint-focus':'tintFocus', 'dsh-theme-endfield-tint-focus-alpha':'tintFocusAlpha',
+  'dsh-theme-endfield-tint-ink':'tintInk', 'dsh-theme-endfield-tint-ink-bright':'tintInkBright',
+  'dsh-theme-endfield-tint-ink-alpha':'tintInkAlpha',
+  'dsh-theme-endfield-tint-paper':'tintPaper', 'dsh-theme-endfield-tint-paper-bright':'tintPaperBright',
+  'dsh-theme-endfield-tint-paper-alpha':'tintPaperAlpha',
+  'dsh-theme-endfield-tint-line':'tintLine', 'dsh-theme-endfield-tint-line-bright':'tintLineBright',
+  'dsh-theme-endfield-tint-line-alpha':'tintLineAlpha',
+  'dsh-theme-endfield-tint-decor':'tintDecor', 'dsh-theme-endfield-approval-native':'approvalNative'
 };
 /* UI key -> schema field, mirroring client.js PREFS_KEY_TO_FIELD, plus the
    namespaced schema-field spelling ('dsh-theme-endfield-contourAnim') the

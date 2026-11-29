@@ -8,7 +8,7 @@
 
 历史内存风格：这些开关最初存浏览器 `localStorage`。由于浏览器存储按「协议 + 主机 + 端口」的 origin 隔离，而 DSH Desktop 每次启动都在 127.0.0.1 绑定一个**随机临时端口**，端口一变 origin 就变，上次保存的设置永远读不到，表现为「重启后恢复默认」。已改用 DSH 官方的用户设置命名空间：
 
-- **DSH 0.2.0-rc.2 / 0.1.7-rc.1 及以后（当前）**：**Host 端（index.js）** 导出 schemastery `Config`，34 个字段全部 `.volatile()`——这两代都只把 volatile 字段投影成可编辑表单；命名空间就是本插件在 `cordis.patch.yml` 里那一行的 profile entry id（`theme-endfield`）。**浏览器端（client.js）** 用 `ctx.configForms.get('theme-endfield')` 读/写/订阅，值由 DSH 的设置服务写进 profile patch `<profile>/cordis.patch.yml`。另外 Host 会调用 `ctx.settings.configure({ auto: false }, ctx.fiber)` 告诉 DSH 本插件自带设置页，不要再自动生成一份。0.2 的这套接缝与 0.1.7 完全相同，本插件侧不需要改动；0.2 真正改掉的是三个**应用侧**细节（回合状态标签的类名与着色机制、右侧栏列名、插件卡片文案来源），见 [engineering-notes.md § DSH 0.2.0-rc.2](engineering-notes.md#dsh-020-rc2-上失效的三处应用侧钩子v116-已跟进)。
+- **DSH 0.2.0-rc.2 / 0.1.7-rc.1 及以后（当前）**：**Host 端（index.js）** 导出 schemastery `Config`，54 个字段全部 `.volatile()`——这两代都只把 volatile 字段投影成可编辑表单；命名空间就是本插件在 `cordis.patch.yml` 里那一行的 profile entry id（`theme-endfield`）。**浏览器端（client.js）** 用 `ctx.configForms.get('theme-endfield')` 读/写/订阅，值由 DSH 的设置服务写进 profile patch `<profile>/cordis.patch.yml`。另外 Host 会调用 `ctx.settings.configure({ auto: false }, ctx.fiber)` 告诉 DSH 本插件自带设置页，不要再自动生成一份。0.2 的这套接缝与 0.1.7 完全相同，本插件侧不需要改动；0.2 真正改掉的是三个**应用侧**细节（回合状态标签的类名与着色机制、右侧栏列名、插件卡片文案来源），见 [engineering-notes.md § DSH 0.2.0-rc.2](engineering-notes.md#dsh-020-rc2-上失效的三处应用侧钩子v116-已跟进)。
 - **≤ 0.1.5-rc.2（旧宿主，仍兼容）**：Host 通过 `ctx.settings.register('dsh-theme-endfield', schema)` 声明命名空间，由 `@deepseek-ai/dsh-settings-file` 落到 `<dshHome>/settings.yaml`；浏览器端用 `ctx.settingsScope` 的 `bind({ namespace, decode })` 读写。client 在找不到 `configForms` 时自动回落到这条路径。
 
 两代的落盘位置都由 DSH 决定（`$DSH_HOME` 或 `~/.dsh/...`），与浏览器 origin/端口无关，因此在 **dsh web（浏览器、固定/默认端口）** 和 **DSH Desktop（随机临时端口）** 两种运行方式下设置都能正确持久化——它们跑的都是 127.0.0.1 loopback 页面，DSH 会把连接解析为 `host` 持久化模式。
@@ -27,6 +27,7 @@
 | | 主题配色 | 谷地黄 | `palette` |
 | | 主题圆角 | 直角 | `radius` |
 | | 磨砂玻璃 | 关 | `glass` |
+| | 审批弹窗形态 | 终末地白条 | `approvalNative` |
 | 02 背景 | 等高线背景 | 关 | `contour` |
 | | 动态等高线 | 开 | `contourAnim` |
 | | 鼠标轨迹 | 关 | `contourTrail` |
@@ -58,6 +59,13 @@
 | | 开始音仅认会话框 | 开 | `audioHumanOnly` |
 | | 自定义音效目录 | （空） | `audioSoundDir` |
 | | 诊断日志 | 关 | `audioDiag` |
+| 06 调整 | 强调色（颜色 / 亮度 / 不透明度） | 跟随主题 | `tintAccent` / `tintAccentBright` / `tintAccentAlpha` |
+| | 光标（颜色 / 不透明度） | 跟随主题 | `tintCaret` / `tintCaretAlpha` |
+| | 焦点环（颜色 / 不透明度） | 跟随主题 | `tintFocus` / `tintFocusAlpha` |
+| | 文字墨色（颜色 / 亮度 / 不透明度） | 跟随主题 | `tintInk` / `tintInkBright` / `tintInkAlpha` |
+| | 纸底色（颜色 / 亮度 / 不透明度） | 跟随主题 | `tintPaper` / `tintPaperBright` / `tintPaperAlpha` |
+| | 描边（颜色 / 亮度 / 不透明度） | 跟随主题 | `tintLine` / `tintLineBright` / `tintLineAlpha` |
+| | 装饰强度 | 100% | `tintDecor` |
 
 开启后默认显示 DeepSeek API 钱包余额与峰谷时段；会话使用 dsh-codearts-auth 渠道模型时自动切换为该渠道的剩余额度与积分消耗（详见「04 娱乐 › 顶部余额胶囊 › 渠道额度模式」）。
 
@@ -349,6 +357,46 @@
 
 ---
 
+## 06 调整
+
+这一组不改变「一键成形」：**主题开关、配色、圆角、玻璃的行为完全不变**，调色只是叠在它们之上的微调层。
+每个角色默认都是「跟随主题」（存空串 / `'100'`），只有被真正动过的角色才会脱离配色表；点「重置」就是把这一键还回去。
+因此在微调过强调色之后，切换配色只会影响**其余**没动过的角色——这正是「配色是一键、调色是微调」的分界。
+
+### 颜色微调
+
+七个可调角色，三个维度按角色取用（颜色 / 亮度 60–140% / 不透明度 0–100%）：
+
+| 角色 | 作用面 | 可用维度 |
+| --- | --- | --- |
+| 强调色 `tintAccent*` | 按钮填充、选中行、模式选择高亮、胶囊徽标；光标与焦点环的默认来源 | 颜色、亮度、不透明度 |
+| 光标 `tintCaret*` | 输入框里的插入竖线（默认浅色用墨、深色用强调） | 颜色、不透明度 |
+| 焦点环 `tintFocus*` | 键盘 Tab 的 2px 外环（默认是强调色的可用替代色） | 颜色、不透明度 |
+| 文字墨色 `tintInk*` | 正文与标签的主色——app 的 `label-primary` 令牌 | 颜色、亮度、不透明度 |
+| 纸底色 `tintPaper*` | 页面、面板、弹层与侧栏底色；层级（layer-1 / layer-2 / overlay）按所选色调自动派生 | 颜色、亮度、不透明度 |
+| 描边 `tintLine*` | 分隔线与卡片/输入框的 1px 关键线；l2 比 l1 更重（浅色更深、深色更亮） | 颜色、亮度、不透明度 |
+| 装饰强度 `tintDecor` | 背景水印与等高线描边的不透明度（100% = 主题原始强度） | 不透明度 |
+
+实现上分两层，和主题自己的画法一致：
+
+- **样式表角色**（强调色族、光标、焦点环、水印）以**内联自定义属性**写在 `<body>` 上（`--edge-accent` / `--edge-accent-rgb` / `--edge-accent-deep` / `--edge-accent-onpaper` / `--edge-caret` / `--edge-focus-ring` / `--edge-wm-alpha`）。内联优先于样式表的 body 规则；「重置」是**移除属性**而不是写回同色，所以配色 class 重新接管该角色，配色切换依旧不需要 JS 重绘。
+- **令牌角色**（墨色、纸底、描边）走 `theme.overrideTokens` 那一层：app 的 `--dsw-*` 是<b>内联写在 body 上</b>的，样式表压不过它，所以这里**重新注册令牌层**（滑动时合并到 120 ms 一次）。只有被微调的角色被改写，其余令牌保持原值。
+
+边界与取舍：
+
+- 不透明度作用在「角色画出来的那个颜色」上（实心填充、光标、焦点环、令牌本身）。`--edge-accent-rgb` 那 ~30 处 wash 仍然跟**色相**走、保有自己的设计透明度——否则整块版面会一起变淡。
+- 等高线的描边 alpha 在 JS 表里，不在 CSS：装饰强度直接缩放该调色板的 alpha 字节（worker 收到的是同一份 frame 颜色，两条渲染路径一致）。
+- 微调不会自动保对比度：把强调色调到 60% 不透明度是用户的决定。给「文字墨色 / 纸底色」单独调节就是为了让人把对比度调回来。
+- 值非法（不是 `#rrggbb`、亮度/不透明度越界）一律当作「跟随主题」，损坏的存储值不可能把某个角色变空。
+
+### 审批弹窗：恢复 DSH 默认样式（默认关闭）
+
+「审批弹窗形态」开关：默认是终末地风格的**全屏白条**；打开后回到 DSH 自己的对话框形态（卡片、内边距、按钮与动画全部归 app），**颜色仍跟主题**——卡片纸底、描边、文字仍取主题令牌，另有三条只改颜色的规则兜住 app 默认的蓝灰面。
+
+实现不加 DOM、不改 React 树：开关只给 `<body>` 加 `data-endfield-approval="native"`，而样式表里整个审批区块（含「完全权限确认框」）的每条规则都闸在 `body:not([data-endfield-approval='native'])` 之下——属性一出现，整块规则集体失配，等于把面板交回 app。反过来也成立：默认状态下主题形态与之前逐像素一致（`test/tune-colors.test.js` 对两种状态分别断言 `position` 与层级）。
+
+---
+
 ## 其他自动生效的修正
 
 不需要开关、随主题一起生效的可读性修正：
@@ -367,6 +415,7 @@
 | 审批弹窗（「等待审批」） | 上游是塞在输入区里的一张圆角描边小卡 | 重绘为**贯穿屏幕左右白条 + 上下遮罩**的居中确认框，按钮改为胶囊（拒绝=深色+✕，允许一次=信号黄+◎），见下 |
 | 完全权限确认框（「确认启用完全权限？」） | 共享 Modal 的居中圆角小卡 | 同款白条 + 上下遮罩，取消/启用胶囊按钮，见下 |
 | 工作区会话行高亮（hover / 选中） | 原生高亮零几何：每行自带 3px 透明描边框（`border-inline` + `background-clip: padding-box`），选中态只换一句 `background-color`；原生淡色下内缩读作有意设计，主题的强高亮色一刷，未上色的描边框把栏底透出来，两侧显缝（「两边颜色不是填满的」） | 在原生结构内只换颜色：`border-inline-color` 刷成同一个高亮色，高亮贴满行盒；栏内边距、滚动条槽、文字线全部保持 app 原生不动，圆角模式保留原生 12px 圆角、方角模式直角；绘制全部在行盒内、滚动容器裁剪区内，圆角不再被切；menuOpen 态一并换色，见下 |
+| 模型选择菜单「搜索模型」输入框 | 聚焦环画在`input`自己身上，而可见的输入框是它外面那层圆角容器：圆角模式下变成「圆角框里的方框」 | 环改画在圆角容器上（`:focus-within`，半径随模式），`input` 自己的环被后代选择器压掉；语义锚点是 `role="searchbox"`，上游重哈希不影响 |
 | 审批白条 containing block 兜底 | #41 只释放了输入区座位的 `will-change`；实测 0.2.2-rc.1 里座位祖先链没有别的元凶，但「自动授权审查」的用户报告证明这类塌陷会真实发生 | 面板挂载期间对座位**及其已核实的结构层**（`[data-conversation-scroll]`、`[data-conversation-content]`、`_centerCol`、`_frame`）一并释放全部产生 containing block 的属性（transform / filter / backdrop-filter / perspective / container-type / content-visibility / contain）；附带修复：带主体（图标+名称）的审批卡类名是 `<hash>_card <hash>_withSubject`，卡片钩子从 `$=` 放宽为 `*=` 才能命中 |
 
 ### 审批弹窗：全屏白条 + 上下遮罩

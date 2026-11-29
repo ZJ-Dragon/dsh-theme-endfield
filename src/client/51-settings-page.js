@@ -58,6 +58,12 @@
           const [palette, setPalette] = R.useState(readPalette())
           const [glass, setGlass] = R.useState(readGlass())
           const [mode, setMode] = R.useState(prefsGet(RADIUS_KEY) || 'square')
+          /* 颜色微调 is ONE state object: six roles × (colour, brightness, alpha)
+             plus the decor strength. One hook instead of eighteen keeps the
+             panel's hook order stable when a role is added, and readTune() is
+             already the canonical shape (the runtime reads it the same way). */
+          const [tune, setTune] = R.useState(readTune())
+          const [approvalNative, setApprovalNative] = R.useState(isApprovalNativeOn())
           /* 音频通知 is a HOST feature: the browser only owns its switches and
              the preview buttons. `hostState` mirrors what the host half reports
              over /theme-endfield/audio/state (which file each slot actually
@@ -146,6 +152,8 @@
               setPalette(readPalette())
               setGlass(readGlass())
               setMode(prefsGet(RADIUS_KEY) || 'square')
+              setTune(readTune())
+              setApprovalNative(isApprovalNativeOn())
               /* The 音频 rows seed themselves from the same store, so they are
                  re-derived here as well — the section can arrive after the
                  panel's first render, which would otherwise leave every audio
@@ -494,6 +502,35 @@
             if (next === 'round') document.body.classList.add('theme-endfield-round')
             else document.body.classList.remove('theme-endfield-round')
           }
+          /* ---------- 颜色微调 handlers ----------
+             Every control writes ONE preference key through tuneWrite (the table in
+             17-tune.js is the single place a role part becomes a key), re-reads the
+             whole model, and applies it in the same frame: the CSS-variable half is
+             instant, the token half is debounced inside syncTune. The panel state is
+             re-derived from the store rather than patched in place, so a control can
+             never show a value the theme is not using. */
+          const applyTune = (role, part, value) => {
+            tuneWrite(role, part, value)
+            setTune(readTune())
+            syncTune()
+          }
+          const resetTuneRole = (role) => {
+            const defaults = role === 'decor' ? { alpha: 100 } : { hex: '', bright: 100, alpha: 100 }
+            for (const part of Object.keys(TUNE_WRITE[role] || {})) tuneWrite(role, part, defaults[part])
+            setTune(readTune())
+            syncTune()
+          }
+          const resetTuneAll = () => {
+            tuneReset()
+            setTune(readTune())
+            syncTune()
+          }
+          const toggleApprovalNative = () => {
+            const next = !isApprovalNativeOn()
+            prefsSet(APPROVAL_NATIVE_KEY, next ? '1' : '0')
+            setApprovalNative(next)
+            syncApprovalMode()
+          }
           /* ---------- 音频通知 handlers ----------
              A switch writes its field and updates local state; the host half
              watches the same namespace, so the next event uses the new value
@@ -783,6 +820,71 @@
               R.createElement('div', { key: 'sub-body-' + id, id: bodyId, hidden: !open, className: 'endfield-settings-sub-body' }, rows),
             ])
           }
+          /* ---------- 颜色微调 rows ----------
+             A colour role is the same three controls on every row: the picker
+             ('' = follow the theme), the brightness slider where the role is a
+             surface or ink (accent / ink / paper / line), and the alpha slider.
+             The readout under the label repeats both numbers, because a range
+             thumb cannot distinguish 100 from 104. 重置 restores the no-opinion
+             literals — which is exactly "follow the palette", not a hard-coded
+             grey. */
+          const ghostBtnStyle = {
+            color: 'var(--dsw-alias-label-secondary)',
+            background: 'transparent',
+            border: '1px solid var(--dsw-alias-border-l2)',
+            padding: '4px 8px',
+            fontSize: '11px',
+            cursor: 'pointer',
+          }
+          const tuneReadout = (role, hasBright) => {
+            const parts = []
+            if (hasBright) parts.push(t('tuneBright') + ' ' + String(tune[role].bright) + '%')
+            parts.push(t('tuneAlpha') + ' ' + String(tune[role].alpha) + '%')
+            return parts.join(' · ')
+          }
+          const tuneColorInput = (role, label) => R.createElement('input', {
+            type: 'color',
+            'aria-label': label,
+            /* A colour input cannot represent "auto", so it shows a neutral swatch
+               while the stored value is '' — the readout beside it is what says
+               whether the role is following the theme. */
+            value: tune[role].hex === '' ? '#808080' : tune[role].hex,
+            onChange: (event) => applyTune(role, 'hex', event.target.value),
+            style: {
+              width: '32px', height: '24px', padding: '0', flex: '0 0 auto',
+              border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent', cursor: 'pointer',
+            },
+          })
+          const tuneRange = (role, part, min, max, label) => R.createElement('input', {
+            type: 'range', min, max, step: 1,
+            value: tune[role][part],
+            'aria-label': label,
+            onChange: (event) => applyTune(role, part, Number(event.target.value)),
+            style: { width: '92px' },
+          })
+          const tuneResetButton = (role, label) => R.createElement('button', {
+            type: 'button',
+            onClick: () => resetTuneRole(role),
+            'aria-label': label + ' ' + t('tuneResetTitle'),
+            style: ghostBtnStyle,
+          }, t('tuneReset'))
+          const tuneRow = (role, labelKey, hintKey, hasBright) => [
+            R.createElement('span', { style: labelStyle },
+              t(labelKey) + t('sep') + (tune[role].hex === '' ? t('tuneAuto') : tune[role].hex),
+              R.createElement('span', { style: hintStyle }, t(hintKey) + ' · ' + tuneReadout(role, hasBright))
+            ),
+            R.createElement('span', {
+              style: {
+                display: 'flex', gap: '8px', alignItems: 'center',
+                flex: '0 0 auto', flexWrap: 'wrap', justifyContent: 'flex-end',
+              },
+            },
+              role === 'decor' ? null : tuneColorInput(role, t(labelKey)),
+              hasBright ? tuneRange(role, 'bright', 60, 140, t('tuneBright')) : null,
+              tuneRange(role, 'alpha', 0, 100, t('tuneAlpha')),
+              tuneResetButton(role, t(labelKey))
+            ),
+          ]
           const row = (key, last, children) => R.createElement('div', { key, style: last ? { ...rowStyle, borderBottom: 'none' } : rowStyle }, children)
           return R.createElement('div', { className: 'endfield-settings', style: pageStyle }, [
             /* --- 01 主题：总开关在最前，随后是配色与圆角 --- */
@@ -836,9 +938,21 @@
                 }, GLASS_OPTIONS.map((value) => R.createElement('option', { key: value, value },
                   t({ off: 'glassOff', subtle: 'glassSubtle', standard: 'glassStandard', strong: 'glassStrong' }[value]))))
               ]),
-              row('radius', true, [
+              row('radius', false, [
                 R.createElement('span', { style: labelStyle }, t('radiusRow') + t('sep') + t(mode === 'round' ? 'radiusRound' : 'radiusSquare')),
                 R.createElement('button', { type: 'button', onClick: toggleMode, style: btnStyleFor(mode === 'round') }, t(mode === 'round' ? 'radiusToSquare' : 'radiusToRound'))
+              ]),
+              /* 审批弹窗形态：themed band (default) or the app's own dialog. One
+                 attribute on <body> decides it; the stylesheet gates its whole
+                 approval block on the absence of that attribute, so this switch
+                 cannot drift out of sync with a rule that was missed. */
+              row('approval', true, [
+                R.createElement('span', { style: labelStyle },
+                  t('approvalRow') + t('sep') + t(approvalNative ? 'approvalNativeLabel' : 'approvalThemedLabel'),
+                  R.createElement('span', { style: hintStyle }, t('approvalHint'))
+                ),
+                R.createElement('button', { type: 'button', onClick: toggleApprovalNative, style: btnStyleFor(approvalNative) },
+                  t(approvalNative ? 'approvalToThemed' : 'approvalToNative'))
               ]),
             ]),
             /* --- 02 背景：等高线 + 水印，各自的主开关在前、附属开关在后 --- */
@@ -1397,6 +1511,32 @@
               ]),
               ]),
             ]),
+            /* --- 06 调整：颜色微调 ------------------------------------------
+               The theme switch above stays the one-click "form" (palette +
+               radius + glass). This section is the FINE-TUNING layer on top of
+               it: every role starts as "follow the theme" and only the roles the
+               user actually moves lose that link. Palette switching keeps
+               working for every untouched role, and 重置 hands a role back to
+               whichever palette is active. */
+            R.createElement('div', { key: 'group-tune' }, [
+              groupTitle('06', 'groupTune', false),
+              subSection('tune', 'subTune', tuneIsCustomised() ? t('tuneCustomised') : t('tuneDefault'), [
+                row('tune-accent', false, tuneRow('accent', 'tuneAccentRow', 'tuneAccentHint', true)),
+                row('tune-caret', false, tuneRow('caret', 'tuneCaretRow', 'tuneCaretHint', false)),
+                row('tune-focus', false, tuneRow('focus', 'tuneFocusRow', 'tuneFocusHint', false)),
+                row('tune-ink', false, tuneRow('ink', 'tuneInkRow', 'tuneInkHint', true)),
+                row('tune-paper', false, tuneRow('paper', 'tunePaperRow', 'tunePaperHint', true)),
+                row('tune-line', false, tuneRow('line', 'tuneLineRow', 'tuneLineHint', true)),
+                row('tune-decor', false, tuneRow('decor', 'tuneDecorRow', 'tuneDecorHint', false)),
+                row('tune-reset', true, [
+                  R.createElement('span', { style: labelStyle },
+                    t('tuneResetRow'),
+                    R.createElement('span', { style: hintStyle }, t('tuneResetHint'))
+                  ),
+                  R.createElement('button', { type: 'button', onClick: resetTuneAll, style: ghostBtnStyle }, t('tuneResetAll'))
+                ]),
+              ]),
+            ]),
           ])
         }
       )
@@ -1416,6 +1556,11 @@
         delete window.__dshThemeEndfieldBuild
       }
       if (watermarkObserver) watermarkObserver.disconnect()
+      /* The colour-tuning block owns an attribute observer (for the decor base
+         that depends on the colour scheme) and, on an early-boot page, a deferred
+         DOMContentLoaded install. Both belong to the run. */
+      if (tuneSchemeObserver) tuneSchemeObserver.disconnect()
+      tuneSchemeObserver = null
       /* A deferred observer install may still be waiting on DOMContentLoaded when
          the run ends; drop the pending listener so a disposed run is not wired
          back into the page. removeEventListener is a no-op when it never fired
@@ -1423,6 +1568,7 @@
       if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
         document.removeEventListener('DOMContentLoaded', watermarkObserverLate)
         document.removeEventListener('DOMContentLoaded', contourSchemeObserverLate)
+        document.removeEventListener('DOMContentLoaded', installTuneSchemeObserverLate)
         // The boot loader's pre-body deferral too: a dead run must not be wired
         // back in to mount an unstyled plate.
         if (loaderDomReadyPending !== null) {

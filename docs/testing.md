@@ -285,6 +285,25 @@ npm run test:scroll                   # node test/scroll-anim.test.js
 
 ---
 
+## 颜色微调与审批弹窗形态
+
+`test/tune-colors.test.js`（Node 22+，Chrome/Edge，`CHROME_PATH`）。它用真实的 `client.js` 跑一个最小页面，并给
+`theme.overrideTokens` 一个**既记录又应用**的替身（把 light 值写到 `<body>`，和真实 app 一样），因此断言读的是计算后的
+自定义属性，而不是测试自己拼出来的 map。
+
+覆盖：
+
+- 强调色的颜色 × 亮度 × 不透明度合成到 `--edge-accent` / `-rgb` / `-deep`；光标与焦点环独立于强调色；装饰强度把水印
+  alpha 按百分比缩放（0.13 → 0.065）。
+- 墨 / 纸 / 描边走 **token 层重注册**（`--dsw-alias-label-primary` / `-bg-base` / `-border-l1` 真的变了），且一次微调只多一层注册。
+- 未微调时 `--edge-accent` 回到配色表的值、焦点环回到样式表默认值、body 上**没有**内联属性——这条是「重置 = 交还配色」的证明。
+- 审批形态两种状态都测：native 时 body 带 `data-endfield-approval="native"`、面板 `position: static`（主题的 fixed 白条规则全部失配）但卡片仍是主题纸底；默认时面板 `position: fixed` + `z-index: 1000`。只测一边等于没测——开关失效的两种方向都会漏。
+- 「搜索模型」输入框：聚焦后 `input` 自身没有 outline、外层 field box 上是 2px 环；直角模式容器圆角 0px、圆角模式 8px（环跟随模式，规则里不写死半径）。
+- 纯值模型：`readTune()` 的「没有意见」形状（`''` / 100 / 100）、`tuneShade` 的通道缩放、`TUNE_WRITE` 覆盖全部七个角色。
+
+设置侧的字段契约（54 字段、55 条映射、fixture 对表）由 `test/settings-namespace.test.js` 与 `test/settings-rows.test.js`
+（44 行 / 6 组 / 10 个折叠子节）继续守着，新增字段不需要新的清单测试。
+
 ## 设置页
 
 ```bash

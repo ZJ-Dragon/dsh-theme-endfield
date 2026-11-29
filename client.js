@@ -7,7 +7,7 @@
  *   1) theme.overrideTokens —— 覆盖主题令牌（亮/暗双色），映射终末地官网色板；
  *   2) insertCss —— 注入字体栈、强调色、直角化、去蓝、hover 反色等全局样式。
  *      （动态插件环境走 styles.insert；安装为独立 bundle 时直接注入 <style> 到 head。）
- *   3) 设置页「终末地主题设置」—— 设置项按四组分类（主题 / 背景 / 动画 / 娱乐），
+ *   3) 设置页「终末地主题设置」—— 设置项按六组分类（主题 / 背景 / 动画 / 娱乐 / 音频 / 调整），
  *      默认值 / 语义标记通过 DSH 的设置命名空间随 profile 落盘。DSH 0.1.7-rc.1 起
  *      走 client `ctx.configForms`（host index.js 导出的 volatile `Config`，命名空间
  *      = profile entry id `theme-endfield`）；旧版 DSH 回落到 `ctx.settingsScope`
@@ -47,7 +47,7 @@ window.__ModuleLoader__.load({
    through and re-install. The marker also rides in the sheet as a comment, so
    which build is mounted can be read straight out of devtools. Bump it whenever
    the stylesheet changes. */
-const SHEET_MARKER = 'endfield-build/2026-10-06-darker-dim'
+const SHEET_MARKER = 'endfield-build/2026-11-29-tune'
 
 function insertCss(css) {
   // Dynamic Cordis runner provides the `styles` global; standalone bundle does not.
@@ -227,6 +227,27 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       audioSoundDir: '',
       audioHumanOnly: '1',
       audioDiag: '0',
+      /* 颜色微调 —— 与 index.js FIELD_DEFAULTS 逐项对齐。'' / '100' / '100'
+         是「没有意见」，因此升级本身不会改变任何像素；取值与写入都经过
+         17-tune.js 的 readTune()/tuneWrite()，这里只负责存取。 */
+      tintAccent: '',
+      tintAccentBright: '100',
+      tintAccentAlpha: '100',
+      tintCaret: '',
+      tintCaretAlpha: '100',
+      tintFocus: '',
+      tintFocusAlpha: '100',
+      tintInk: '',
+      tintInkBright: '100',
+      tintInkAlpha: '100',
+      tintPaper: '',
+      tintPaperBright: '100',
+      tintPaperAlpha: '100',
+      tintLine: '',
+      tintLineBright: '100',
+      tintLineAlpha: '100',
+      tintDecor: '100',
+      approvalNative: '0',
     }
     /* Convert a namespaced storage key tail to the camelCase field the settings
        schema declares (index.js FIELD_DEFAULTS). A build that derived the field
@@ -311,6 +332,28 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       'dsh-theme-endfield-audio-sound-dir': 'audioSoundDir',
       'dsh-theme-endfield-audio-human-only': 'audioHumanOnly',
       'dsh-theme-endfield-audio-diag': 'audioDiag',
+      /* 颜色微调 + 审批弹窗形态. Listed explicitly for the same reason as every
+         other compound key above: the table is the one place a UI key becomes a
+         schema field, and test/settings-namespace.test.js requires it to cover
+         every declared host field. */
+      'dsh-theme-endfield-tint-accent': 'tintAccent',
+      'dsh-theme-endfield-tint-accent-bright': 'tintAccentBright',
+      'dsh-theme-endfield-tint-accent-alpha': 'tintAccentAlpha',
+      'dsh-theme-endfield-tint-caret': 'tintCaret',
+      'dsh-theme-endfield-tint-caret-alpha': 'tintCaretAlpha',
+      'dsh-theme-endfield-tint-focus': 'tintFocus',
+      'dsh-theme-endfield-tint-focus-alpha': 'tintFocusAlpha',
+      'dsh-theme-endfield-tint-ink': 'tintInk',
+      'dsh-theme-endfield-tint-ink-bright': 'tintInkBright',
+      'dsh-theme-endfield-tint-ink-alpha': 'tintInkAlpha',
+      'dsh-theme-endfield-tint-paper': 'tintPaper',
+      'dsh-theme-endfield-tint-paper-bright': 'tintPaperBright',
+      'dsh-theme-endfield-tint-paper-alpha': 'tintPaperAlpha',
+      'dsh-theme-endfield-tint-line': 'tintLine',
+      'dsh-theme-endfield-tint-line-bright': 'tintLineBright',
+      'dsh-theme-endfield-tint-line-alpha': 'tintLineAlpha',
+      'dsh-theme-endfield-tint-decor': 'tintDecor',
+      'dsh-theme-endfield-approval-native': 'approvalNative',
     }
     /* The pre-migration spelling of a compound field, for the sections that the
        buggy build already wrote: 'contourAnim' -> 'contour-anim'. Derived from
@@ -1732,6 +1775,275 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       document.addEventListener('DOMContentLoaded', watermarkObserverLate, { once: true })
     }
 
+    /* ---------- 颜色微调（fine-tune） ----------
+       THE ONE RULE THIS BLOCK MUST NOT BREAK: theme switching stays the
+       one-click "form". The palette (谷地黄/武陵青/重燃赤/浸蓝/基石蓝)、圆角、
+       玻璃 are a single decision each and keep owning the DEFAULT look; nothing
+       here changes what a palette does. What this block adds is the opposite of
+       a palette — a set of per-role nudges layered ON TOP of whatever the
+       palette produced, for users who want the shape but one colour to sit
+       differently.
+
+       WHY VALUES ARE STRINGS LIKE EVERYTHING ELSE. The whole namespace stores
+       strings (docs/features.md), and three literals carry the entire contract:
+         tint<Role>        ''  = follow the theme, else '#rrggbb'
+         tint<Role>Bright  '100' = untouched, 60..140 = shade multiplier
+         tint<Role>Alpha   '100' = opaque, 0..100 = alpha of the painted colour
+       '' / '100' / '100' means "no opinion", so an install that upgrades into
+       this block renders byte-for-byte as before, and a corrupt stored value
+       (anything that is not one of those shapes) falls back to the same place
+       instead of blanking a role.
+
+       TWO APPLICATION LAYERS, because the theme paints in two:
+         · stylesheet roles (accent family, caret, focus ring, watermark,
+           contour stroke) are read from --edge-* declared on <body>, so they
+           are written as INLINE custom properties on <body>: inline beats the
+           stylesheet's body rule, and REMOVING the property hands the role
+           straight back to whichever palette class is active.
+         · app token roles (ink / paper / borders) live in the
+           theme.overrideTokens layer (--dsw-*). A stylesheet declaration
+           cannot beat the inline tokens the app writes on body, and the token
+           layer is exactly the seam that exists for this — so those roles are
+           re-registered through the service, debounced because a slider drag
+           would otherwise dispose/re-register on every pixel.
+
+       WHAT THE ALPHA DOES *NOT* DO. It applies to the colour this role PAINTS
+       (solid accent fills, caret, focus ring, ink/paper/border tokens). The ~30
+       rgba() washes derive their alpha from --edge-accent-rgb plus their own
+       literal alphas, so they follow the chosen HUE but keep their designed
+       wash strength; the watermark alpha and contour stroke take the separate
+       「装饰强度」 control, which is the only knob that is allowed to move them.
+    */
+    const TUNE_ACCENT_KEY = 'dsh-theme-endfield-tint-accent'
+    const TUNE_ACCENT_BRIGHT_KEY = 'dsh-theme-endfield-tint-accent-bright'
+    const TUNE_ACCENT_ALPHA_KEY = 'dsh-theme-endfield-tint-accent-alpha'
+    const TUNE_CARET_KEY = 'dsh-theme-endfield-tint-caret'
+    const TUNE_CARET_ALPHA_KEY = 'dsh-theme-endfield-tint-caret-alpha'
+    const TUNE_FOCUS_KEY = 'dsh-theme-endfield-tint-focus'
+    const TUNE_FOCUS_ALPHA_KEY = 'dsh-theme-endfield-tint-focus-alpha'
+    const TUNE_INK_KEY = 'dsh-theme-endfield-tint-ink'
+    const TUNE_INK_BRIGHT_KEY = 'dsh-theme-endfield-tint-ink-bright'
+    const TUNE_INK_ALPHA_KEY = 'dsh-theme-endfield-tint-ink-alpha'
+    const TUNE_PAPER_KEY = 'dsh-theme-endfield-tint-paper'
+    const TUNE_PAPER_BRIGHT_KEY = 'dsh-theme-endfield-tint-paper-bright'
+    const TUNE_PAPER_ALPHA_KEY = 'dsh-theme-endfield-tint-paper-alpha'
+    const TUNE_LINE_KEY = 'dsh-theme-endfield-tint-line'
+    const TUNE_LINE_BRIGHT_KEY = 'dsh-theme-endfield-tint-line-bright'
+    const TUNE_LINE_ALPHA_KEY = 'dsh-theme-endfield-tint-line-alpha'
+    const TUNE_DECOR_KEY = 'dsh-theme-endfield-tint-decor'
+    const APPROVAL_NATIVE_KEY = 'dsh-theme-endfield-approval-native'
+    /* The watermark strengths the stylesheet ships (theme.css: --edge-wm-alpha).
+       Mirrored here because the decor control multiplies them from JS when it is
+       not at 100% — an inline custom property wins over BOTH the light rule and
+       the dark-scheme rule, so the base has to be picked per scheme by hand. */
+    const TUNE_WM_ALPHA = { light: 0.13, dark: 0.085 }
+    const TUNE_HEX = /^#[0-9a-f]{6}$/i
+    /* Every custom property this block may write, so a reset can name them all
+       instead of remembering them per role. */
+    const TUNE_VARS = [
+      '--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper',
+      '--edge-caret', '--edge-focus-ring', '--edge-wm-alpha',
+    ]
+    const tuneIsDark = () => {
+      if (typeof document === 'undefined' || document.body === null) return false
+      return document.body.hasAttribute('data-ds-dark-theme')
+    }
+    /** A stored colour as a usable hex, or '' meaning "follow the theme". */
+    const tuneReadHex = (key) => {
+      let raw = ''
+      try { raw = String(prefsGet(key) || '').trim() } catch (e) { raw = '' }
+      return TUNE_HEX.test(raw) ? raw.toLowerCase() : ''
+    }
+    /** A stored percentage, clamped; `fallback` is the no-opinion value. */
+    const tuneReadPct = (key, min, max, fallback) => {
+      const parsed = Number.parseInt(prefsGet(key), 10)
+      if (!Number.isFinite(parsed)) return fallback
+      return Math.min(max, Math.max(min, parsed))
+    }
+    const tuneReadBright = (key) => tuneReadPct(key, 60, 140, 100)
+    const tuneReadAlpha = (key) => tuneReadPct(key, 0, 100, 100)
+    /** `#rrggbb` as channels. Only ever called with a TUNE_HEX match. */
+    const tuneRgb = (hex) => ({
+      r: parseInt(hex.slice(1, 3), 16),
+      g: parseInt(hex.slice(3, 5), 16),
+      b: parseInt(hex.slice(5, 7), 16),
+    })
+    const tuneHexOf = (rgb) => '#' + [rgb.r, rgb.g, rgb.b]
+      .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+      .join('')
+    /** Multiply every channel: the "brightness" control. 100 = untouched. */
+    const tuneShade = (hex, percent) => {
+      const rgb = tuneRgb(hex)
+      const k = percent / 100
+      return tuneHexOf({ r: rgb.r * k, g: rgb.g * k, b: rgb.b * k })
+    }
+    /** The same colour at `alpha` (0..100), as a CSS colour string. */
+    const tuneWithAlpha = (hex, alpha) => {
+      if (alpha >= 100) return hex
+      const rgb = tuneRgb(hex)
+      return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(alpha / 100).toFixed(3)})`
+    }
+    const tuneChannels = (hex) => {
+      const rgb = tuneRgb(hex)
+      return `${rgb.r}, ${rgb.g}, ${rgb.b}`
+    }
+    /** The whole tuning section as plain values, with every fallback applied. */
+    const readTune = () => ({
+      accent: { hex: tuneReadHex(TUNE_ACCENT_KEY), bright: tuneReadBright(TUNE_ACCENT_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_ACCENT_ALPHA_KEY) },
+      caret: { hex: tuneReadHex(TUNE_CARET_KEY), alpha: tuneReadAlpha(TUNE_CARET_ALPHA_KEY) },
+      focus: { hex: tuneReadHex(TUNE_FOCUS_KEY), alpha: tuneReadAlpha(TUNE_FOCUS_ALPHA_KEY) },
+      ink: { hex: tuneReadHex(TUNE_INK_KEY), bright: tuneReadBright(TUNE_INK_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_INK_ALPHA_KEY) },
+      paper: { hex: tuneReadHex(TUNE_PAPER_KEY), bright: tuneReadBright(TUNE_PAPER_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_PAPER_ALPHA_KEY) },
+      line: { hex: tuneReadHex(TUNE_LINE_KEY), bright: tuneReadBright(TUNE_LINE_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_LINE_ALPHA_KEY) },
+      decor: tuneReadPct(TUNE_DECOR_KEY, 0, 100, 100),
+    })
+    /** Whether any role is actually tuned (used by the panel's status readout). */
+    const tuneIsCustomised = () => {
+      const tune = readTune()
+      return tune.accent.hex !== '' || tune.caret.hex !== '' || tune.focus.hex !== ''
+        || tune.ink.hex !== '' || tune.paper.hex !== '' || tune.line.hex !== '' || tune.decor !== 100
+    }
+    /* The token layer is owned by 41-mount-tokens.js (one registration for the
+       whole theme, disposed with the run). The tuner only asks it to rebuild,
+       through this hook, so there is never a second competing layer. */
+    let tuneTokenHook = () => {}
+    /* Same shape for the contour sheet: its stroke alpha lives in a JS table,
+       not in CSS, so a decor change has to ask the renderer to repaint. */
+    let tuneContourHook = () => {}
+    let tuneTokenTimer = null
+    /** Re-register the token layer, coalescing a slider drag into one rebuild. */
+    const tuneScheduleTokens = () => {
+      if (typeof setTimeout !== 'function') { tuneTokenHook(); return }
+      if (tuneTokenTimer !== null) return
+      tuneTokenTimer = setTimeout(() => {
+        tuneTokenTimer = null
+        try { tuneTokenHook() } catch (e) { /* a token rebuild must never break a render */ }
+      }, 120)
+    }
+    /** Write or drop one inline custom property on body. */
+    const tuneVar = (style, name, value) => {
+      if (value === null) style.removeProperty(name)
+      else style.setProperty(name, value)
+    }
+    /**
+     * Apply the stylesheet half of the tuning to <body>.
+     *
+     * Removing a property (rather than writing the palette's value back) is what
+     * keeps the palette switch free: with no inline property, the palette class
+     * is once again the only thing deciding that role.
+     */
+    const syncTune = () => {
+      if (typeof document === 'undefined' || document.body === null) return
+      const style = document.body.style
+      if (!style || typeof style.setProperty !== 'function') return
+      const tune = readTune()
+      if (tune.accent.hex !== '') {
+        const accent = tuneShade(tune.accent.hex, tune.accent.bright)
+        tuneVar(style, '--edge-accent', tuneWithAlpha(accent, tune.accent.alpha))
+        tuneVar(style, '--edge-accent-rgb', tuneChannels(accent))
+        /* The two derived steps the stylesheet defines per palette: the hover/
+           pressed step (≈8% darker) and the "survives on cream as a fill" step
+           (≈14.5% darker). Derived from the tuned accent so a filled button and
+           its hover state stay one colour family. */
+        tuneVar(style, '--edge-accent-deep', tuneShade(accent, 92))
+        tuneVar(style, '--edge-accent-onpaper', tuneShade(accent, 85.5))
+      } else {
+        for (const name of ['--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper']) tuneVar(style, name, null)
+      }
+      tuneVar(style, '--edge-caret', tune.caret.hex === '' ? null : tuneWithAlpha(tune.caret.hex, tune.caret.alpha))
+      tuneVar(style, '--edge-focus-ring', tune.focus.hex === '' ? null : tuneWithAlpha(tune.focus.hex, tune.focus.alpha))
+      if (tune.decor >= 100) {
+        tuneVar(style, '--edge-wm-alpha', null)
+      } else {
+        const base = TUNE_WM_ALPHA[tuneIsDark() ? 'dark' : 'light']
+        tuneVar(style, '--edge-wm-alpha', String(Number((base * (tune.decor / 100)).toFixed(4))))
+      }
+      tuneScheduleTokens()
+      try { tuneContourHook() } catch (e) { /* contour may not be mounted */ }
+    }
+    /** Drop every inline property, handing all roles back to the theme. */
+    const tuneClear = () => {
+      if (typeof document === 'undefined' || document.body === null) return
+      const style = document.body.style
+      if (!style || typeof style.removeProperty !== 'function') return
+      for (const name of TUNE_VARS) tuneVar(style, name, null)
+    }
+    /* The decor control is the one knob whose base value depends on the colour
+       scheme, and the scheme can flip while the page is open. Re-apply when the
+       attribute changes so a tuned mark does not keep the other scheme's base. */
+    let tuneSchemeObserver = null
+    const installTuneSchemeObserver = () => {
+      if (tuneSchemeObserver !== null) return
+      if (typeof MutationObserver !== 'function' || typeof document === 'undefined' || document.body === null) return
+      tuneSchemeObserver = new MutationObserver(() => { syncTune() })
+      try {
+        tuneSchemeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'class'] })
+      } catch (e) { tuneSchemeObserver = null }
+    }
+    const installTuneSchemeObserverLate = () => {
+      installTuneSchemeObserver()
+      syncTune()
+    }
+    if (typeof document !== 'undefined' && document.body !== null) installTuneSchemeObserver()
+    else if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('DOMContentLoaded', installTuneSchemeObserverLate, { once: true })
+    }
+
+    /* ---------- 审批弹窗形态：终末地白条 / DSH 默认 ----------
+       Themed geometry lives entirely in theme.css and is gated on
+       `body:not([data-endfield-approval='native'])`. Turning the switch ON adds
+       that attribute, which makes the stylesheet's approval block stop matching
+       and hands the panel back to the app's own dialog — no DOM surgery, no
+       React involvement, and no rules to undo.
+       COLOUR STAYS THE THEME'S. The app's dialog paints from the same alias
+       tokens this theme overrides (paper/label/border/accent), so the reverted
+       shape still wears the theme's colours; the small gated block in the
+       stylesheet only pins the card's paper and keyline so the reverted dialog
+       cannot fall back to a bluish default surface. */
+    const isApprovalNativeOn = () => prefsGet(APPROVAL_NATIVE_KEY) === '1'
+    const syncApprovalMode = () => {
+      if (typeof document === 'undefined' || document.body === null) return
+      const body = document.body
+      /* Both methods are feature-detected: the in-process settings tests mount the
+         theme on a minimal body stand-in that may expose one and not the other,
+         and a throw here would take the whole apply() down with it. */
+      if (typeof body.setAttribute !== 'function' || typeof body.removeAttribute !== 'function') return
+      if (isEnabled() && isApprovalNativeOn()) body.setAttribute('data-endfield-approval', 'native')
+      else body.removeAttribute('data-endfield-approval')
+    }
+
+    /* Write one tuning value. Kept as one table (role -> part -> preference key)
+       so the panel, the reset and any test read the SAME key for a control: the
+       alternative — string-building the key at each call site — is how a control
+       ends up writing an undeclared field that schemastery silently passes
+       through (the issue #15 shape, one layer down). */
+    const TUNE_WRITE = {
+      accent: { hex: TUNE_ACCENT_KEY, bright: TUNE_ACCENT_BRIGHT_KEY, alpha: TUNE_ACCENT_ALPHA_KEY },
+      caret: { hex: TUNE_CARET_KEY, alpha: TUNE_CARET_ALPHA_KEY },
+      focus: { hex: TUNE_FOCUS_KEY, alpha: TUNE_FOCUS_ALPHA_KEY },
+      ink: { hex: TUNE_INK_KEY, bright: TUNE_INK_BRIGHT_KEY, alpha: TUNE_INK_ALPHA_KEY },
+      paper: { hex: TUNE_PAPER_KEY, bright: TUNE_PAPER_BRIGHT_KEY, alpha: TUNE_PAPER_ALPHA_KEY },
+      line: { hex: TUNE_LINE_KEY, bright: TUNE_LINE_BRIGHT_KEY, alpha: TUNE_LINE_ALPHA_KEY },
+      decor: { alpha: TUNE_DECOR_KEY },
+    }
+    const TUNE_NO_OPINION = { hex: '', bright: 100, alpha: 100 }
+    const tuneWrite = (role, part, value) => {
+      const keys = TUNE_WRITE[role]
+      if (keys === undefined || keys[part] === undefined) return
+      prefsSet(keys[part], String(value))
+    }
+    /** Every role back to "follow the theme" — one write per preference key. */
+    const tuneReset = () => {
+      for (const role of Object.keys(TUNE_WRITE)) {
+        const keys = TUNE_WRITE[role]
+        const defaults = role === 'decor' ? { alpha: 100 } : TUNE_NO_OPINION
+        for (const part of Object.keys(keys)) tuneWrite(role, part, defaults[part])
+      }
+    }
+    /* Exposed for tests: the value model and the pure colour maths, asserted
+       without a browser (test/tune-colors.test.js). */
+    module.exports.__tune = { readTune, tuneShade, tuneWithAlpha, tuneChannels, tuneWrite, tuneReset, TUNE_WRITE }
+
     /* ---------- contour (topographic) background ------------------------------
        A signal-yellow topographic sheet behind the whole app, in the style of the
        supplied reference: nested closed loops forming irregular "islands", thin
@@ -2852,7 +3164,17 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     }
     const contourStroke = () => {
       const table = CONTOUR_STROKE[isDarkScheme() ? 'dark' : 'light']
-      return table[activePalette()] || table.valley
+      const base = table[activePalette()] || table.valley
+      /* 装饰强度 (颜色微调 → 装饰强度): the sheet's stroke alpha is part of its
+         palette table, not a CSS variable, so this is where the tuned percentage
+         has to land. `base` is '#rrggbbaa'; scaling only the alpha byte keeps the
+         measured per-palette hue and the client/worker contract (the worker
+         receives this same colour in its frame message) untouched. */
+      let decor = 100
+      try { decor = readTune().decor } catch (e) { decor = 100 }
+      if (decor >= 100) return base
+      const alpha = Math.max(0, Math.min(255, Math.round(parseInt(base.slice(7, 9), 16) * (decor / 100))))
+      return base.slice(0, 7) + alpha.toString(16).padStart(2, '0')
     }
 
     const contourDrawLines = () => {
@@ -3509,6 +3831,13 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     }
     // Let the page observer declared above re-attach the layer as the app renders.
     contourSyncHook = syncContour
+    /* 颜色微调 → 装饰强度 repaints the sheet: the stroke alpha is decided in
+       contourStroke() on every frame, so one refresh is enough, and doing it
+       through contourRefresh(false) reuses the static path (no geometry rebuild,
+       no new loop). A no-op until the layer is actually mounted. */
+    tuneContourHook = () => {
+      if (contourWrap !== null) contourRefresh(false)
+    }
     /* BEGIN GENERATED CONTOUR WORKER */
     const CONTOUR_WORKER_SOURCE = "/* Dedicated contour worker. Kernel is extracted from client.js by the build script.\n * MIT; original terrain Copyright (c) 2026 ymh0000123. */\nconst CONTOUR_STEP = 6, CONTOUR_LEVELS = 20, CONTOUR_SPAN = 1.45\nconst CONTOUR_MIN_LEN = 40, CONTOUR_MIN_RING_BOX = 21\nconst CONTOUR_KEEP_LEN = CONTOUR_MIN_LEN * 1.35, CONTOUR_KEEP_RING = CONTOUR_MIN_RING_BOX * 1.5\nconst CONTOUR_MIN_CROSSINGS = 3\n/* The kernel's own constants. The build script extracts FUNCTIONS only, so anything\n   contourBuild / contourBuildCandidate / contourDrawLines close over has to be mirrored\n   here by hand: the grid cap and the bump-radius floor, plus the Chaikin pass budget\n   `smoothPath` reads. A missing name is a ReferenceError inside the worker. */\nconst CONTOUR_MAX_CELLS = 60000, CONTOUR_MIN_BUMPSAMPLES = 4\nconst CONTOUR_SMOOTH_FULL = 8000, CONTOUR_SMOOTH_LIMIT = 20000\nconst CONTOUR_MIN_INK = 80\n/* Viewport-adaptive density (see src/client/20-contour.js): contourBuildCandidate,\n   contourCoverageScore and contourExtract all call these, so the mirrored names\n   have to come across or the worker throws at its first frame. The expressions are\n   identical to the kernel's. */\nconst CONTOUR_DENSITY_ANCHOR = 640\nconst contourMinSide = (w, h) => {\n  return Math.min(w, h)\n}\nconst contourDensityT = (w, h) => {\n  return Math.max(0, Math.min(1,\n    (contourMinSide(w, h) - 320) / (CONTOUR_DENSITY_ANCHOR - 320)))\n}\nconst contourLevelsFor = (w, h) => {\n  const t = contourDensityT(w, h)\n  return Math.max(6, Math.round(10 + t * (CONTOUR_LEVELS - 10)))\n}\nconst contourBumpsFor = (w, h) => {\n  const t = contourDensityT(w, h)\n  return Math.max(6, Math.round(10 + t * (22 - 10)))\n}\nlet contourSeed = 1, contourField = null, contourGeom = null, contourPaths = []\nlet contourLineCv = null, canvas = null, painter = null, stroke = 'rgba(0,0,0,0)', rasterizer = null\nconst contourStroke = () => stroke\nconst contourRng = (seed) => {\n      let a = seed >>> 0\n      return () => {\n        a = (a + 0x6D2B79F5) >>> 0\n        let t = Math.imul(a ^ (a >>> 15), 1 | a)\n        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t\n        return ((t ^ (t >>> 14)) >>> 0) / 4294967296\n      }\n    }\nconst contourStepFor = (w, h) => {\n      let step = CONTOUR_STEP\n      const cells = (s) => (Math.ceil(w / s) + 1) * (Math.ceil(h / s) + 1)\n      while (step < 40 && cells(step) > CONTOUR_MAX_CELLS) step += 1\n      return step\n    }\nconst contourOverlayTrail = (field, points, now) => {\n      const { cols, rows, step, F } = field\n      // A smooth Gaussian is added AFTER the ambient smoothing/EMA. It never\n      // enters previous, so it responds immediately and leaves no temporal ghost.\n      // 28 CSS px approximates the original 26 px kernel after spatial smoothing.\n      const sigma = 28, radius = sigma * Math.sqrt(2 * 6.76)\n      const inv = 1 / (2 * sigma * sigma)\n      for (let rank = 0; rank < points.length; rank++) {\n        const point = points[points.length - 1 - rank]\n        const age = now - point.t\n        if (age < 0 || age > 2700) continue\n        const quota = rank === 0 ? .9 : .6 * .2 * Math.pow(.8, rank - 1)\n        const amplitude = quota * Math.exp(-age / 900)\n        const i0 = Math.max(0, Math.floor((point.x - radius) / step))\n        const i1 = Math.min(cols - 1, Math.ceil((point.x + radius) / step))\n        const j0 = Math.max(0, Math.floor((point.y - radius) / step))\n        const j1 = Math.min(rows - 1, Math.ceil((point.y + radius) / step))\n        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {\n          const q = ((i * step - point.x) ** 2 + (j * step - point.y) ** 2) * inv\n          if (q >= 6.76) continue\n          const t = Math.max(0, (q - 4.8) / (6.76 - 4.8))\n          F[j * cols + i] += amplitude * Math.exp(-q) * (1 - t * t * (3 - 2 * t))\n        }\n      }\n    }\nconst contourBuild = (w, h) => {\n      /* ACCEPT-OR-REROLL. A random layout is not automatically a GOOD layout, and\n         this is the concrete lesson from making the seed per-load: the old fixed\n         seed had silently guaranteed a well-spread field, and once real randomness\n         arrived, some layouts left regions with no contour lines at all. Measured on\n         the 8x5 coverage grid (\"near-empty\" = under 0.6% ink):\n             independent uniform placement   5 failures in 12 seeds (up to 3 cells)\n             stratified placement alone      6 failures in 24 seeds (down to 0.00%)\n         Stratification fixes clumping but cannot fix the real mechanism: lines\n         appear only where the field CROSSES one of the 21 fixed levels, so a region\n         that is locally flat between two levels is blank no matter how the bumps\n         sit. Forcing a gradient steep enough to guarantee a crossing per cell would\n         take ~9.5 parallel lines across the width, which reads as stripes, not\n         terrain -- so distorting the field is the wrong lever.\n         Instead the candidate layout is CHECKED against the same invariant the test\n         asserts, and rejected if it fails. Each attempt is cheap (one field\n         evaluation on a coarse grid, no extraction, no drawing) and bounded, so the\n         worst case is a handful of evaluations at mount/resize time only.\n\n         The two halves are BOTH load-bearing, which was verified rather than\n         assumed -- with the validator in place but placement reverted to uniform,\n         4 of 8 loads exhausted the 12-attempt cap and shipped a fallback layout\n         (one run in four still rendered a blank cell). Stratification is what makes\n         an acceptable layout the common case: mean 2.5 candidates, max 6, never at\n         the cap. Validation is what makes it a guarantee. */\n      const attempts = 32\n      const step = contourStepFor(w, h)\n      let best = null\n      for (let attempt = 0; attempt < attempts; attempt++) {\n        const cand = contourBuildCandidate(w, h, attempt, step)\n        const score = contourCoverageScore(cand, w, h)\n        /* Prefer more crossing bands, then more ink in the thinnest region. The\n           tiebreak only matters if every attempt fails validation and the best of the\n           32 ships — measured at 0 of 200 seeds with the floor in place. */\n        if (best === null || score.worst > best.score.worst\n          || (score.worst === best.score.worst && score.ink > best.score.ink)) best = { cand, score }\n        // Comfortably above the 0.6%-ink failure line, in field terms: every cell\n        // must contain a spread of values wider than one level gap, so at least one\n        // level is guaranteed to cross it.\n        if (score.ok) break\n      }\n      contourField = best.cand.field\n      contourGeom = { w, h, cols: best.cand.cols, rows: best.cand.rows, step }\n    }\nconst contourBuildCandidate = (w, h, salt, step) => {\n      const cols = Math.ceil(w / step) + 1\n      const rows = Math.ceil(h / step) + 1\n      /* Bump count adapts to the viewport -- see the note on VIEWPORT-ADAPTIVE\n         DENSITY. At or above the 640px short side this is the shipped 22, and a\n         narrow frame gets fewer islands so they stay separated instead of\n         stacking into bullseyes. */\n      const K = contourBumpsFor(w, h)\n      const rnd = contourRng((contourSeed + salt * 0x9E3779B1) >>> 0)\n      const m = Math.min(w, h)\n      const bx = new Float32Array(K), by = new Float32Array(K)\n      const ba = new Float32Array(K), bs = new Float32Array(K)\n      const dx = new Float32Array(K), dy = new Float32Array(K)\n      /* STRATIFIED placement, not independent uniform draws.\n\n         Uniform sampling clumps: measured over 12 random seeds it left up to 3\n         near-empty cells. Jittered grid instead -- the viewport is cut into a\n         near-square lattice of at least K cells and each bump is placed at a random\n         point inside its own cell. That keeps placement random while making a large\n         empty patch geometrically impossible. Cells are ordered by a Fisher-Yates\n         shuffle so the bump INDEX carries no positional bias: index drives\n         amplitude, radius and drift below, and walking cells in raster order would\n         correlate \"left side of the screen\" with \"first sizes drawn\".\n         The lattice spans the same -0.1..1.1 over-scan as before, so islands are\n         still cut by the viewport edges rather than all sitting fully inside. */\n      const gx = Math.max(1, Math.round(Math.sqrt(K * (w / Math.max(1, h)))))\n      const gy = Math.max(1, Math.ceil(K / gx))\n      const cells = []\n      for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) cells.push(i + j * gx)\n      for (let i = cells.length - 1; i > 0; i--) {\n        const j = Math.floor(rnd() * (i + 1))\n        const t = cells[i]; cells[i] = cells[j]; cells[j] = t\n      }\n      const spanX = 1.2 * w, spanY = 1.2 * h\n      for (let k = 0; k < K; k++) {\n        const cell = cells[k % cells.length]\n        const ci = cell % gx\n        const cj = Math.floor(cell / gx)\n        // Random point inside this cell, in the over-scanned -0.1..1.1 space.\n        bx[k] = -0.1 * w + ((ci + rnd()) / gx) * spanX\n        by[k] = -0.1 * h + ((cj + rnd()) / gy) * spanY\n        // Mixed sign gives peaks AND basins; equal signs would read as one blob.\n        ba[k] = (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 0.9)\n        /* Radius: relative to the frame for the shipped look, but never below\n           CONTOUR_MIN_BUMPSAMPLES grid samples or the field aliases — see the note on\n           that constant. This floor is the fix for the tangled/piled-up lines. */\n        bs[k] = Math.max(step * CONTOUR_MIN_BUMPSAMPLES, (0.05 + rnd() * 0.09) * m)\n        dx[k] = rnd() * 2 - 1\n        dy[k] = rnd() * 2 - 1\n      }\n      /* Base undulation: three long, low-amplitude sine ridges spanning the whole\n         viewport. Reason this exists, from reviewing the first render: a sum of\n         gaussians decays to EXACTLY zero between islands, so the field there is\n         perfectly flat, no level ever crosses it, and the result had large blank\n         patches that exposed the construction. Real terrain has no such voids. The\n         ridges are far too gentle to create islands of their own — they just tilt\n         the whole sheet enough that contour lines keep running through the gaps,\n         which is what turns isolated bullseyes into one continuous landscape. */\n      const W2 = new Float32Array(9)\n      for (let i = 0; i < 3; i++) {\n        W2[i * 3] = (0.35 + rnd() * 0.5) * (Math.PI * 2) / Math.max(1, w)  // x freq\n        W2[i * 3 + 1] = (0.35 + rnd() * 0.5) * (Math.PI * 2) / Math.max(1, h) // y freq\n        W2[i * 3 + 2] = rnd() * Math.PI * 2                                 // phase\n      }\n      const hCount = (cols - 1) * rows\n      const eCount = hCount + cols * (rows - 1)\n      const field = {\n        cols, rows, step, K, bx, by, ba, bs, dx, dy, hCount, W2,\n        F: new Float32Array(cols * rows),\n        previous: new Float32Array(cols * rows),\n        hasPrevious: false,\n        smooth: new Float32Array(cols * rows),\n        // Exact row-block bounds include both rows and the shared right vertex.\n        // They reject empty regions without changing retained cells or path order.\n        blockCols: Math.ceil((cols - 1) / 16),\n        blockMin: new Float32Array(Math.ceil((cols - 1) / 16) * (rows - 1)),\n        blockMax: new Float32Array(Math.ceil((cols - 1) / 16) * (rows - 1)),\n        boundsReady: false,\n        ex: new Float32Array(eCount),\n        ey: new Float32Array(eCount),\n        es: new Int32Array(eCount).fill(-1),\n        n1: new Int32Array(eCount).fill(-1),\n        n2: new Int32Array(eCount).fill(-1),\n        seen: new Int32Array(eCount).fill(-1),\n        touched: new Int32Array(eCount),\n        seq: 0,\n      }\n      return { field, cols, rows }\n    }\nconst contourCoverageScore = (cand, w, h) => {\n      const f = cand.field\n      // Evaluate at phase 0: the accepted layout must be sound as first painted.\n      const prev = contourField\n      contourField = f\n      contourEvaluate(0)\n      contourField = prev\n      const { cols, rows, F } = f\n      const GX = 8, GY = 5\n      const span = CONTOUR_SPAN\n      /* Judge against the density this viewport will actually DRAW, not the\n         shipped constant: a narrow frame extracts fewer levels, so its per-quad\n         incidence count is proportionally smaller. Scoring it on CONTOUR_LEVELS\n         would demand 2x the ink of a 10-level sheet and push the re-roll loop to\n         its cap on every small window. */\n      const levelStep = (span * 2) / contourLevelsFor(w, h)\n      let worst = Infinity\n      let ok = true\n      let ink = Infinity\n      for (let gy = 0; gy < GY; gy++) {\n        for (let gx = 0; gx < GX; gx++) {\n          const i0 = Math.floor(gx * (cols - 1) / GX), i1 = Math.ceil((gx + 1) * (cols - 1) / GX)\n          const j0 = Math.floor(gy * (rows - 1) / GY), j1 = Math.ceil((gy + 1) * (rows - 1) / GY)\n          let mn = Infinity, mx = -Infinity\n          /* The ink proxy is accumulated over the QUADS of this region, in the same\n             walk that takes its min/max — see CONTOUR_MIN_INK. */\n          let regionInk = 0\n          for (let j = j0; j <= j1 && j < rows; j++) {\n            const row = j * cols\n            for (let i = i0; i <= i1 && i < cols; i++) {\n              const v = F[row + i]\n              if (v < mn) mn = v\n              if (v > mx) mx = v\n              if (j < j1 && j < rows - 1 && i < i1 && i < cols - 1) {\n                const a = v, b = F[row + i + 1]\n                const c = F[row + cols + i], d = F[row + cols + i + 1]\n                let qmn = a < b ? a : b, qmx = a > b ? a : b\n                if (c < qmn) qmn = c; if (c > qmx) qmx = c\n                if (d < qmn) qmn = d; if (d > qmx) qmx = d\n                if (qmn < -span) qmn = -span\n                if (qmx > span) qmx = span\n                if (qmx > qmn) regionInk += Math.floor(qmx / levelStep) - Math.ceil(qmn / levelStep) + 1\n              }\n            }\n          }\n          // Clamp to the drawn level range: values beyond +/-SPAN produce no lines.\n          const lo = Math.max(mn, -span), hi = Math.min(mx, span)\n          // How many level boundaries fall inside this cell's clamped range.\n          const crossings = hi <= lo ? 0\n            : Math.floor(hi / levelStep) - Math.ceil(lo / levelStep) + 1\n          if (crossings < worst) worst = crossings\n          if (crossings < CONTOUR_MIN_CROSSINGS) ok = false\n          if (regionInk < ink) ink = regionInk\n          if (regionInk < CONTOUR_MIN_INK) ok = false\n        }\n      }\n      return { ok, worst, ink }\n    }\nconst contourEvaluate = (phase) => {\n      const f = contourField\n      if (f !== null) f.boundsReady = false\n      if (f === null) return\n      const { cols, rows, step, K, bx, by, ba, bs, dx, dy, F, W2 } = f\n      /* Seed the sheet with the base undulation instead of zero, so the gaps\n         between islands still have a gradient for the levels to cross. Separable\n         evaluation: sin(a+b) is expanded so the y term is computed once per row\n         rather than once per cell, which keeps this pass cheap. */\n      const BASE = 0.62\n      for (let i = 0; i < 3; i++) {\n        const fx = W2[i * 3], fy = W2[i * 3 + 1], ph = W2[i * 3 + 2] + phase * 0.11\n        const amp = BASE / 3\n        for (let j = 0; j < rows; j++) {\n          const yb = fy * (j * step) + ph\n          const sy = Math.sin(yb), cy2 = Math.cos(yb)\n          const row = j * cols\n          for (let c2 = 0; c2 < cols; c2++) {\n            const xb = fx * (c2 * step)\n            // sin(xb + yb) without a per-cell sin() of the sum\n            const v = Math.sin(xb) * cy2 + Math.cos(xb) * sy\n            if (i === 0) F[row + c2] = amp * v\n            else F[row + c2] += amp * v\n          }\n        }\n      }\n      for (let k = 0; k < K; k++) {\n        const s = bs[k]\n        const amp = s * 0.55\n        const cx = bx[k] + Math.sin(phase * dx[k] + k * 1.7) * amp\n        const cy = by[k] + Math.cos(phase * dy[k] + k * 2.3) * amp\n        const a = ba[k]\n        const inv = 1 / (2 * s * s)\n        const rad = 2.6 * s\n        let i0 = Math.floor((cx - rad) / step)\n        let i1 = Math.ceil((cx + rad) / step)\n        let j0 = Math.floor((cy - rad) / step)\n        let j1 = Math.ceil((cy + rad) / step)\n        if (i0 < 0) i0 = 0\n        if (j0 < 0) j0 = 0\n        if (i1 > cols - 1) i1 = cols - 1\n        if (j1 > rows - 1) j1 = rows - 1\n        for (let j = j0; j <= j1; j++) {\n          const ddy = j * step - cy\n          const dy2 = ddy * ddy\n          const row = j * cols\n          for (let i = i0; i <= i1; i++) {\n            const ddx = i * step - cx\n            const q = (ddx * ddx + dy2) * inv\n            if (q < 6.76) {\n              let weight = Math.exp(-q)\n              if (q > 4.8) {\n                const t = (q - 4.8) / (6.76 - 4.8)\n                const fade = 1 - t * t * (3 - 2 * t)\n                weight *= fade\n              }\n              F[row + i] += a * weight\n            }\n          }\n        }\n      }\n      const smooth = f.smooth\n      for (let pass = 0; pass < 5; pass++) {\n        for (let j = 0; j < rows; j++) {\n          const row = j * cols\n          for (let i = 0; i < cols; i++) {\n            const left = F[row + Math.max(0, i - 1)]\n            const center = F[row + i]\n            const right = F[row + Math.min(cols - 1, i + 1)]\n            smooth[row + i] = (left + 2 * center + right) * 0.25\n          }\n        }\n        for (let j = 0; j < rows; j++) {\n          const row = j * cols\n          const up = Math.max(0, j - 1) * cols\n          const down = Math.min(rows - 1, j + 1) * cols\n          for (let i = 0; i < cols; i++) {\n            F[row + i] = (smooth[up + i] + 2 * smooth[row + i] + smooth[down + i]) * 0.25\n          }\n        }\n      }\n      /* Track the field continuously between animation samples. Marching squares\n         can change an entire path at once when a saddle crosses a level; blending\n         the sampled field keeps that topology change from appearing as a twitch. */\n      if (f.hasPrevious && f.previous !== undefined) {\n        for (let i = 0; i < F.length; i++) {\n          f.previous[i] = f.previous[i] * 0.65 + F[i] * 0.35\n          F[i] = f.previous[i]\n        }\n      } else if (f.previous !== undefined) {\n        f.previous.set(F)\n      }\n      f.hasPrevious = true\n    }\nconst contourExtractLevel = (L, out) => {\n      const f = contourField\n      const { cols, rows, step, F, ex, ey, es, n1, n2, seen, touched, hCount } = f\n      const st = ++f.seq\n      let tn = 0\n      const pt = (id, i0, j0, i1, j1) => {\n        if (es[id] === st) return id\n        const a = F[j0 * cols + i0]\n        const b = F[j1 * cols + i1]\n        let t = (L - a) / (b - a)\n        if (!(t >= 0)) t = 0\n        else if (t > 1) t = 1\n        ex[id] = (i0 + (i1 - i0) * t) * step\n        ey[id] = (j0 + (j1 - j0) * t) * step\n        es[id] = st\n        n1[id] = -1\n        n2[id] = -1\n        touched[tn++] = id\n        return id\n      }\n      const link = (a, b) => {\n        if (n1[a] < 0) n1[a] = b\n        else if (n2[a] < 0) n2[a] = b\n        if (n1[b] < 0) n1[b] = a\n        else if (n2[b] < 0) n2[b] = a\n      }\n      for (let j = 0; j < rows - 1; j++) {\n        const row = j * cols\n        for (let i = 0; i < cols - 1; i++) {\n          if (f.boundsReady && i % 16 === 0) {\n            const block = j * f.blockCols + Math.floor(i / 16)\n            if (L <= f.blockMin[block] || L > f.blockMax[block]) {\n              i = Math.min(i + 16, cols - 1) - 1\n              continue\n            }\n          }\n          const p0 = row + i\n          const p1 = p0 + 1\n          const p3 = p0 + cols\n          const p2 = p3 + 1\n          const v0 = F[p0], v1 = F[p1], v2 = F[p2], v3 = F[p3]\n          let mn = v0, mx = v0\n          if (v1 < mn) mn = v1; else if (v1 > mx) mx = v1\n          if (v2 < mn) mn = v2; else if (v2 > mx) mx = v2\n          if (v3 < mn) mn = v3; else if (v3 > mx) mx = v3\n          // Whole cell on one side of the level: nothing crosses it.\n          if (L <= mn || L > mx) continue\n          const idx = (v0 > L ? 1 : 0) | (v1 > L ? 2 : 0) | (v2 > L ? 4 : 0) | (v3 > L ? 8 : 0)\n          const T = () => pt(j * (cols - 1) + i, i, j, i + 1, j)\n          const B = () => pt((j + 1) * (cols - 1) + i, i, j + 1, i + 1, j + 1)\n          const Le = () => pt(hCount + j * cols + i, i, j, i, j + 1)\n          const Ri = () => pt(hCount + j * cols + i + 1, i + 1, j, i + 1, j + 1)\n          switch (idx) {\n            case 1: case 14: link(T(), Le()); break\n            case 2: case 13: link(T(), Ri()); break\n            case 3: case 12: link(Le(), Ri()); break\n            case 4: case 11: link(Ri(), B()); break\n            case 6: case 9: link(T(), B()); break\n            case 7: case 8: link(Le(), B()); break\n            // Ambiguous saddles use the bilinear asymptotic decider. The sign of\n            // a*c-b*d selects whether the diagonal high/low regions are connected;\n            // using the cell average alone is wrong when opposite corners differ in\n            // magnitude and produces the long V-shaped joins seen in the render.\n            case 5: {\n              const a = v0 - L, b = v1 - L, c = v2 - L, d = v3 - L\n              const saddle = a * c - b * d\n              if (saddle > 0) { link(T(), Ri()); link(Le(), B()) }\n              else { link(T(), Le()); link(Ri(), B()) }\n              break\n            }\n            case 10: {\n              const a = v0 - L, b = v1 - L, c = v2 - L, d = v3 - L\n              const saddle = a * c - b * d\n              if (saddle < 0) { link(T(), Le()); link(Ri(), B()) }\n              else { link(T(), Ri()); link(Le(), B()) }\n              break\n            }\n          }\n        }\n      }\n      const walk = (start) => {\n        const path = []\n        let cur = start\n        let prev = -1\n        for (;;) {\n          path.push(ex[cur], ey[cur])\n          seen[cur] = st\n          const a = n1[cur]\n          const b = n2[cur]\n          let nx = -1\n          if (a >= 0 && a !== prev && seen[a] !== st) nx = a\n          else if (b >= 0 && b !== prev && seen[b] !== st) nx = b\n          if (nx < 0) {\n            // Closed loop: step back onto the first point so the ring has no gap.\n            if ((a === start || b === start) && path.length > 4) path.push(ex[start], ey[start])\n            break\n          }\n          prev = cur\n          cur = nx\n        }\n        return path\n      }\n      /* Reject debris before it reaches the draw list. Judged on the path's\n         ON-CANVAS geometry, so an off-grid sliver with no visible pixels is\n         dropped even when its raw length looks respectable. See the note on\n         CONTOUR_MIN_LEN / CONTOUR_MIN_RING_BOX for the measurements behind both\n         thresholds. */\n      const W = contourGeom !== null ? contourGeom.w : 0\n      const H = contourGeom !== null ? contourGeom.h : 0\n      const keep = (p) => {\n        if (p.length < 8) return false\n        // Visible length, plus the bounding box of the part actually on screen.\n        let vis = 0\n        let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity\n        let seenIn = false\n        for (let k = 0; k < p.length; k += 2) {\n          const x = p[k], y = p[k + 1]\n          const inside = x >= 0 && x <= W && y >= 0 && y <= H\n          if (inside) {\n            seenIn = true\n            if (x < minx) minx = x\n            if (x > maxx) maxx = x\n            if (y < miny) miny = y\n            if (y > maxy) maxy = y\n          }\n          if (k >= 2) {\n            const px2 = p[k - 2], py2 = p[k - 1]\n            const prevIn = px2 >= 0 && px2 <= W && py2 >= 0 && py2 <= H\n            if (inside && prevIn) {\n              const dx = x - px2, dy = y - py2\n              vis += Math.sqrt(dx * dx + dy * dy)\n            }\n          }\n        }\n        if (!seenIn) return false            // entirely off-canvas: pure debris\n        if (vis < CONTOUR_KEEP_LEN) return false\n        /* A tiny CLOSED ring is an apex bullseye and reads as a dot. Open chains of\n           the same extent are left alone: they are the visible corner of a stroke\n           that continues off-canvas, and clipping one would punch a hole in a line\n           the user can see running to the edge. */\n        const gapx = p[0] - p[p.length - 2]\n        const gapy = p[1] - p[p.length - 1]\n        const closed = (gapx * gapx + gapy * gapy) < 4\n        if (closed && (maxx - minx) < CONTOUR_KEEP_RING\n          && (maxy - miny) < CONTOUR_KEEP_RING) return false\n        return true\n      }\n      /* TANGENCY NEEDLES. Where a level runs nearly TANGENT to the field, the true\n         isoline has a smooth, very high curvature tip. Marching squares interpolates\n         linearly on a 10px grid, so it cannot represent that tip: it emits a hairpin\n         that goes out and comes straight back, with a BASE (the gap between the\n         apex's two neighbours) far narrower than the 1px stroke. Measured on the real\n         output, worst case: apex 6.26px out from a base of 0.831px.\n\n         At that width the outbound and return strokes paint the SAME pixels, so the\n         pair does not read as a narrow valley — only the protruding whisker shows,\n         which is precisely the \"irregular sharp angle\" in issue #3. Smoothing cannot\n         help: the midpoint spline faithfully reproduces a feature that is genuinely\n         in the geometry, so it has to be removed here, at the source.\n\n         The whole hairpin is collapsed (see the note on the merge below). Both tests\n         are required and were measured over 24 frames (152.6k vertices, 1.18Mpx of\n         ink):\n           base < 2px   the stroke cannot resolve it (a 1px line is ~1px wide)\n           turn > 90    it doubles back rather than merely turning a corner\n         That is 0.7 vertices per frame and 0.0037% of total ink -- artifact removal,\n         not thinning. Real narrow features are untouched: turns over 90 degrees have\n         a median base of 4.03px, well clear of the cutoff, and the whole 8-12px base\n         band (29562 vertices) has a p99 turn of only 21.7 degrees. */\n      const deneedle = (p) => {\n        const n = p.length / 2\n        if (n < 4) return p\n        /* Scan first and return the ORIGINAL array when there is nothing to do, so\n           the overwhelmingly common path allocates nothing at 24fps. */\n        let found = false\n        for (let k = 1; k < n - 1; k++) {\n          const bx = p[(k + 1) * 2] - p[(k - 1) * 2]\n          const by = p[(k + 1) * 2 + 1] - p[(k - 1) * 2 + 1]\n          if (bx * bx + by * by >= 4) continue          // base >= 2px: keep\n          const ax = p[k * 2] - p[(k - 1) * 2]\n          const ay = p[k * 2 + 1] - p[(k - 1) * 2 + 1]\n          const cx = p[(k + 1) * 2] - p[k * 2]\n          const cy = p[(k + 1) * 2 + 1] - p[k * 2 + 1]\n          // turn > 90 degrees <=> the two segment vectors point against each other.\n          if (ax * cx + ay * cy < 0) { found = true; break }\n        }\n        if (!found) return p\n        const gx = p[0] - p[(n - 1) * 2]\n        const gy = p[1] - p[(n - 1) * 2 + 1]\n        const closed = (gx * gx + gy * gy) < 4\n        /* COLLAPSE THE WHOLE NEEDLE, not just its tip. Dropping the apex alone leaves\n           the base itself as a real segment, and that was measured to be worse than\n           the disease: a 0.831px stub inherits the reversal as TWO ~78-degree turns\n           (10.20 -> 0.83 -> 10.25px). The apex AND its far neighbour are therefore\n           both consumed, and the surviving previous vertex is pulled onto the base\n           midpoint -- a sub-pixel move (half of at most 2px) that no 1px stroke can\n           show, leaving one smooth vertex where the hairpin was.\n           Each test uses the SURVIVING previous vertex, so a run of needles collapses\n           progressively instead of each test being fooled by a neighbour that is\n           itself about to be consumed. */\n        const q = [p[0], p[1]]\n        let k = 1\n        while (k < n - 1) {\n          const px = q[q.length - 2], py = q[q.length - 1]\n          const bx = p[(k + 1) * 2] - px, by = p[(k + 1) * 2 + 1] - py\n          if (bx * bx + by * by < 4) {\n            const ax = p[k * 2] - px, ay = p[k * 2 + 1] - py\n            const cx = p[(k + 1) * 2] - p[k * 2], cy = p[(k + 1) * 2 + 1] - p[k * 2 + 1]\n            if (ax * cx + ay * cy < 0) {\n              if (k + 1 < n - 1) {\n                q[q.length - 2] = (px + p[(k + 1) * 2]) / 2\n                q[q.length - 1] = (py + p[(k + 1) * 2 + 1]) / 2\n                k += 2\n                continue\n              }\n              // The far neighbour is the final vertex, which must survive to keep an\n              // endpoint (or a ring's closure) intact: consume only the apex.\n              k += 1\n              continue\n            }\n          }\n          q.push(p[k * 2], p[k * 2 + 1])\n          k += 1\n        }\n        q.push(p[(n - 1) * 2], p[(n - 1) * 2 + 1])\n        /* A ring is closed by REPEATING its start vertex, and the merge above may have\n           nudged that start. Re-anchor the repeat so the ring stays exactly closed and\n           both keep() and the cyclic draw path still classify it as one. */\n        if (closed) {\n          q[q.length - 2] = q[0]\n          q[q.length - 1] = q[1]\n        }\n        return q\n      }\n      // Open chains first (they have a free end), then whatever remains is a loop.\n      // Doing it in this order stops a ring being entered mid-way and split in two.\n      for (let k = 0; k < tn; k++) {\n        const id = touched[k]\n        if (seen[id] !== st && n2[id] < 0) {\n          const p = deneedle(walk(id))\n          if (keep(p)) out.push(p)\n        }\n      }\n      for (let k = 0; k < tn; k++) {\n        const id = touched[k]\n        if (seen[id] !== st) {\n          const p = deneedle(walk(id))\n          if (keep(p)) out.push(p)\n        }\n      }\n    }\nconst contourExtract = (phase, trailPoints, trailNow) => {\n      if (contourField === null) return\n      contourEvaluate(phase)\n      if (trailPoints && trailPoints.length) contourOverlayTrail(contourField, trailPoints, trailNow)\n      const f = contourField\n      // One O(cells) range pass is shared by all 21 extraction levels. Scratch\n      // survives across frames; no resolution, smoothing or density is reduced.\n      for (let j = 0; j < f.rows - 1; j++) {\n        const row = j * f.cols\n        for (let block = 0; block < f.blockCols; block++) {\n          const begin = block * 16\n          const end = Math.min(begin + 16, f.cols - 1)\n          let min = Infinity, max = -Infinity\n          for (let i = begin; i <= end; i++) {\n            const a = f.F[row + i], b = f.F[row + f.cols + i]\n            if (a < min) min = a\n            if (a > max) max = a\n            if (b < min) min = b\n            if (b > max) max = b\n          }\n          const k = j * f.blockCols + block\n          f.blockMin[k] = min\n          f.blockMax[k] = max\n        }\n      }\n      f.boundsReady = true\n      contourPaths = []\n      const span = CONTOUR_SPAN\n      /* Level count follows the viewport: the same VIEWPORT-ADAPTIVE DENSITY\n         contourBuildCandidate() laid the bumps out with. At or above the 640px\n         short side this is exactly the shipped loop, so desktop output is\n         unchanged. */\n      const levels = contourLevelsFor(contourGeom.w, contourGeom.h)\n      const stepL = (span * 2) / levels\n      for (let n = 0; n <= levels; n++) {\n        contourExtractLevel(-span + n * stepL, contourPaths)\n      }\n    }\nconst contourDrawLines = () => {\n      if (contourLineCv === null || contourGeom === null) return\n      const ctx = contourLineCv.getContext('2d')\n      if (!ctx) return\n      const { w, h } = contourGeom\n      /* Geometry stays in CSS px; scale the context to the backing store that\n         contourSizeTo sized at (capped) devicePixelRatio, so strokes rasterise\n         at device resolution instead of being upsampled into blur on HiDPI\n         screens. Derived from the canvas itself, and skipped entirely at a 1x\n         store or when the context has no setTransform (the spliced-in test\n         harnesses), so a 1x render is byte-identical to before. */\n      const scale = (w > 0 && typeof contourLineCv.width === 'number' && contourLineCv.width > 0 && contourLineCv.width !== w)\n        ? contourLineCv.width / w : 1\n      if (scale !== 1 && typeof ctx.setTransform === 'function') ctx.setTransform(scale, 0, 0, scale, 0, 0)\n      ctx.clearRect(0, 0, w, h)\n      ctx.strokeStyle = contourStroke()\n      ctx.lineWidth = 1\n      ctx.lineJoin = 'round'\n      /* Marching squares emits one vertex per grid-cell edge. Three Chaikin passes\n         cut local corners before the clamped cubic B-spline rounds broad bends.\n         This reduces angularity without changing the field or adding another\n         extraction pass. Open endpoints remain fixed; closed rings wrap cyclically.\n\n         PASS COUNT IS SIZE-ADAPTIVE: see CONTOUR_SMOOTH_FULL. Every ordinary window\n         keeps three passes; a bigger sheet drops to two and then one. */\n      const smoothPath = (source) => {\n        const count = source.length / 2\n        if (count < 3) return source\n        const closed = (source[0] - source[source.length - 2]) ** 2\n          + (source[1] - source[source.length - 1]) ** 2 < 4\n        /* Flat scratch throughout: the previous shape built one [x, y] array per\n           point PER PASS — ~14 small arrays per source vertex, ~65k per sheet at\n           1440x900 — which is pure GC inside the animation frame on both painters. */\n        let points = closed ? source.slice(0, source.length - 2) : source.slice()\n        const passes = count <= CONTOUR_SMOOTH_FULL ? 3 : (count <= CONTOUR_SMOOTH_LIMIT ? 2 : 1)\n        for (let pass = 0; pass < passes; pass++) {\n          const n = points.length / 2\n          const limit = closed ? n : n - 1\n          const next = new Array(n * 4)\n          let w2 = 0\n          if (!closed) { next[w2++] = points[0]; next[w2++] = points[1] }\n          for (let k = 0; k < limit; k++) {\n            const a = k * 2\n            const b = ((k + 1) % n) * 2\n            const ax = points[a], ay = points[a + 1]\n            const bx = points[b], by = points[b + 1]\n            next[w2++] = ax * 0.75 + bx * 0.25\n            next[w2++] = ay * 0.75 + by * 0.25\n            next[w2++] = ax * 0.25 + bx * 0.75\n            next[w2++] = ay * 0.25 + by * 0.75\n          }\n          if (!closed) { next[w2++] = points[points.length - 2]; next[w2++] = points[points.length - 1] }\n          points = w2 === next.length ? next : next.slice(0, w2)\n        }\n        if (!closed) return points\n        // Re-anchor the repeated start vertex so the ring stays exactly closed.\n        const out = points.slice()\n        out.push(out[0], out[1])\n        return out\n      }\n      /* Chaikin removes local grid noise. A constrained Catmull-Rom cubic then\n         gives each join one shared tangent. The handle cap prevents overshoot at\n         narrow saddles while the larger tangent factor removes long rounded-polygon\n         bends that remain visible with midpoint quadratics. */\n      const drawSmoothPath = (source) => {\n        const count = source.length / 2\n        if (count < 3) {\n          ctx.moveTo(source[0], source[1])\n          for (let k = 2; k < source.length; k += 2) ctx.lineTo(source[k], source[k + 1])\n          return\n        }\n        const closed = (source[0] - source[source.length - 2]) ** 2\n          + (source[1] - source[source.length - 1]) ** 2 < 4\n        const limit = closed ? count - 1 : count\n        const at = (index) => {\n          const k = closed\n            ? (index + limit) % limit\n            : Math.max(0, Math.min(limit - 1, index))\n          return k * 2\n        }\n        /* Tangents from scalars, with squared lengths wherever the comparison allows\n           it. The previous shape allocated eight [x, y] arrays and ran up to six\n           Math.hypot per SEGMENT — tens of thousands of segments per frame, on both\n           the WebGL painter and the canvas fallback. Math.sqrt replaces hypot because\n           every argument here is a pixel delta, far from hypot's overflow range. */\n        const tangentAt = (index, out) => {\n          const i = at(index)\n          const p = at(index - 1)\n          const n = at(index + 1)\n          const cx = source[i], cy = source[i + 1]\n          const inX = cx - source[p], inY = cy - source[p + 1]\n          const outX = source[n] - cx, outY = source[n + 1] - cy\n          let tx, ty, cap\n          if (!closed && index === 0) {\n            tx = outX * 0.4\n            ty = outY * 0.4\n            cap = Math.sqrt(outX * outX + outY * outY) * 0.55\n          } else if (!closed && index === limit - 1) {\n            tx = inX * 0.4\n            ty = inY * 0.4\n            cap = Math.sqrt(inX * inX + inY * inY) * 0.55\n          } else {\n            tx = (source[n] - source[p]) * 0.32\n            ty = (source[n + 1] - source[p + 1]) * 0.32\n            cap = Math.sqrt(Math.min(inX * inX + inY * inY, outX * outX + outY * outY)) * 0.62\n          }\n          const len2 = tx * tx + ty * ty\n          if (len2 > cap * cap && len2 > 0) {\n            const s = cap / Math.sqrt(len2)\n            tx *= s\n            ty *= s\n          }\n          out[0] = tx\n          out[1] = ty\n        }\n        ctx.moveTo(source[0], source[1])\n        const segments = closed ? limit : limit - 1\n        const t0 = [0, 0]\n        const t1 = [0, 0]\n        for (let k = 0; k < segments; k++) {\n          const s = at(k)\n          const e = at(k + 1)\n          tangentAt(k, t0)\n          tangentAt(k + 1, t1)\n          ctx.bezierCurveTo(\n            source[s] + t0[0], source[s + 1] + t0[1],\n            source[e] - t1[0], source[e + 1] - t1[1],\n            source[e], source[e + 1],\n          )\n        }\n        /* Mark a ring as a RING. The cyclic tangents above already make the seam C1\n           and the final span already lands exactly on the start point, so this adds\n           no geometry — but without it the canvas treats the path as open and butts\n           two caps together at the seam instead of joining them, which is defect (2)\n           of issue #3. contour-cusps.test.js guards this. */\n        if (closed) ctx.closePath()\n      }\n      const isRing = (p) => {\n        const n = p.length - 2\n        return n >= 2 && (p[0] - p[n]) ** 2 + (p[1] - p[n + 1]) ** 2 < 4\n      }\n      /* ONE STROKE, RINGS FIRST — and the ORDER matters for the canvas fallback, not\n         for looks. `closePath()` on a real 2D context finalises the current subpath by\n         splicing it into the path accumulated so far, so its cost grows with\n         everything already in that path (measured on the canvas fallback: 18 calls per\n         sheet averaging 0.278 ms, max 1.2 ms, ~16% of the frame). Drawing the rings\n         while the path still holds only other rings bounds every splice to ring\n         geometry. Output is unchanged either way: canvas stroke coverage is a union,\n         and the WebGL painter blends with MAX (commutative), so subpath order cannot\n         affect the result. Stroking each path separately would also fix the cost but\n         double-composites overlapping strokes and visibly darkens every crossing —\n         the very \"piled-up lines\" look this avoids. */\n      ctx.beginPath()\n      for (let i = 0; i < contourPaths.length; i++) {\n        const p = contourPaths[i]\n        if (isRing(p)) drawSmoothPath(smoothPath(p))\n      }\n      for (let i = 0; i < contourPaths.length; i++) {\n        const p = contourPaths[i]\n        if (!isRing(p)) drawSmoothPath(smoothPath(p))\n      }\n      ctx.stroke()\n    }\n/* MIT; contributed by higekibaka. GPU stroke painter from Endfield Glass. */\nconst CURVE_TOLERANCE_PX = 0.04;\nconst STRIDE = 6;\nclass StrokeSegments {\n  data = new Float32Array(4096 * STRIDE);\n  used = 0;\n  tolerance = CURVE_TOLERANCE_PX;\n  x = 0;\n  y = 0;\n  startX = 0;\n  startY = 0;\n  first = 0;\n  reset() {\n    this.used = 0;\n    this.first = 0;\n  }\n  moveTo(x, y) {\n    this.x = this.startX = x;\n    this.y = this.startY = y;\n    this.first = this.used;\n  }\n  lineTo(x, y) {\n    if (x === this.x && y === this.y) return;\n    if (this.used + STRIDE > this.data.length) {\n      const next = new Float32Array(this.data.length * 2);\n      next.set(this.data);\n      this.data = next;\n    }\n    const i = this.used;\n    this.data[i] = this.x;\n    this.data[i + 1] = this.y;\n    this.data[i + 2] = x;\n    this.data[i + 3] = y;\n    this.data[i + 4] = i === this.first ? 1 : 0;\n    this.data[i + 5] = 1;\n    if (i > this.first) this.data[i - 1] = 0;\n    this.used += STRIDE;\n    this.x = x;\n    this.y = y;\n  }\n  closePath() {\n    this.lineTo(this.startX, this.startY);\n    if (this.used > this.first) {\n      this.data[this.first + 4] = 0;\n      this.data[this.used - 1] = 0;\n    }\n  }\n  bezierCurveTo(ax, ay, bx, by, x, y) {\n    this.cubic(this.x, this.y, ax, ay, bx, by, x, y, 0);\n  }\n  cubic(x0, y0, x1, y1, x2, y2, x3, y3, depth) {\n    const dx = x3 - x0, dy = y3 - y0, length2 = dx * dx + dy * dy;\n    const tolerance2 = this.tolerance * this.tolerance;\n    const t1 = length2 > 0 ? Math.max(0, Math.min(1, ((x1 - x0) * dx + (y1 - y0) * dy) / length2)) : 0;\n    const t2 = length2 > 0 ? Math.max(0, Math.min(1, ((x2 - x0) * dx + (y2 - y0) * dy) / length2)) : 0;\n    const e1x = x1 - x0 - t1 * dx, e1y = y1 - y0 - t1 * dy;\n    const e2x = x2 - x0 - t2 * dx, e2y = y2 - y0 - t2 * dy;\n    if (e1x * e1x + e1y * e1y <= tolerance2 && e2x * e2x + e2y * e2y <= tolerance2 || depth >= 16) {\n      this.lineTo(x3, y3);\n      return;\n    }\n    const a = (x0 + x1) / 2, b = (y0 + y1) / 2, c = (x1 + x2) / 2, d = (y1 + y2) / 2;\n    const e = (x2 + x3) / 2, f = (y2 + y3) / 2, g = (a + c) / 2, h = (b + d) / 2;\n    const i = (c + e) / 2, j = (d + f) / 2, k = (g + i) / 2, l = (h + j) / 2;\n    this.cubic(x0, y0, a, b, g, h, k, l, depth + 1);\n    this.cubic(k, l, i, j, e, f, x3, y3, depth + 1);\n  }\n}\nfunction parseStrokeColor(value) {\n  const m = value.match(/^rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)$/);\n  if (!m) return null;\n  const values = [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255, m[4] === void 0 ? 1 : Number(m[4])];\n  return values.every((v) => Number.isFinite(v) && v >= 0 && v <= 1) ? values : null;\n}\nconst VERTEX = `#version 300 es\nprecision highp float;\nlayout(location=0) in vec4 segment;\nlayout(location=1) in vec2 caps;\nuniform vec2 viewportSize;\nuniform vec2 scale;\nuniform float width;\nout vec2 local;\nflat out float segmentLength;\nflat out float radius;\nflat out vec2 endCaps;\nvoid main() {\n  vec2 a = segment.xy * scale, b = segment.zw * scale;\n  vec2 delta = b-a;\n  segmentLength = max(length(delta), 0.000001);\n  vec2 tangent = delta / segmentLength;\n  vec2 normal = vec2(-tangent.y, tangent.x);\n  radius = 0.5 * width * scale.x * scale.y * length(segment.zw-segment.xy) / segmentLength;\n  float margin = radius + 1.0;\n  // Two triangles per segment, generated without a second vertex buffer.\n  vec2 corners[6] = vec2[6](vec2(0,-1),vec2(1,-1),vec2(0,1),vec2(0,1),vec2(1,-1),vec2(1,1));\n  vec2 corner = corners[gl_VertexID];\n  local = vec2(mix(-margin, segmentLength+margin, corner.x), corner.y * margin);\n  vec2 pixel = a + tangent * local.x + normal * local.y;\n  gl_Position = vec4(pixel.x/viewportSize.x*2.0-1.0, 1.0-pixel.y/viewportSize.y*2.0, 0, 1);\n  endCaps = caps;\n}`;\nconst FRAGMENT = `#version 300 es\nprecision highp float;\nin vec2 local;\nflat in float segmentLength;\nflat in float radius;\nflat in vec2 endCaps;\nuniform vec4 color;\nout vec4 outputColor;\nvoid main() {\n  vec2 nearest = vec2(clamp(local.x, 0.0, segmentLength), 0);\n  float distance = length(local-nearest)-radius;\n  if (endCaps.x > 0.5) distance = max(distance, -local.x);\n  if (endCaps.y > 0.5) distance = max(distance, local.x-segmentLength);\n  float coverage = clamp(0.5-distance, 0.0, 1.0);\n  float alpha = color.a * coverage;\n  outputColor = vec4(color.rgb * alpha, alpha);\n}`;\nfunction createWebGLContourContext(canvas, onContextLost) {\n  const gl = canvas.getContext(\"webgl2\", {\n    alpha: true,\n    premultipliedAlpha: true,\n    antialias: false,\n    depth: false,\n    stencil: false,\n    preserveDrawingBuffer: false\n  });\n  if (!gl) return null;\n  let program = null;\n  let buffer = null;\n  let vao = null;\n  const shaders = [];\n  const events = canvas;\n  const lost = () => onContextLost?.();\n  const releaseContext = gl.getExtension(\"WEBGL_lose_context\");\n  const release = () => {\n    events.removeEventListener?.(\"webglcontextlost\", lost);\n    if (buffer) gl.deleteBuffer(buffer);\n    if (vao) gl.deleteVertexArray(vao);\n    if (program) gl.deleteProgram(program);\n    for (const shader of shaders) gl.deleteShader(shader);\n    buffer = null;\n    vao = null;\n    program = null;\n    shaders.length = 0;\n    releaseContext?.loseContext();\n  };\n  try {\n    const compile = (type, source) => {\n      const shader = gl.createShader(type);\n      if (!shader) throw new Error(\"WebGL shader allocation failed\");\n      shaders.push(shader);\n      gl.shaderSource(shader, source);\n      gl.compileShader(shader);\n      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(\"Contour shader: \" + gl.getShaderInfoLog(shader));\n      return shader;\n    };\n    const vs = compile(gl.VERTEX_SHADER, VERTEX), fs = compile(gl.FRAGMENT_SHADER, FRAGMENT);\n    program = gl.createProgram();\n    buffer = gl.createBuffer();\n    vao = gl.createVertexArray();\n    if (!program || !buffer || !vao) throw new Error(\"WebGL allocation failed\");\n    gl.attachShader(program, vs);\n    gl.attachShader(program, fs);\n    gl.linkProgram(program);\n    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(\"Contour shader link: \" + gl.getProgramInfoLog(program));\n    gl.useProgram(program);\n    gl.bindVertexArray(vao);\n    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);\n    gl.enableVertexAttribArray(0);\n    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, STRIDE * 4, 0);\n    gl.vertexAttribDivisor(0, 1);\n    gl.enableVertexAttribArray(1);\n    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, STRIDE * 4, 16);\n    gl.vertexAttribDivisor(1, 1);\n    gl.disable(gl.DEPTH_TEST);\n    gl.disable(gl.CULL_FACE);\n    gl.disable(gl.DITHER);\n    gl.enable(gl.BLEND);\n    gl.blendEquation(gl.MAX);\n    gl.blendFunc(gl.ONE, gl.ONE);\n    const viewport = gl.getUniformLocation(program, \"viewportSize\");\n    const scaling = gl.getUniformLocation(program, \"scale\");\n    const color = gl.getUniformLocation(program, \"color\");\n    const width = gl.getUniformLocation(program, \"width\");\n    const segments = new StrokeSegments();\n    let sx = 1, sy = 1, capacity = 0, disposed = false;\n    const context = {\n      strokeStyle: \"rgba(16,17,16,0.16)\",\n      lineWidth: 1,\n      lineJoin: \"round\",\n      setTransform(a, b, c, d, e, f) {\n        if (b !== 0 || c !== 0 || e !== 0 || f !== 0 || a <= 0 || d <= 0) throw new Error(\"Unsupported contour transform\");\n        sx = a;\n        sy = d;\n        segments.tolerance = CURVE_TOLERANCE_PX / Math.max(sx, sy);\n      },\n      clearRect() {\n        if (disposed || gl.isContextLost()) throw new Error(\"Contour WebGL context lost\");\n        gl.viewport(0, 0, canvas.width, canvas.height);\n        gl.clearColor(0, 0, 0, 0);\n        gl.clear(gl.COLOR_BUFFER_BIT);\n      },\n      beginPath: () => segments.reset(),\n      moveTo: (x, y) => segments.moveTo(x, y),\n      lineTo: (x, y) => segments.lineTo(x, y),\n      bezierCurveTo: (a, b, c, d, e, f) => segments.bezierCurveTo(a, b, c, d, e, f),\n      closePath: () => segments.closePath(),\n      stroke() {\n        const rgba = parseStrokeColor(context.strokeStyle);\n        if (!rgba) throw new Error(\"Unsupported contour stroke color\");\n        if (segments.used === 0) {\n          gl.flush();\n          return;\n        }\n        gl.uniform2f(viewport, canvas.width, canvas.height);\n        gl.uniform2f(scaling, sx, sy);\n        gl.uniform4fv(color, rgba);\n        gl.uniform1f(width, context.lineWidth);\n        if (capacity < segments.data.byteLength) {\n          capacity = segments.data.byteLength;\n          gl.bufferData(gl.ARRAY_BUFFER, capacity, gl.STREAM_DRAW);\n        }\n        gl.bufferSubData(gl.ARRAY_BUFFER, 0, segments.data, 0, segments.used);\n        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segments.used / STRIDE);\n        gl.flush();\n      },\n      dispose() {\n        if (disposed) return;\n        disposed = true;\n        segments.data = new Float32Array(0);\n        segments.used = 0;\n        release();\n      }\n    };\n    events.addEventListener?.(\"webglcontextlost\", lost);\n    return context;\n  } catch (error) {\n    release();\n    throw error;\n  }\n}\n\nself.onmessage = ({data}) => {\n  try {\n    if (data.type === 'init') {\n      if (canvas !== null) throw new Error('duplicate worker init')\n      canvas = data.canvas; contourSeed = data.seed\n      painter = createWebGLContourContext(canvas, () => self.postMessage({type:'error',message:'WebGL context lost'}))\n      rasterizer = painter ? 'worker-webgl2' : 'worker-canvas2d'\n      if (!painter) painter = canvas.getContext('2d', {willReadFrequently:true})\n      if (!painter) throw new Error('worker canvas unavailable')\n      contourLineCv = {getContext:()=>painter, get width(){return canvas.width},get height(){return canvas.height}}\n      self.postMessage({type:'initialized',rasterizer})\n    } else if (data.type === 'frame') {\n      if (!canvas || !painter) throw new Error('worker not initialized')\n      const {w,h,dpr,phase,geometry,color,seq}=data\n      if (![w,h,dpr,phase,seq].every(Number.isFinite) || w<1 || h<1 || dpr<=0 || dpr>2\n        || Math.round(w*dpr)*Math.round(h*dpr)>8000000 || !/^#[0-9a-f]{8}$/i.test(color)) throw new Error('invalid frame')\n      const resized = !contourGeom || contourGeom.w!==w || contourGeom.h!==h\n      if (resized) contourBuild(w,h)\n      const width=Math.round(w*dpr),height=Math.round(h*dpr)\n      if(canvas.width!==width)canvas.width=width\n      if(canvas.height!==height)canvas.height=height\n      const c=color.slice(1)\n      stroke=`rgba(${parseInt(c.slice(0,2),16)},${parseInt(c.slice(2,4),16)},${parseInt(c.slice(4,6),16)},${parseInt(c.slice(6,8),16)/255})`\n      if(geometry || resized)contourExtract(phase)\n      painter.setTransform(1,0,0,1,0,0)\n      contourDrawLines()\n      self.postMessage({type:'painted',seq,rasterizer})\n    } else if (data.type === 'dispose') {\n      if(painter && painter.dispose)painter.dispose()\n      contourField=null;contourPaths=[];painter=null;canvas=null\n      self.close()\n    }\n  } catch(error) { self.postMessage({type:'error',message:String(error.message || error)}) }\n}\nself.postMessage({type:'ready'})\n"
     /* END GENERATED CONTOUR WORKER */
@@ -5984,10 +6313,12 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     let disposeToken = () => {}
     let disposeStyles = () => {}
     let mounted = false
-    const mount = () => {
-      if (mounted) return
-      mounted = true
-      disposeToken = theme.overrideTokens('edge-intelligence-theme', {
+    /* The token layer's BASE map. One entry per --dsw-* the theme claims, each a
+       {light, dark} pair. Kept as a function (not a shared object) because the
+       颜色微调 block re-registers this layer with derived values, and mutating a
+       shared literal across registrations is how one tint would leak into the
+       next one. */
+    const edgeTokenBase = () => ({
       '--dsw-alias-bg-base': {
         light: '#e8e8e2',
         dark: '#101110',
@@ -6132,8 +6463,62 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         dark: 'var(--edge-status-dark-mid)',
       },
     })
-
-    disposeStyles = insertCss(`
+    /* ---------- 颜色微调 → token roles ----------
+       Ink / paper / borders are --dsw-* aliases, and those are the app's inline
+       properties on <body>: a stylesheet declaration cannot beat them, so the
+       tuning is applied by RE-REGISTERING this layer with derived values (see
+       17-tune.js for the value model). Only the roles the user actually tuned are
+       rewritten; every other token keeps the value above, so an untouched role
+       cannot drift when a neighbour is tuned.
+       The derived steps are derived ON PURPOSE:
+         paper  layer-1 sits a step lighter, layer-2 a step deeper (light mode)
+                or deeper still (dark mode) — one tone, hierarchy preserved;
+         line   l2 is the stronger keyline: deeper on cream, lighter on ink;
+         ink    secondary text follows the chosen ink at reduced strength so a
+                tuned primary never leaves a colder grey next to it. */
+    const applyTokenTints = (tokens, tune) => {
+      if (tune.paper.hex !== '') {
+        const paperAt = (delta) => tuneWithAlpha(
+          tuneShade(tune.paper.hex, tune.paper.bright + delta), tune.paper.alpha)
+        tokens['--dsw-alias-bg-base'] = { light: paperAt(0), dark: paperAt(0) }
+        tokens['--dsw-alias-bg-layer-1'] = { light: paperAt(5), dark: paperAt(6) }
+        tokens['--dsw-alias-bg-layer-2'] = { light: paperAt(-6), dark: paperAt(10) }
+        tokens['--dsw-alias-bg-overlay'] = { light: paperAt(5), dark: paperAt(6) }
+        tokens['--dsw-specific-sidebar-fill'] = { light: paperAt(0), dark: paperAt(0) }
+      }
+      if (tune.line.hex !== '') {
+        const lineAt = (factor) => tuneWithAlpha(
+          tuneShade(tune.line.hex, tune.line.bright * factor), tune.line.alpha)
+        tokens['--dsw-alias-border-l1'] = { light: lineAt(1), dark: lineAt(1) }
+        tokens['--dsw-alias-border-l2'] = { light: lineAt(0.84), dark: lineAt(1.35) }
+      }
+      if (tune.ink.hex !== '') {
+        const inkAt = (factor) => tuneWithAlpha(
+          tuneShade(tune.ink.hex, tune.ink.bright * factor), tune.ink.alpha)
+        tokens['--dsw-alias-label-primary'] = { light: inkAt(1), dark: inkAt(1) }
+        tokens['--dsw-alias-label-secondary'] = { light: inkAt(0.62), dark: inkAt(1.35) }
+      }
+    }
+    /* Re-register the whole token layer. Disposing first is what makes the call
+       idempotent: a tuned layer replacing an untuned one (or a second tuned pass
+       on the same page) must not leave two registrations fighting. */
+    const applyTokenLayer = () => {
+      try { disposeToken() } catch (e) { /* the previous layer may be gone with its run */ }
+      disposeToken = () => {}
+      const tokens = edgeTokenBase()
+      let tune = null
+      try { tune = readTune() } catch (e) { tune = null }
+      if (tune !== null) applyTokenTints(tokens, tune)
+      disposeToken = theme.overrideTokens('edge-intelligence-theme', tokens)
+    }
+    /* 17-tune.js owns the value model; this is the one seam it uses to rebuild
+       the layer, so the theme never has two competing token registrations. */
+    tuneTokenHook = () => { if (mounted) applyTokenLayer() }
+    const mount = () => {
+      if (mounted) return
+      mounted = true
+      applyTokenLayer()
+      disposeStyles = insertCss(`
       /* 萨卡兹字形：内嵌的 EndfieldByButan.ttf（罗醭坦，CC BY-NC 4.0，非商用）。
 
          为什么是 base64 而不是 assets 里的 ttf 或一条宿主路由：本插件的交付物
@@ -6158,7 +6543,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         font-display: block;
         src: url("data:font/ttf;base64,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ABUAFgAXABgAGQAaABsAHAAdAB4AHwAgACEAIgAjACQAJQAmACcAKAApACoAKwAsAC0ALgAvADAAMQAyADMANAA1ADYANwA4ADkAOgA7ADwAPQA+AD8AQABBAEIAQwBEAEUARgBHAEgASQBKAEsATABNAE4ATwBQAFEAUgBTAFQAVQBWAFcAWABZAFoAWwBcAF0AXgBfAGAAYQCjAIQAhQC9AJYA6ACGAI4AiwCdAQMApACKANoAgwCTAPIA8wCNAJcAiADDAN4A8QCeAQQA9QD0APYAogCtAMkAxwCuAGIAYwCQAGQAywBlAMgAygDPAMwAzQDOAOkAZgDTANAA0QCvAGcA8ACRANYA1ADVAGgA6wDtAIkAagBpAGsAbQBsAG4AoABvAHEAcAByAHMAdQB0AHYAdwDqAHgAegB5AHsAfQB8ALgAoQB/AH4AgACBAOwA7gC6AQUBBgEHAQgBCQEKAQsBDAENAQ4BDwCyALMAtgC3AMQAtAC1AMUAggDCAIcAqwC+AL8AvAEQAREBEgETARQAjAEVARYBFwEYAO8BGQCSAJwBGgEbARwAwADBC2h5cGhlbm1pbnVzDWd1aWxsZW1ldGxlZnQOZ3VpbGxlbWV0cmlnaHQIaWRvdGxlc3MJZ3JhdmVjb21iCWFjdXRlY29tYg5jaXJjdW1mbGV4Y29tYgl0aWxkZWNvbWIKbWFjcm9uY29tYg1kb3RhY2NlbnRjb21iDGRpZXJlc2lzY29tYghyaW5nY29tYgljYXJvbmNvbWILY2VkaWxsYWNvbWIPZnJlbmNoZnJhbmNzaWduCGxpcmFzaWduCnBlc2V0YXNpZ24EZXVybwpudW1lcm9zaWduE3BhcnRpYWxkaWZmZXJlbnRpYWwJaW5jcmVtZW50C25hcnlwcm9kdWN0DW5hcnlzdW1tYXRpb24Kc3F1YXJlcm9vdA1hbG1vc3RlcXVhbHRvEWxlc3N0aGFub3JlcXVhbHRvFGdyZWF0ZXJ0aGFub3JlcXVhbHRvAAEAAf//AA8AAAAAAAAAAAAAAAAAAAAAAAAAAACPAI8BZQH0AfQD6AV4AAAD6APoAAAAAAV4AAAD6APoAAAAALAALCCwAFVYRVkgIEu4AA5RS7AGU1pYsDQbsChZYGYgilVYsAIlYbkIAAgAY2MjYhshIbAAWbAAQyNEsgABAENgQi2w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OCFZsTABFCstsEcssQA6Ky6xMAEUKy2wSCyxADsrISMgIDywBiNCIzixMAEUK7AGQy6wMCstsEkssAAVIEewACNCsgABARUUEy6wNiotsEossAAVIEewACNCsgABARUUEy6wNiotsEsssQABFBOwNyotsEwssDkqLbBNLLAAFkUjIC4gRoojYTixMAEUKy2wTiywCiNCsE0rLbBPLLIAAEYrLbBQLLIAAUYrLbBRLLIBAEYrLbBSLLIBAUYrLbBTLLIAAEcrLbBULLIAAUcrLbBVLLIBAEcrLbBWLLIBAUcrLbBXLLMAAABDKy2wWCyzAAEAQystsFksswEAAEMrLbBaLLMBAQBDKy2wWyyzAAABQystsFwsswABAUMrLbBdLLMBAAFDKy2wXiyzAQEBQystsF8ssgAARSstsGAssgABRSstsGEssgEARSstsGIssgEBRSstsGMssgAASCstsGQssgABSCstsGUssgEASCstsGYssgEBSCstsGcsswAAAEQrLbBoLLMAAQBEKy2waSyzAQAARCstsGosswEBAEQrLbBrLLMAAAFEKy2wbCyzAAEBRCstsG0sswEAAUQrLbBuLLMBAQFEKy2wbyyxADwrLrEwARQrLbBwLLEAPCuwQCstsHEssQA8K7BBKy2wciywABaxADwrsEIrLbBzLLEBPCuwQCstsHQssQE8K7BBKy2wdSywABaxATwrsEIrLbB2LLEAPSsusTABFCstsHcssQA9K7BAKy2weCyxAD0rsEErLbB5LLEAPSuwQistsHossQE9K7BAKy2weyyxAT0rsEErLbB8LLEBPSuwQistsH0ssQA+Ky6xMAEUKy2wfiyxAD4rsEArLbB/LLEAPiuwQSstsIAssQA+K7BCKy2wgSyxAT4rsEArLbCCLLEBPiuwQSstsIMssQE+K7BCKy2whCyxAD8rLrEwARQrLbCFLLEAPyuwQCstsIYssQA/K7BBKy2whyyxAD8rsEIrLbCILLEBPyuwQCstsIkssQE/K7BBKy2wiiyxAT8rsEIrLbCLLLILAANFUFiwBhuyBAIDRVgjIRshWVlCK7AIZbADJFB4sQUBFUVYMFktAEu4AMhSWLEBAY5ZsAG5CAAIAGNwsQAHQrIZAQAqsQAHQrMNCQEKKrEAB0KzFgYBCiqxAAhCugOAAAEACyqxAAlCugCAAAEACyq5AAMAAESxJAGIUViwQIhYuQADAGREsSgBiFFYuAgAiFi5AAMAAERZG7EnAYhRWLoIgAABBECIY1RYuQADAABEWVlZWVmzEAYBDiq4Af+FsASNsQIARLMFZAYAREQA") format("truetype");
       }
-      /* endfield-build/2026-10-06-darker-dim — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-11-29-tune — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -7137,29 +7522,40 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         outline: 2px solid var(--edge-focus-ring, var(--edge-accent)) !important;
         outline-offset: 1px;
       }
-      a {
-        text-decoration-thickness: 1px;
+      /* ---------- 模型选择菜单「搜索模型」：环画在圆角容器上，不是方形的 input 上 ----------
+         The global rule above paints the ring ON the focused element. This field is
+         an <input role="searchbox"> nested inside a rounded field box (the app's
+         Input primitive: wrapper.<hash>_search > input), so the ring drew a SQUARE
+         around the inner box while the visible field is rounded — in 圆角模式 that
+         reads as a broken outline, and the menu auto-focuses this field the moment
+         it opens, so it is the first thing a user sees.
+         The fix moves the ring to the rounded box through :focus-within and drops
+         the inner one. No radius is hard-coded: the box keeps whatever radius the
+         active mode gives it (app-native --dsw-radius-md in 圆角模式, zeroed by the
+         blanket square pass in 直角模式), so the ring follows the mode with no JS
+         and no second rule.
+         Anchored on the semantic role, never a hash: '_search' is the app's own
+         field class, ':not(...Row)' keeps the wrapper AROUND the field from being
+         painted too (both carry '_search'), and the wrapper ring is drawn only when
+         the field is actually inside such a box.
+         TWO SELECTOR RULES TO KEEP IN MIND when editing this:
+           - the inner ring is suppressed by a DESCENDANT selector, not by
+             ':not(:has(...))': a :has() nested inside another :has() is an invalid
+             selector, and an invalid selector drops the whole rule silently — the
+             first draft of this fix did nothing for exactly that reason;
+           - the squared inner ring is what the report was about, so both halves
+             (suppress inner, paint box) have to be present for the fix to exist. */
+      [class*='_search']:not([class*='Row']):has([role='searchbox']):focus-within {
+        outline: 2px solid var(--edge-focus-ring, var(--edge-accent)) !important;
+        outline-offset: 1px;
       }
-      a:hover {
-        text-decoration-color: var(--edge-accent);
+      [class*='_search']:not([class*='Row']) [role='searchbox']:focus-visible {
+        outline: none !important;
       }
-      body[data-ds-dark-theme] a:hover {
-        color: var(--edge-accent);
-      }
-      ::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-      }
-      ::-webkit-scrollbar-thumb {
-        border-radius: 0;
-        background: var(--edge-line);
-      }
-      ::-webkit-scrollbar-thumb:hover {
-        background: var(--edge-accent) !important;
-      }
-      ::-webkit-scrollbar-track {
-        background: transparent;
-      }
+      /* A searchbox with no field box around it keeps the theme's global ring
+         (2px, offset 1px) — the same ring every other element gets. The wrapper
+         case above is the one that needed fixing, and it is the only shape the
+         app ships. */
       /* ---------- Hover text contrast (reference page inversion) ---------- */
       /* Note: plain buttons are excluded — their own fill/text color must survive hover
          (e.g. yellow toggle button keeps black text; white-on-dark send button stays white). */
@@ -7400,6 +7796,28 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         content-visibility: visible !important;
         contain: none !important;
       }
+      /* ---------- 审批弹窗：默认样式模式（开关开启时） ----------
+         The switch adds body[data-endfield-approval='native']; every themed rule
+         below is gated on the ABSENCE of that attribute, so turning it on makes
+         the whole block stop matching and hands the panel back to the app's own
+         dialog — no DOM surgery, no React involvement, no rules to undo.
+         COLOUR SURVIVES. The app's dialog paints from the same alias tokens this
+         theme overrides, but two of its surfaces default to a bluish app surface,
+         so they are pinned here. Geometry, spacing, buttons and animation are
+         entirely the app's — that is what "default style" means; only colour is
+         the theme's, which is what the switch promises. */
+      body[data-endfield-approval='native'] [data-approval-key] [class*='_card'] {
+        background: var(--edge-paper) !important;
+        border-color: var(--edge-line) !important;
+        color: var(--dsw-alias-label-primary);
+      }
+      body[data-endfield-approval='native'] [data-approval-key] [class*='_strip'] {
+        color: var(--dsw-alias-label-secondary);
+      }
+      body[data-endfield-approval='native'] [role='dialog'][class*='_confirmation'] {
+        background: var(--edge-paper) !important;
+        border-color: var(--edge-line) !important;
+      }
       /* ---------- 审批弹窗：全屏白条 + 上下遮罩（Endfield 寻访确认框） ----------
          The shipped panel is a rounded warn-bordered card parked inside the
          composer column (max-width: --dsh-chat-content-width). The reference
@@ -7425,7 +7843,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          never a broken dialog"; that was wrong, and #41 is the proof: fixed
          does not fall back to static, it keeps laying out against a seat that
          has just been emptied, so the band collapses instead of degrading. */
-      [data-approval-key] {
+      body:not([data-endfield-approval='native']) [data-approval-key] {
         position: fixed !important;
         inset: 0 !important;
         z-index: 1000;
@@ -7445,7 +7863,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          second class is appended — the band would keep its mask but lose the
          paper. The root's ONLY child is the card, so the looser hook cannot
          reach anything else. */
-      [data-approval-key] > [class*='_card'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] > [class*='_card'] {
         width: 100%;
         max-width: none !important;
         box-sizing: border-box;
@@ -7457,24 +7875,24 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       }
       /* 「等待审批」 strip: the reference top line is a bare centred caption,
          not a tinted bar — drop the warn fill, keep the dot + copy. */
-      [data-approval-key] [class*='_strip'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_strip'] {
         justify-content: center;
         background: transparent !important;
         padding: 0 0 6px !important;
         font-size: 12px;
         letter-spacing: 0.04em;
       }
-      [data-approval-key] [class*='_body'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_body'] {
         align-items: center;
         text-align: center;
         padding: 4px 0 0 !important;
         gap: 8px !important;
       }
-      [data-approval-key] [class*='_headline'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_headline'] {
         font-size: 17px;
         line-height: 1.5;
       }
-      [data-approval-key] [class*='_command'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_command'] {
         text-align: center;
         word-break: break-all;
       }
@@ -7489,12 +7907,12 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          radius as a squircle with ~3/4-radius caps (measured on Chrome 154:
          a 36px button drew 14px caps), so the declaration must be undone
          right here, on the same element that asks for the stadium. */
-      [data-approval-key] [class*='_actionRow'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] {
         justify-content: center;
         gap: 28px;
         padding: 22px 0 2px !important;
       }
-      body [data-approval-key] [class*='_actionRow'] button {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button {
         flex: none;
         min-width: 190px;
         padding: 9px 26px !important;
@@ -7509,29 +7927,29 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       /* 拒绝 = the dark capsule with a white ✕; 允许一次 = the signal-yellow
          capsule with the ◎ target. Ink-on-accent contrast is the same pairing
          test/palette-contrast.test.js pins at AA for every other solid chip. */
-      body [data-approval-key] [class*='_actionRow'] button:first-child {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:first-child {
         background: #33312e !important;
         color: #f5f5f0 !important;
       }
-      body [data-approval-key] [class*='_actionRow'] button:first-child:hover:not(:disabled) {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:first-child:hover:not(:disabled) {
         background: #46433f !important;
       }
-      body [data-approval-key] [class*='_actionRow'] button:last-child {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child {
         background: var(--edge-accent) !important;
         color: #101110 !important;
       }
-      body [data-approval-key] [class*='_actionRow'] button:last-child:hover:not(:disabled) {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child:hover:not(:disabled) {
         background: var(--edge-accent-deep) !important;
       }
-      body [data-approval-key] [class*='_actionRow'] button:disabled {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:disabled {
         opacity: 0.45;
       }
-      body [data-approval-key] [class*='_actionRow'] button:first-child::after {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:first-child::after {
         content: '✕';
         margin-left: 10px;
         font-weight: 700;
       }
-      body [data-approval-key] [class*='_actionRow'] button:last-child::after {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child::after {
         /* Drawn, not typed — see the note on the disc's background below. */
         content: '';
         margin-left: 10px;
@@ -7556,10 +7974,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          (_header_o6lrb_71), unlike the suffix form used above, so the child
          hooks are [class*='_word'] substrings — still hash-free and still
          pinned by test/selector-guard.test.js. */
-      [role='presentation']:has(> [role='dialog'][class*='_confirmation']) {
+      body:not([data-endfield-approval='native']) [role='presentation']:has(> [role='dialog'][class*='_confirmation']) {
         padding: 0 !important;
       }
-      [role='dialog'][class*='_confirmation'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] {
         width: 100% !important;
         max-width: none !important;
         max-height: none !important;
@@ -7619,7 +8037,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          stacking a second one on top. No fill mode: nothing may stay pinned
          after the run, or the dialog would keep a transform (and with it a
          containing block for any fixed descendant) forever. */
-      [role='dialog'][class*='_confirmation'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] {
         animation:
           endfield-band-wipe 130ms cubic-bezier(0.65, 0, 0.35, 1),
           endfield-band-fade 170ms cubic-bezier(0.3, 0.7, 0.4, 1);
@@ -7637,7 +8055,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          applied once it is done. One selector level only — the dialog's single
          child is the app's _content wrapper, so this is one fade, not a
          multiply-nested chain of them. */
-      [role='dialog'][class*='_confirmation'] > * {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] > * {
         animation: endfield-band-copy 100ms ease-out 195ms backwards;
       }
       @keyframes endfield-band-copy {
@@ -7647,8 +8065,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       /* The app already parks its own modal fade under reduced motion; ours has
          to be switched off by the same rule or the dialog would still slide. */
       @media (prefers-reduced-motion: reduce) {
-        [role='dialog'][class*='_confirmation'],
-        [role='dialog'][class*='_confirmation'] > * {
+        body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'],
+        body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] > * {
           animation: none !important;
         }
       }
@@ -7658,15 +8076,15 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          copy references flips at once, while elements carrying their own
          colour (a danger-red warning line) keep it. The explicit hooks catch
          the title and close glyph even if they switch token names. */
-      body[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] {
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] {
         --dsw-alias-label-primary: #101110;
         --dsw-alias-label-secondary: #4a4c48;
         --dsw-alias-label-primary-bluish: #101110;
         color: #101110;
       }
-      body[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_title'],
-      body[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_body'],
-      body[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_close'] {
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_title'],
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_body'],
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='dialog'][class*='_confirmation'] [class*='_close'] {
         color: #101110 !important;
       }
       /* The dark scheme needs a DARKER dim. The app's mask token is black at
@@ -7677,27 +8095,27 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          root only (the mask element itself is hash-named; the only hash-free
          mark it carries is aria-hidden) — every other modal keeps the app's
          own dim, and the light palette is untouched. */
-      body[data-ds-dark-theme] [role='presentation']:has(> [role='dialog'][class*='_confirmation']) > [aria-hidden='true']::after {
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='presentation']:has(> [role='dialog'][class*='_confirmation']) > [aria-hidden='true']::after {
         background: rgba(0, 0, 0, 0.8) !important;
       }
-      [role='dialog'][class*='_confirmation'] [class*='_header'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_header'] {
         position: relative;
         justify-content: center;
         padding: 0 56px !important;
       }
-      [role='dialog'][class*='_confirmation'] [class*='_title'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_title'] {
         font-size: 19px;
         font-weight: 700;
         letter-spacing: 0.02em;
         text-align: center;
       }
-      [role='dialog'][class*='_confirmation'] [class*='_close'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_close'] {
         position: absolute;
         right: 16px;
         top: 50%;
         transform: translateY(-50%);
       }
-      [role='dialog'][class*='_confirmation'] [class*='_body'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_body'] {
         align-items: center;
         gap: 16px;
         margin-top: 0;
@@ -7705,17 +8123,17 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       }
       /* The warning copy and the checkbox row stay left-aligned (they are
          paragraphs), but the column of them is centred on the band. */
-      [role='dialog'][class*='_confirmation'] [class*='_warning'],
-      [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_warning'],
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] {
         max-width: 640px;
       }
-      [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] {
         margin-top: 0;
       }
-      [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] input {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_acknowledgement'] input {
         accent-color: var(--edge-accent);
       }
-      [role='dialog'][class*='_confirmation'] [class*='_footer'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_footer'] {
         justify-content: center;
         gap: 28px;
         padding: 0 !important;
@@ -7728,8 +8146,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          into an app-grey slab. corner-shape: round undoes the host's
          superellipse(1.5) root default — without it the 999px radius draws
          as a squircle, not the reference's semicircular caps. */
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction'],
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction'],
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
         flex: none;
         min-width: 190px;
         padding: 9px 26px !important;
@@ -7741,18 +8159,18 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         letter-spacing: 0.06em;
         cursor: pointer;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction'] {
         background: #33312e !important;
         color: #f5f5f0 !important;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction']:hover {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction']:hover {
         background: #46433f !important;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
         background: var(--edge-accent) !important;
         color: #101110 !important;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:hover:not(:disabled) {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:hover:not(:disabled) {
         background: var(--edge-accent-deep) !important;
       }
       /* Disabled until the checkbox is ticked. The app dims disabled buttons
@@ -7765,17 +8183,17 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          matches the old 45%-over-paper look exactly), the label drops its
          alpha, and the keyline/disc dim through their own pseudo opacity. Both
          halves render identically and the yellow never turns grey. */
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled {
         opacity: 1 !important;
         background: color-mix(in srgb, var(--edge-accent) 42%, #f5f5f0) !important;
         color: rgba(16, 17, 16, 0.45) !important;
         box-shadow: none;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled::before,
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled::after {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled::before,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']:disabled::after {
         opacity: 0.35;
       }
-      body [role='dialog'][class*='_confirmation'] button:disabled {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] button:disabled {
         opacity: 0.45;
       }
       /* Reference dressing for both capsule pairs (approval band + this box):
@@ -7784,23 +8202,23 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          dialog's capsules all carry these three. The keyline and the disc are
          rounded shapes, so they pin corner-shape: round against the host's
          superellipse(1.5) default just like the capsule itself. */
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after {
         content: '✕';
         font-weight: 700;
       }
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
         /* Drawn, not typed — see the note on the disc's background below. */
         content: '';
       }
-      body [data-approval-key] [class*='_actionRow'] button,
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction'],
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction'],
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction'] {
         position: relative;
         box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
       }
-      body [data-approval-key] [class*='_actionRow'] button::before,
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction']::before,
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::before {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button::before,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction']::before,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::before {
         content: '';
         position: absolute;
         inset: 3px;
@@ -7811,16 +8229,16 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       }
       /* On the accent capsule the keyline reads white (paper-on-yellow in the
          reference); on the dark capsule the same ink-white at lower alpha. */
-      body [data-approval-key] [class*='_actionRow'] button:last-child::before,
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::before {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child::before,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::before {
         border-color: rgba(255, 255, 255, 0.7);
       }
       /* The trailing glyph lives in its own disc: darker-than-button for the
          dark capsule (white ✕), ink disc with accent glyph for the yellow one
          — the reference's ◎ target. */
-      body [data-approval-key] [class*='_actionRow'] button::after,
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after,
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button::after,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
         flex: none;
         display: inline-flex;
         align-items: center;
@@ -7833,8 +8251,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         font-size: 11px;
         line-height: 1;
       }
-      body [data-approval-key] [class*='_actionRow'] button:first-child::after,
-      body [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:first-child::after,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_modalAction']::after {
         background: #211f1d;
         color: #f5f5f0;
       }
@@ -7857,8 +8275,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          still drives the mark — same reason the glyph carried a color before. The
          disc fill stays a solid #1c1b19 base layer: it is the ink the gap and the
          outside edge resolve to. */
-      body [data-approval-key] [class*='_actionRow'] button:last-child::after,
-      body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
+      body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child::after,
+      body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']::after {
         background:
           radial-gradient(circle at 50% 50%, currentColor 0 2.2px, transparent 2.6px),
           radial-gradient(circle at 50% 50%, transparent 0 5.6px, currentColor 5.8px 7.4px, transparent 7.8px),
@@ -9453,6 +9871,14 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       syncRadiusMode()
       syncGlass()
       syncPaletteClass()
+      /* 颜色微调 rides the same mount: the token halves are already in the layer
+         applyTokenLayer() just registered, and this writes the stylesheet halves
+         (accent family, caret, focus ring, decor) as inline properties. Removing
+         them on unmount is what hands every role back to the palette. */
+      syncTune()
+      /* 审批弹窗形态 is an attribute on <body>, so it belongs to the same
+         mount/unmount pair as the class flips above. */
+      syncApprovalMode()
     }
     const unmount = () => {
       if (!mounted) return
@@ -9472,6 +9898,13 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
            so re-enabling restores it. */
         for (const cls of Object.values(PALETTE_CLASSES)) document.body.classList.remove(cls)
         document.body.removeAttribute?.('data-endfield-glass')
+        /* The tuning defaults to "follow the theme", which it expresses by having
+           NO inline property at all — so teardown must remove what it wrote, or a
+           disposed run leaves its accent/caret/ring pinned over the app's own
+           palette. The approval attribute goes the same way: with it left behind,
+           the next (unthemed) mount would still be in "native" mode. */
+        tuneClear()
+        document.body.removeAttribute?.('data-endfield-approval')
       }
       // The plate is styled by the theme stylesheet just torn down — an orphaned
       // plate would sit there as an unstyled black-less div, so drop it too.
@@ -9562,6 +9995,13 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         syncRadiusMode()
         syncGlass()
         syncPaletteClass()
+        /* The two layers the 颜色微调 block owns, and the approval-shape switch:
+           all three are pure reads of the store, so a live change (or another
+           window editing the same profile) reconciles onto the page without a
+           reload. syncTune also re-registers the token layer when the ink/paper/
+           border roles moved. */
+        syncTune()
+        syncApprovalMode()
         syncWatermarkVisibility()
         syncContour()
         syncScrollAnim()
@@ -9577,6 +10017,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         // And the capsule must not keep polling the balance route on an unthemed
         // page — destroyBalanceCapsule also clears its interval.
         destroyBalanceCapsule()
+        /* A tuned accent/caret/ring and the approval-shape attribute are inline
+           page state, not stylesheet state: unmount() already cleared them, so
+           nothing to do here — except make sure a later remount re-applies them,
+           which mount() does. */
       }
     }
 
@@ -9821,6 +10265,39 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       audioTestOff: '请先开启音频通知',
       audioNeedOn: '请先开启音频通知',
       audioRefresh: '刷新状态',
+      /* 06 调整：颜色微调 + 审批弹窗形态 */
+      groupTune: '调整',
+      subTune: '颜色微调',
+      tuneCustomised: '已微调',
+      tuneDefault: '全部跟随主题',
+      tuneAccentRow: '强调色',
+      tuneAccentHint: '按钮填充、选中行、模式选择高亮、胶囊徽标；光标与焦点环默认跟它',
+      tuneCaretRow: '光标',
+      tuneCaretHint: '输入框里的竖线；留空跟随主题（浅色用墨、深色用强调）',
+      tuneFocusRow: '焦点环',
+      tuneFocusHint: '键盘 Tab 的 2px 外环；默认取强调色的可用替代色',
+      tuneInkRow: '文字墨色',
+      tuneInkHint: '正文与标签的主色（app 的 label-primary 令牌）',
+      tunePaperRow: '纸底色',
+      tunePaperHint: '页面、面板与弹层的底色；层级按选中色调自动派生',
+      tuneLineRow: '描边',
+      tuneLineHint: '分隔线与输入框、卡片的 1px 描边',
+      tuneDecorRow: '装饰强度',
+      tuneDecorHint: '背景水印与等高线描边的不透明度（100% = 主题原始强度）',
+      tuneBright: '亮度',
+      tuneAlpha: '不透明度',
+      tuneAuto: '跟随主题',
+      tuneReset: '重置',
+      tuneResetTitle: '重置此项',
+      tuneResetRow: '恢复全部微调',
+      tuneResetHint: '所有角色回到「跟随主题」；主题切换与配色不受影响',
+      tuneResetAll: '全部重置',
+      approvalRow: '审批弹窗',
+      approvalHint: '默认是终末地全屏白条；开启后回到 DSH 自己的对话框，颜色仍跟主题',
+      approvalNativeLabel: 'DSH 默认样式',
+      approvalThemedLabel: '终末地白条',
+      approvalToNative: '改回默认',
+      approvalToThemed: '恢复白条',
     }
     const LOCALE_EN = {
       nav: 'Endfield Theme',
@@ -10033,6 +10510,39 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       audioTestOff: 'Turn audio notifications on first',
       audioNeedOn: 'Turn audio notifications on first',
       audioRefresh: 'Refresh state',
+      /* 06 调整：colour tuning + approval dialog shape */
+      groupTune: 'FINE TUNE',
+      subTune: 'COLOUR',
+      tuneCustomised: 'Customised',
+      tuneDefault: 'All following the theme',
+      tuneAccentRow: 'Accent',
+      tuneAccentHint: 'Button fills, selected rows, model-menu highlight, capsule badges; caret and focus ring follow it by default',
+      tuneCaretRow: 'Caret',
+      tuneCaretHint: 'The insertion bar in text fields; empty follows the theme (ink in light, accent in dark)',
+      tuneFocusRow: 'Focus ring',
+      tuneFocusHint: 'The 2px keyboard ring; defaults to the accent\'s contrast-safe step',
+      tuneInkRow: 'Text ink',
+      tuneInkHint: 'Primary label colour (the app label-primary token)',
+      tunePaperRow: 'Paper',
+      tunePaperHint: 'Page, panel and overlay surfaces; layer steps derive from the chosen tone',
+      tuneLineRow: 'Borders',
+      tuneLineHint: 'Dividers and the 1px keylines on cards and fields',
+      tuneDecorRow: 'Decor strength',
+      tuneDecorHint: 'Opacity of the background watermark and contour strokes (100% = the theme\'s own strength)',
+      tuneBright: 'Brightness',
+      tuneAlpha: 'Opacity',
+      tuneAuto: 'Follows theme',
+      tuneReset: 'Reset',
+      tuneResetTitle: 'Reset this role',
+      tuneResetRow: 'Reset all tuning',
+      tuneResetHint: 'Every role returns to "follow the theme"; palette and radius are untouched',
+      tuneResetAll: 'Reset all',
+      approvalRow: 'Approval dialog',
+      approvalHint: 'Defaults to the Endfield full-bleed band; turning this on restores DSH\'s own dialog, wearing the theme\'s colours',
+      approvalNativeLabel: 'DSH default',
+      approvalThemedLabel: 'Endfield band',
+      approvalToNative: 'Use default',
+      approvalToThemed: 'Restore band',
     }
 
     /* The locale service is optional, exactly like `theme` and `sessions`: the
@@ -10115,6 +10625,12 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
           const [palette, setPalette] = R.useState(readPalette())
           const [glass, setGlass] = R.useState(readGlass())
           const [mode, setMode] = R.useState(prefsGet(RADIUS_KEY) || 'square')
+          /* 颜色微调 is ONE state object: six roles × (colour, brightness, alpha)
+             plus the decor strength. One hook instead of eighteen keeps the
+             panel's hook order stable when a role is added, and readTune() is
+             already the canonical shape (the runtime reads it the same way). */
+          const [tune, setTune] = R.useState(readTune())
+          const [approvalNative, setApprovalNative] = R.useState(isApprovalNativeOn())
           /* 音频通知 is a HOST feature: the browser only owns its switches and
              the preview buttons. `hostState` mirrors what the host half reports
              over /theme-endfield/audio/state (which file each slot actually
@@ -10203,6 +10719,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               setPalette(readPalette())
               setGlass(readGlass())
               setMode(prefsGet(RADIUS_KEY) || 'square')
+              setTune(readTune())
+              setApprovalNative(isApprovalNativeOn())
               /* The 音频 rows seed themselves from the same store, so they are
                  re-derived here as well — the section can arrive after the
                  panel's first render, which would otherwise leave every audio
@@ -10551,6 +11069,35 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             if (next === 'round') document.body.classList.add('theme-endfield-round')
             else document.body.classList.remove('theme-endfield-round')
           }
+          /* ---------- 颜色微调 handlers ----------
+             Every control writes ONE preference key through tuneWrite (the table in
+             17-tune.js is the single place a role part becomes a key), re-reads the
+             whole model, and applies it in the same frame: the CSS-variable half is
+             instant, the token half is debounced inside syncTune. The panel state is
+             re-derived from the store rather than patched in place, so a control can
+             never show a value the theme is not using. */
+          const applyTune = (role, part, value) => {
+            tuneWrite(role, part, value)
+            setTune(readTune())
+            syncTune()
+          }
+          const resetTuneRole = (role) => {
+            const defaults = role === 'decor' ? { alpha: 100 } : { hex: '', bright: 100, alpha: 100 }
+            for (const part of Object.keys(TUNE_WRITE[role] || {})) tuneWrite(role, part, defaults[part])
+            setTune(readTune())
+            syncTune()
+          }
+          const resetTuneAll = () => {
+            tuneReset()
+            setTune(readTune())
+            syncTune()
+          }
+          const toggleApprovalNative = () => {
+            const next = !isApprovalNativeOn()
+            prefsSet(APPROVAL_NATIVE_KEY, next ? '1' : '0')
+            setApprovalNative(next)
+            syncApprovalMode()
+          }
           /* ---------- 音频通知 handlers ----------
              A switch writes its field and updates local state; the host half
              watches the same namespace, so the next event uses the new value
@@ -10840,6 +11387,71 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               R.createElement('div', { key: 'sub-body-' + id, id: bodyId, hidden: !open, className: 'endfield-settings-sub-body' }, rows),
             ])
           }
+          /* ---------- 颜色微调 rows ----------
+             A colour role is the same three controls on every row: the picker
+             ('' = follow the theme), the brightness slider where the role is a
+             surface or ink (accent / ink / paper / line), and the alpha slider.
+             The readout under the label repeats both numbers, because a range
+             thumb cannot distinguish 100 from 104. 重置 restores the no-opinion
+             literals — which is exactly "follow the palette", not a hard-coded
+             grey. */
+          const ghostBtnStyle = {
+            color: 'var(--dsw-alias-label-secondary)',
+            background: 'transparent',
+            border: '1px solid var(--dsw-alias-border-l2)',
+            padding: '4px 8px',
+            fontSize: '11px',
+            cursor: 'pointer',
+          }
+          const tuneReadout = (role, hasBright) => {
+            const parts = []
+            if (hasBright) parts.push(t('tuneBright') + ' ' + String(tune[role].bright) + '%')
+            parts.push(t('tuneAlpha') + ' ' + String(tune[role].alpha) + '%')
+            return parts.join(' · ')
+          }
+          const tuneColorInput = (role, label) => R.createElement('input', {
+            type: 'color',
+            'aria-label': label,
+            /* A colour input cannot represent "auto", so it shows a neutral swatch
+               while the stored value is '' — the readout beside it is what says
+               whether the role is following the theme. */
+            value: tune[role].hex === '' ? '#808080' : tune[role].hex,
+            onChange: (event) => applyTune(role, 'hex', event.target.value),
+            style: {
+              width: '32px', height: '24px', padding: '0', flex: '0 0 auto',
+              border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent', cursor: 'pointer',
+            },
+          })
+          const tuneRange = (role, part, min, max, label) => R.createElement('input', {
+            type: 'range', min, max, step: 1,
+            value: tune[role][part],
+            'aria-label': label,
+            onChange: (event) => applyTune(role, part, Number(event.target.value)),
+            style: { width: '92px' },
+          })
+          const tuneResetButton = (role, label) => R.createElement('button', {
+            type: 'button',
+            onClick: () => resetTuneRole(role),
+            'aria-label': label + ' ' + t('tuneResetTitle'),
+            style: ghostBtnStyle,
+          }, t('tuneReset'))
+          const tuneRow = (role, labelKey, hintKey, hasBright) => [
+            R.createElement('span', { style: labelStyle },
+              t(labelKey) + t('sep') + (tune[role].hex === '' ? t('tuneAuto') : tune[role].hex),
+              R.createElement('span', { style: hintStyle }, t(hintKey) + ' · ' + tuneReadout(role, hasBright))
+            ),
+            R.createElement('span', {
+              style: {
+                display: 'flex', gap: '8px', alignItems: 'center',
+                flex: '0 0 auto', flexWrap: 'wrap', justifyContent: 'flex-end',
+              },
+            },
+              role === 'decor' ? null : tuneColorInput(role, t(labelKey)),
+              hasBright ? tuneRange(role, 'bright', 60, 140, t('tuneBright')) : null,
+              tuneRange(role, 'alpha', 0, 100, t('tuneAlpha')),
+              tuneResetButton(role, t(labelKey))
+            ),
+          ]
           const row = (key, last, children) => R.createElement('div', { key, style: last ? { ...rowStyle, borderBottom: 'none' } : rowStyle }, children)
           return R.createElement('div', { className: 'endfield-settings', style: pageStyle }, [
             /* --- 01 主题：总开关在最前，随后是配色与圆角 --- */
@@ -10893,9 +11505,21 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                 }, GLASS_OPTIONS.map((value) => R.createElement('option', { key: value, value },
                   t({ off: 'glassOff', subtle: 'glassSubtle', standard: 'glassStandard', strong: 'glassStrong' }[value]))))
               ]),
-              row('radius', true, [
+              row('radius', false, [
                 R.createElement('span', { style: labelStyle }, t('radiusRow') + t('sep') + t(mode === 'round' ? 'radiusRound' : 'radiusSquare')),
                 R.createElement('button', { type: 'button', onClick: toggleMode, style: btnStyleFor(mode === 'round') }, t(mode === 'round' ? 'radiusToSquare' : 'radiusToRound'))
+              ]),
+              /* 审批弹窗形态：themed band (default) or the app's own dialog. One
+                 attribute on <body> decides it; the stylesheet gates its whole
+                 approval block on the absence of that attribute, so this switch
+                 cannot drift out of sync with a rule that was missed. */
+              row('approval', true, [
+                R.createElement('span', { style: labelStyle },
+                  t('approvalRow') + t('sep') + t(approvalNative ? 'approvalNativeLabel' : 'approvalThemedLabel'),
+                  R.createElement('span', { style: hintStyle }, t('approvalHint'))
+                ),
+                R.createElement('button', { type: 'button', onClick: toggleApprovalNative, style: btnStyleFor(approvalNative) },
+                  t(approvalNative ? 'approvalToThemed' : 'approvalToNative'))
               ]),
             ]),
             /* --- 02 背景：等高线 + 水印，各自的主开关在前、附属开关在后 --- */
@@ -11454,6 +12078,32 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               ]),
               ]),
             ]),
+            /* --- 06 调整：颜色微调 ------------------------------------------
+               The theme switch above stays the one-click "form" (palette +
+               radius + glass). This section is the FINE-TUNING layer on top of
+               it: every role starts as "follow the theme" and only the roles the
+               user actually moves lose that link. Palette switching keeps
+               working for every untouched role, and 重置 hands a role back to
+               whichever palette is active. */
+            R.createElement('div', { key: 'group-tune' }, [
+              groupTitle('06', 'groupTune', false),
+              subSection('tune', 'subTune', tuneIsCustomised() ? t('tuneCustomised') : t('tuneDefault'), [
+                row('tune-accent', false, tuneRow('accent', 'tuneAccentRow', 'tuneAccentHint', true)),
+                row('tune-caret', false, tuneRow('caret', 'tuneCaretRow', 'tuneCaretHint', false)),
+                row('tune-focus', false, tuneRow('focus', 'tuneFocusRow', 'tuneFocusHint', false)),
+                row('tune-ink', false, tuneRow('ink', 'tuneInkRow', 'tuneInkHint', true)),
+                row('tune-paper', false, tuneRow('paper', 'tunePaperRow', 'tunePaperHint', true)),
+                row('tune-line', false, tuneRow('line', 'tuneLineRow', 'tuneLineHint', true)),
+                row('tune-decor', false, tuneRow('decor', 'tuneDecorRow', 'tuneDecorHint', false)),
+                row('tune-reset', true, [
+                  R.createElement('span', { style: labelStyle },
+                    t('tuneResetRow'),
+                    R.createElement('span', { style: hintStyle }, t('tuneResetHint'))
+                  ),
+                  R.createElement('button', { type: 'button', onClick: resetTuneAll, style: ghostBtnStyle }, t('tuneResetAll'))
+                ]),
+              ]),
+            ]),
           ])
         }
       )
@@ -11473,6 +12123,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         delete window.__dshThemeEndfieldBuild
       }
       if (watermarkObserver) watermarkObserver.disconnect()
+      /* The colour-tuning block owns an attribute observer (for the decor base
+         that depends on the colour scheme) and, on an early-boot page, a deferred
+         DOMContentLoaded install. Both belong to the run. */
+      if (tuneSchemeObserver) tuneSchemeObserver.disconnect()
+      tuneSchemeObserver = null
       /* A deferred observer install may still be waiting on DOMContentLoaded when
          the run ends; drop the pending listener so a disposed run is not wired
          back into the page. removeEventListener is a no-op when it never fired
@@ -11480,6 +12135,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
         document.removeEventListener('DOMContentLoaded', watermarkObserverLate)
         document.removeEventListener('DOMContentLoaded', contourSchemeObserverLate)
+        document.removeEventListener('DOMContentLoaded', installTuneSchemeObserverLate)
         // The boot loader's pre-body deferral too: a dead run must not be wired
         // back in to mount an unstyled plate.
         if (loaderDomReadyPending !== null) {

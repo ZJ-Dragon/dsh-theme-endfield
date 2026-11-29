@@ -39,6 +39,9 @@ module.exports = [
   { file: '15-palette.js' },
   { file: '16-watermark.js' },
 
+  /* ---- 颜色微调 + 审批弹窗形态（开关只改属性，规则在样式表里闸门） ---- */
+  { file: '17-tune.js' },
+
   /* ---- 等高线背景（含生成的内嵌 worker） ---------------------------- */
   { file: '20-contour.js' },
   { file: '21-contour-worker.embed.js' },

@@ -122,14 +122,14 @@ const hooks = [
   ["body:has([data-approval-key]) :is(\n        [data-composer-seat],\n        [class$='_composerSeat'],\n        [data-conversation-scroll],",
     'approval band: seat will-change released while a panel is mounted'],
   ["[data-approval-key] [class*='_actionRow']", 'approval actions row hook'],
-  ["body [data-approval-key] [class*='_actionRow'] button:last-child", 'approval confirm capsule ink'],
+  ["body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child", 'approval confirm capsule ink (gated by the default-style switch)'],
   // Risk-confirmation modal (「确认启用完全权限？」): a body-portal Modal whose
   // only semantic mark is the _confirmation class on its dialog. Every child
   // hook is scoped under [role='dialog'][class*='_confirmation'], so plain
   // modals elsewhere are untouched.
   ["[role='dialog'][class*='_confirmation']", 'risk modal: dialog scoped by its confirmation class'],
   ["[role='presentation']:has(> [role='dialog'][class*='_confirmation'])", 'risk modal: root padding reached via :has'],
-  ["body [role='dialog'][class*='_confirmation'] [class*='_confirmAction']", 'risk modal confirm capsule ink'],
+  ["body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']", 'risk modal confirm capsule ink (gated by the default-style switch)'],
 ]
 for (const [needle, label] of hooks) {
   if (src.includes(needle)) pass('hook present: ' + label)

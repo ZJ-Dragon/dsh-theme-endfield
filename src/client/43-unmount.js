@@ -16,6 +16,13 @@
            so re-enabling restores it. */
         for (const cls of Object.values(PALETTE_CLASSES)) document.body.classList.remove(cls)
         document.body.removeAttribute?.('data-endfield-glass')
+        /* The tuning defaults to "follow the theme", which it expresses by having
+           NO inline property at all — so teardown must remove what it wrote, or a
+           disposed run leaves its accent/caret/ring pinned over the app's own
+           palette. The approval attribute goes the same way: with it left behind,
+           the next (unthemed) mount would still be in "native" mode. */
+        tuneClear()
+        document.body.removeAttribute?.('data-endfield-approval')
       }
       // The plate is styled by the theme stylesheet just torn down — an orphaned
       // plate would sit there as an unstyled black-less div, so drop it too.
@@ -106,6 +113,13 @@
         syncRadiusMode()
         syncGlass()
         syncPaletteClass()
+        /* The two layers the 颜色微调 block owns, and the approval-shape switch:
+           all three are pure reads of the store, so a live change (or another
+           window editing the same profile) reconciles onto the page without a
+           reload. syncTune also re-registers the token layer when the ink/paper/
+           border roles moved. */
+        syncTune()
+        syncApprovalMode()
         syncWatermarkVisibility()
         syncContour()
         syncScrollAnim()
@@ -121,5 +135,9 @@
         // And the capsule must not keep polling the balance route on an unthemed
         // page — destroyBalanceCapsule also clears its interval.
         destroyBalanceCapsule()
+        /* A tuned accent/caret/ring and the approval-shape attribute are inline
+           page state, not stylesheet state: unmount() already cleared them, so
+           nothing to do here — except make sure a later remount re-applies them,
+           which mount() does. */
       }
     }
