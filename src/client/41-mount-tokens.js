@@ -152,40 +152,49 @@
         dark: 'var(--edge-status-dark-mid)',
       },
     })
-    /* ---------- 颜色微调 → token roles ----------
+    /* ---------- 颜色微调 → token roles（深浅两套分别落值） ----------
        Ink / paper / borders are --dsw-* aliases, and those are the app's inline
        properties on <body>: a stylesheet declaration cannot beat them, so the
-       tuning is applied by RE-REGISTERING this layer with derived values (see
-       17-tune.js for the value model). Only the roles the user actually tuned are
-       rewritten; every other token keeps the value above, so an untouched role
-       cannot drift when a neighbour is tuned.
-       The derived steps are derived ON PURPOSE:
+       tuning is applied by RE-REGISTERING this layer (see 17-tune.js for the
+       archive model). The layer carries BOTH schemes at once — { light, dark }
+       per token — which is why a light/dark flip needs no re-registration here:
+       the app picks the value for the scheme it painted, and the cached
+       prediction for the other side is already in the map.
+
+       Only roles whose ACTIVE archive slot is set are rewritten, per scheme
+       independently: tuning paper in light predicts paper in dark, but a role the
+       user never touched keeps the shipped value above. The derived steps are
+       derived ON PURPOSE (one tone, hierarchy preserved):
          paper  layer-1 sits a step lighter, layer-2 a step deeper (light mode)
-                or deeper still (dark mode) — one tone, hierarchy preserved;
+                or deeper still (dark mode);
          line   l2 is the stronger keyline: deeper on cream, lighter on ink;
          ink    secondary text follows the chosen ink at reduced strength so a
                 tuned primary never leaves a colder grey next to it. */
-    const applyTokenTints = (tokens, tune) => {
-      if (tune.paper.hex !== '') {
-        const paperAt = (delta) => tuneWithAlpha(
-          tuneShade(tune.paper.hex, tune.paper.bright + delta), tune.paper.alpha)
-        tokens['--dsw-alias-bg-base'] = { light: paperAt(0), dark: paperAt(0) }
-        tokens['--dsw-alias-bg-layer-1'] = { light: paperAt(5), dark: paperAt(6) }
-        tokens['--dsw-alias-bg-layer-2'] = { light: paperAt(-6), dark: paperAt(10) }
-        tokens['--dsw-alias-bg-overlay'] = { light: paperAt(5), dark: paperAt(6) }
-        tokens['--dsw-specific-sidebar-fill'] = { light: paperAt(0), dark: paperAt(0) }
-      }
-      if (tune.line.hex !== '') {
-        const lineAt = (factor) => tuneWithAlpha(
-          tuneShade(tune.line.hex, tune.line.bright * factor), tune.line.alpha)
-        tokens['--dsw-alias-border-l1'] = { light: lineAt(1), dark: lineAt(1) }
-        tokens['--dsw-alias-border-l2'] = { light: lineAt(0.84), dark: lineAt(1.35) }
-      }
-      if (tune.ink.hex !== '') {
-        const inkAt = (factor) => tuneWithAlpha(
-          tuneShade(tune.ink.hex, tune.ink.bright * factor), tune.ink.alpha)
-        tokens['--dsw-alias-label-primary'] = { light: inkAt(1), dark: inkAt(1) }
-        tokens['--dsw-alias-label-secondary'] = { light: inkAt(0.62), dark: inkAt(1.35) }
+    const applyTokenTints = (tokens, model) => {
+      for (const scheme of TUNE_SCHEMES) {
+        const slots = model[scheme]
+        const dark = scheme === 'dark'
+        if (slots.paper.hex !== '') {
+          const paperAt = (delta) => tuneWithAlpha(
+            tuneShade(slots.paper.hex, slots.paper.bright + delta), slots.paper.alpha)
+          tokens['--dsw-alias-bg-base'][scheme] = paperAt(0)
+          tokens['--dsw-alias-bg-layer-1'][scheme] = paperAt(dark ? 6 : 5)
+          tokens['--dsw-alias-bg-layer-2'][scheme] = paperAt(dark ? 10 : -6)
+          tokens['--dsw-alias-bg-overlay'][scheme] = paperAt(dark ? 6 : 5)
+          tokens['--dsw-specific-sidebar-fill'][scheme] = paperAt(0)
+        }
+        if (slots.line.hex !== '') {
+          const lineAt = (factor) => tuneWithAlpha(
+            tuneShade(slots.line.hex, slots.line.bright * factor), slots.line.alpha)
+          tokens['--dsw-alias-border-l1'][scheme] = lineAt(1)
+          tokens['--dsw-alias-border-l2'][scheme] = lineAt(dark ? 1.35 : 0.84)
+        }
+        if (slots.ink.hex !== '') {
+          const inkAt = (factor) => tuneWithAlpha(
+            tuneShade(slots.ink.hex, slots.ink.bright * factor), slots.ink.alpha)
+          tokens['--dsw-alias-label-primary'][scheme] = inkAt(1)
+          tokens['--dsw-alias-label-secondary'][scheme] = inkAt(dark ? 1.35 : 0.62)
+        }
       }
     }
     /* Re-register the whole token layer. Disposing first is what makes the call
@@ -195,9 +204,9 @@
       try { disposeToken() } catch (e) { /* the previous layer may be gone with its run */ }
       disposeToken = () => {}
       const tokens = edgeTokenBase()
-      let tune = null
-      try { tune = readTune() } catch (e) { tune = null }
-      if (tune !== null) applyTokenTints(tokens, tune)
+      let model = null
+      try { model = tuneReadModel() } catch (e) { model = null }
+      if (model !== null) applyTokenTints(tokens, model)
       disposeToken = theme.overrideTokens('edge-intelligence-theme', tokens)
     }
     /* 17-tune.js owns the value model; this is the one seam it uses to rebuild

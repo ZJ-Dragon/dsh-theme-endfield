@@ -347,7 +347,10 @@
          user's values. The bounded settle watch usually rescued it, which is why
          the failure was intermittent rather than total. */
       if (snap.status !== 'ready' && snap.status !== 'unavailable' && snap.status !== 'loading') return
-      if (snap.status === 'ready' && snap.value !== undefined) prefsFieldValue = prefsResolveSection(snap.value)
+      if (snap.status === 'ready' && snap.value !== undefined) {
+        prefsFieldValue = prefsResolveSection(snap.value)
+        prefsRawValue = snap.value
+      }
       // An unavailable/loading -> ready transition is precisely when an edit we
       // HELD (see prefsCommit) can finally be written: replay any dirty fields
       // the moment the namespace is durably served. prefsReplayDirty is a no-op
@@ -375,6 +378,7 @@
       if (initial) dbg('bound', acquired.kind, 'ns=', acquired.ns, '; initial status=', initial.status, 'writable=', initial.writable, 'mode=', initial.mode, 'valueKeys=', initial.value ? Object.keys(initial.value).length : 0)
       if (initial && initial.status === 'ready' && initial.value !== undefined) {
         prefsFieldValue = prefsResolveSection(initial.value)
+        prefsRawValue = initial.value
       }
       /* The subscription disposer is RETAINED here (the single-transport version
          dropped it): a ConfigForm is a shared, provider-owned controller, so the
@@ -542,6 +546,7 @@
       prefsScopeKind = null
       prefsScopeNs = null
       prefsFieldValue = null
+      prefsRawValue = null
       onPrefsSettled = null
       if (prefsBindTimer !== null && typeof clearTimeout === 'function') clearTimeout(prefsBindTimer)
       prefsBindTimer = null

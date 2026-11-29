@@ -187,6 +187,16 @@
             // at all — an unguarded call would turn "cannot refresh the source
             // read-out" into "the whole panel throws".
             R.useEffect(() => { refreshHostState() }, [])
+            /* The 06 rows describe the scheme the page is in. A dark/light flip
+               while the panel is open must re-derive them, or an edit would land
+               on the scheme the labels no longer describe. */
+            if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && document.body) {
+              R.useEffect(() => {
+                const observer = new MutationObserver(() => setTune(readTune()))
+                observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'class'] })
+                return () => observer.disconnect()
+              }, [])
+            }
           }
           const rowStyle = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '12px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)' }
           /* Which copy key names each 动画强度 level. The level ids are the stored
@@ -836,19 +846,33 @@
             fontSize: '11px',
             cursor: 'pointer',
           }
+          /* ---------- 颜色微调 rows（深浅双档案） ----------
+             The panel always edits the scheme the page is CURRENTLY in, and each
+             row says which side that is plus what the other side currently holds:
+             a value you tuned by hand ("手动") stays untouched, a derived one
+             ("自动预测") is what the other mode will use after a flip. Editing
+             never needs a mode picker — the app already tells us the mode — and
+             the predicted side is cached in the archive, so flipping modes is a
+             lookup instead of a re-prediction. */
+          const tuneSchemeLabel = (scheme) => (scheme === 'dark' ? t('tuneSchemeDark') : t('tuneSchemeLight'))
+          const tuneSrcLabel = (slot) => {
+            if (slot.hex === '') return t('tuneAuto')
+            return slot.src === 'user' ? t('tuneSrcUser') : t('tuneSrcAuto')
+          }
           const tuneReadout = (role, hasBright) => {
+            const slot = tune.roles[role]
             const parts = []
-            if (hasBright) parts.push(t('tuneBright') + ' ' + String(tune[role].bright) + '%')
-            parts.push(t('tuneAlpha') + ' ' + String(tune[role].alpha) + '%')
+            if (hasBright) parts.push(t('tuneBright') + ' ' + String(slot.bright) + '%')
+            parts.push(t('tuneAlpha') + ' ' + String(slot.alpha) + '%')
             return parts.join(' · ')
           }
           const tuneColorInput = (role, label) => R.createElement('input', {
             type: 'color',
             'aria-label': label,
             /* A colour input cannot represent "auto", so it shows a neutral swatch
-               while the stored value is '' — the readout beside it is what says
-               whether the role is following the theme. */
-            value: tune[role].hex === '' ? '#808080' : tune[role].hex,
+               while the stored value is '' — the row text is what says whether the
+               role is following the theme. */
+            value: tune.roles[role].hex === '' ? '#808080' : tune.roles[role].hex,
             onChange: (event) => applyTune(role, 'hex', event.target.value),
             style: {
               width: '32px', height: '24px', padding: '0', flex: '0 0 auto',
@@ -857,7 +881,7 @@
           })
           const tuneRange = (role, part, min, max, label) => R.createElement('input', {
             type: 'range', min, max, step: 1,
-            value: tune[role][part],
+            value: tune.roles[role][part],
             'aria-label': label,
             onChange: (event) => applyTune(role, part, Number(event.target.value)),
             style: { width: '92px' },
@@ -868,10 +892,31 @@
             'aria-label': label + ' ' + t('tuneResetTitle'),
             style: ghostBtnStyle,
           }, t('tuneReset'))
-          const tuneRow = (role, labelKey, hintKey, hasBright) => [
-            R.createElement('span', { style: labelStyle },
-              t(labelKey) + t('sep') + (tune[role].hex === '' ? t('tuneAuto') : tune[role].hex),
-              R.createElement('span', { style: hintStyle }, t(hintKey) + ' · ' + tuneReadout(role, hasBright))
+          const tuneRow = (role, labelKey, hintKey, hasBright) => {
+            /* 装饰强度 is one global multiplier over both schemes' watermark
+               bases, so it gets no 亮色/暗色 language — only its own hint. */
+            if (role === 'decor') {
+              return [
+                R.createElement('span', { style: labelStyle },
+                  t(labelKey) + t('sep') + String(tune.decor) + '%',
+                  R.createElement('span', { style: hintStyle }, t(hintKey))
+                ),
+                R.createElement('span', {
+                  style: { display: 'flex', gap: '8px', alignItems: 'center', flex: '0 0 auto' },
+                },
+                  tuneRange('decor', 'alpha', 0, 100, t('tuneAlpha')),
+                  tuneResetButton('decor', t(labelKey))
+                ),
+              ]
+            }
+            return [
+              R.createElement('span', { style: labelStyle },
+              t(labelKey) + t('sep') + (tune.roles[role].hex === '' ? t('tuneAuto') : tune.roles[role].hex),
+              R.createElement('span', { style: hintStyle },
+                tuneSchemeLabel(tune.scheme) + ' · ' + tuneSrcLabel(tune.roles[role])
+                + ' · ' + tuneReadout(role, hasBright)
+                + ' · ' + t('tuneOther') + ': ' + tuneSrcLabel(tune.slots[tune.other][role])
+              )
             ),
             R.createElement('span', {
               style: {
@@ -882,9 +927,10 @@
               role === 'decor' ? null : tuneColorInput(role, t(labelKey)),
               hasBright ? tuneRange(role, 'bright', 60, 140, t('tuneBright')) : null,
               tuneRange(role, 'alpha', 0, 100, t('tuneAlpha')),
-              tuneResetButton(role, t(labelKey))
-            ),
-          ]
+                tuneResetButton(role, t(labelKey))
+              ),
+            ]
+          }
           const row = (key, last, children) => R.createElement('div', { key, style: last ? { ...rowStyle, borderBottom: 'none' } : rowStyle }, children)
           return R.createElement('div', { className: 'endfield-settings', style: pageStyle }, [
             /* --- 01 主题：总开关在最前，随后是配色与圆角 --- */
@@ -1520,7 +1566,8 @@
                whichever palette is active. */
             R.createElement('div', { key: 'group-tune' }, [
               groupTitle('06', 'groupTune', false),
-              subSection('tune', 'subTune', tuneIsCustomised() ? t('tuneCustomised') : t('tuneDefault'), [
+              subSection('tune', 'subTune',
+                tuneSchemeLabel(tune.scheme) + (tune.customised ? ' · ' + t('tuneCustomised') : ''), [
                 row('tune-backdrop', false, tuneRow('backdrop', 'tuneBackdropRow', 'tuneBackdropHint', true)),
                 row('tune-accent', false, tuneRow('accent', 'tuneAccentRow', 'tuneAccentHint', true)),
                 row('tune-caret', false, tuneRow('caret', 'tuneCaretRow', 'tuneCaretHint', false)),

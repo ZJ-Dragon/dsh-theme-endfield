@@ -134,31 +134,15 @@
       audioSoundDir: '',
       audioHumanOnly: '1',
       audioDiag: '0',
-      /* 颜色微调 —— 与 index.js FIELD_DEFAULTS 逐项对齐。'' / '100' / '100'
-         是「没有意见」，因此升级本身不会改变任何像素；取值与写入都经过
-         17-tune.js 的 readTune()/tuneWrite()，这里只负责存取。 */
-      tintAccent: '',
-      tintAccentBright: '100',
-      tintAccentAlpha: '100',
-      tintCaret: '',
-      tintCaretAlpha: '100',
-      tintFocus: '',
-      tintFocusAlpha: '100',
-      tintInk: '',
-      tintInkBright: '100',
-      tintInkAlpha: '100',
-      tintPaper: '',
-      tintPaperBright: '100',
-      tintPaperAlpha: '100',
-      tintLine: '',
-      tintLineBright: '100',
-      tintLineAlpha: '100',
-      tintBackdrop: '',
-      tintBackdropBright: '100',
-      tintBackdropAlpha: '100',
+      /* 颜色微调 —— 与 index.js FIELD_DEFAULTS 逐项对齐。整个档案是**一个**
+         JSON 字符串（深浅两套各自保存，src 记录手动/自动预测），空串表示
+         「没有任何微调」，所以升级本身不改任何像素。存取与预测全部在
+         17-tune.js，这里只声明默认值。 */
+      tintProfiles: '',
       tintDecor: '100',
       approvalNative: '0',
     }
+
     /* Convert a namespaced storage key tail to the camelCase field the settings
        schema declares (index.js FIELD_DEFAULTS). A build that derived the field
        by stripping the namespace prefix instead left a compound name in its
@@ -246,25 +230,7 @@
          other compound key above: the table is the one place a UI key becomes a
          schema field, and test/settings-namespace.test.js requires it to cover
          every declared host field. */
-      'dsh-theme-endfield-tint-accent': 'tintAccent',
-      'dsh-theme-endfield-tint-accent-bright': 'tintAccentBright',
-      'dsh-theme-endfield-tint-accent-alpha': 'tintAccentAlpha',
-      'dsh-theme-endfield-tint-caret': 'tintCaret',
-      'dsh-theme-endfield-tint-caret-alpha': 'tintCaretAlpha',
-      'dsh-theme-endfield-tint-focus': 'tintFocus',
-      'dsh-theme-endfield-tint-focus-alpha': 'tintFocusAlpha',
-      'dsh-theme-endfield-tint-ink': 'tintInk',
-      'dsh-theme-endfield-tint-ink-bright': 'tintInkBright',
-      'dsh-theme-endfield-tint-ink-alpha': 'tintInkAlpha',
-      'dsh-theme-endfield-tint-paper': 'tintPaper',
-      'dsh-theme-endfield-tint-paper-bright': 'tintPaperBright',
-      'dsh-theme-endfield-tint-paper-alpha': 'tintPaperAlpha',
-      'dsh-theme-endfield-tint-line': 'tintLine',
-      'dsh-theme-endfield-tint-line-bright': 'tintLineBright',
-      'dsh-theme-endfield-tint-line-alpha': 'tintLineAlpha',
-      'dsh-theme-endfield-tint-backdrop': 'tintBackdrop',
-      'dsh-theme-endfield-tint-backdrop-bright': 'tintBackdropBright',
-      'dsh-theme-endfield-tint-backdrop-alpha': 'tintBackdropAlpha',
+      'dsh-theme-endfield-tint-profiles': 'tintProfiles',
       'dsh-theme-endfield-tint-decor': 'tintDecor',
       'dsh-theme-endfield-approval-native': 'approvalNative',
     }

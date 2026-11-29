@@ -285,25 +285,30 @@ npm run test:scroll                   # node test/scroll-anim.test.js
 
 ---
 
-## 颜色微调与审批弹窗形态
+## 颜色微调（深浅双档案）与审批弹窗形态
 
 `test/tune-colors.test.js`（Node 22+，Chrome/Edge，`CHROME_PATH`）。它用真实的 `client.js` 跑一个最小页面，并给
-`theme.overrideTokens` 一个**既记录又应用**的替身（把 light 值写到 `<body>`，和真实 app 一样），因此断言读的是计算后的
-自定义属性，而不是测试自己拼出来的 map。
+`theme.overrideTokens` 一个**既记录又按当前模式应用**的替身（和真实 app 一样），因此断言读的是计算后的自定义属性与
+存档 JSON，而不是测试自己拼出来的模型。
 
 覆盖：
 
-- 强调色的颜色 × 亮度 × 不透明度合成到 `--edge-accent` / `-rgb` / `-deep`；光标与焦点环独立于强调色；装饰强度把水印
-  alpha 按百分比缩放（0.13 → 0.065）。
-- 背景底色：`--edge-backdrop` 合成颜色与不透明度、body 写 `data-endfield-backdrop`、app frame 铺上该色而侧栏/会话列的不透明填充被清成透明；未微调时属性与变量都不存在、frame 保持 app 自己的底色。
-- 墨 / 纸 / 描边走 **token 层重注册**（`--dsw-alias-label-primary` / `-bg-base` / `-border-l1` 真的变了），且一次微调只多一层注册。
-- 未微调时 `--edge-accent` 回到配色表的值、焦点环回到样式表默认值、body 上**没有**内联属性——这条是「重置 = 交还配色」的证明。
-- 审批形态两种状态都测：native 时 body 带 `data-endfield-approval="native"`、面板 `position: static`（主题的 fixed 白条规则全部失配）但卡片仍是主题纸底；默认时面板 `position: fixed` + `z-index: 1000`。只测一边等于没测——开关失效的两种方向都会漏。
-- 「搜索模型」输入框：聚焦后 `input` 自身没有 outline、外层 field box 上是 2px 环；直角模式容器圆角 0px、圆角模式 8px（环跟随模式，规则里不写死半径）。
-- 纯值模型：`readTune()` 的「没有意见」形状（`''` / 100 / 100）、`tuneShade` 的通道缩放、`TUNE_WRITE` 覆盖全部七个角色。
+- **双档案写入**：在亮色下改一个角色 → 档案里亮色槽 `src=user`、深色槽同角色被预测成 `auto` 且落在同一份 JSON 里；
+  切换模式后 `--edge-accent` 直接等于缓存值，且**档案没有被重写**（翻转是查表，不是重算）。
+- **不覆盖手调**：深色槽预置 `user` 后，在亮色下编辑其他角色不会改动它。
+- **预测启发式**：`#fafafa` 纸底预测到深色侧明度 < 0.12；`#101418` 墨预测到深色侧明度 > 0.85；强调色深色侧更亮；
+  焦点环对目标纸底 ≥ 3:1（预测函数直接断言）。
+- **令牌层一次带两套**：`--dsw-alias-bg-base` 的 `{light,dark}` 分别命中两套档案，切换模式不需要重新注册。
+- **旧扁平字段迁移**：预置 v1.2.11–v1.2.13 的 `tintAccent`（未声明键，走原始 section），两套档案都保留该值且标 `user`。
+- **背景底色**：`--edge-backdrop` 合成颜色与不透明度、body 写 `data-endfield-backdrop`、app frame 铺色而侧栏透明；
+  翻转模式后用缓存槽（含各自 alpha）。
+- **光标 / 焦点环 / 装饰强度**：分别取当前模式的槽；装饰强度按当前模式的基准 alpha 缩放。
+- **重置**：该角色当前模式与自动预测的另一侧都回到「跟随主题」，强调色回到配色表。
+- **审批形态**：native 时 body 带属性、面板 `position: static` 且卡片仍是主题纸底；默认时 `fixed` + `z-index: 1000`。
+- **「搜索模型」描边**：环在圆角容器上、input 自身无 outline；直角 0px / 圆角 8px。
 
-设置侧的字段契约（54 字段、55 条映射、fixture 对表）由 `test/settings-namespace.test.js` 与 `test/settings-rows.test.js`
-（44 行 / 6 组 / 10 个折叠子节）继续守着，新增字段不需要新的清单测试。
+设置侧的字段契约（39 字段 / 40 条映射 / fixture 对表，45 行 / 6 组 / 10 个折叠子节）由
+`test/settings-namespace.test.js` 与 `test/settings-rows.test.js` 继续守着。
 
 ## 设置页
 

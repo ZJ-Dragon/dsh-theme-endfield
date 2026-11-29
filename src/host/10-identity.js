@@ -89,34 +89,21 @@ const FIELD_DEFAULTS = {
   audioHumanOnly: '1',      // 开始音只认会话框提交（带 rpcId 的用户消息）
   audioDiag: '0',           // 诊断日志 —— 记录事件与判定结果
 
-  // --- 颜色微调 + 审批弹窗形态 -------------------------------------------
+  // --- 颜色微调（深浅双档案） + 审批弹窗形态 ------------------------------
   // Theme switching stays the one-click form (palette / radius / glass); these
-  // fields nudge individual colour roles ON TOP of whatever the palette produced,
-  // without touching the palette classes. Contract, all strings:
-  //   tint<Role>        '' = follow the theme, else '#rrggbb'
-  //   tint<Role>Bright  '100' = untouched, 60..140 = shade multiplier (%)
-  //   tint<Role>Alpha   '100' = opaque, 0..100 = alpha of the painted colour
-  // '' / '100' / '100' is "no opinion", so an install that upgrades into this
-  // block renders byte-for-byte as before.
-  tintAccent: '',            // 强调色 —— 按钮填充 / 选中行 / 模式选择高亮
-  tintAccentBright: '100',   // 强调色亮度
-  tintAccentAlpha: '100',    // 强调色不透明度（作用于实心填充）
-  tintCaret: '',             // 光标 —— 留空跟随主题
-  tintCaretAlpha: '100',
-  tintFocus: '',             // 焦点环 —— 留空跟随主题
-  tintFocusAlpha: '100',
-  tintInk: '',               // 文字墨色 —— app 的 label-primary 令牌
-  tintInkBright: '100',
-  tintInkAlpha: '100',
-  tintPaper: '',             // 纸底色 —— 页面 / 面板 / 弹层
-  tintPaperBright: '100',
-  tintPaperAlpha: '100',
-  tintLine: '',              // 描边 —— 分隔线与 1px 关键线
-  tintLineBright: '100',
-  tintLineAlpha: '100',
-  tintBackdrop: '',          // 背景底色 —— 页面最底层的纯色（等高线画在它上面）
-  tintBackdropBright: '100',
-  tintBackdropAlpha: '100',
+  // values nudge individual colour roles ON TOP of whatever the palette produced,
+  // without touching the palette classes. ONE JSON field holds BOTH schemes:
+  //
+  //   tintProfiles = {"light":{"accent":{"hex":"#c05a2b","bright":100,
+  //                    "alpha":100,"src":"user"}, …},
+  //                   "dark": {… "src":"auto"}}
+  //
+  // Per role per scheme: hex '' = follow the theme, else '#rrggbb'; bright
+  // 60..140; alpha 0..100; src 'user' (edited in that scheme) or 'auto'
+  // (predicted from the other scheme and cached, so a scheme flip costs a
+  // lookup instead of a re-prediction). An empty string is "no tuning at all",
+  // which is why an install that upgrades into this block renders as before.
+  tintProfiles: '',
   tintDecor: '100',          // 装饰强度 —— 水印与等高线描边的不透明度
   // 审批弹窗形态：'0' = 终末地全屏白条（默认），'1' = DSH 自己的对话框（颜色仍跟主题）
   approvalNative: '0',

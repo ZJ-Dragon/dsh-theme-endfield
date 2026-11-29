@@ -21,6 +21,7 @@
            disposed run leaves its accent/caret/ring pinned over the app's own
            palette. The approval attribute goes the same way: with it left behind,
            the next (unthemed) mount would still be in "native" mode. */
+        tuneMounted = false
         tuneClear()
         document.body.removeAttribute?.('data-endfield-approval')
         /* Same reasoning for the 背景底色 gate: with the attribute left behind,

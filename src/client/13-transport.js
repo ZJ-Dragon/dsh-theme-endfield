@@ -156,6 +156,8 @@
       prefsOverlayCache = { base, out }
       return out
     }
+    /** the last RAW section (undeclared extras included), or null before one arrives. */
+    const prefsRawSection = () => prefsRawValue
     /** read one field as its raw stored string: <stored-or-default>, never null. */
     const prefsGet = (rawKey) => {
       const field = prefsFieldOf(rawKey)

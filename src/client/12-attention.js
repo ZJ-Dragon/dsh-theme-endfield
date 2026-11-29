@@ -77,6 +77,11 @@
     // only the former means there is nothing left to persist.
     const prefsEdited = new Set()
     let prefsFieldValue = null // last schema-resolved user+base+defaults section from the scope, if any
+    /* The section exactly as the transport handed it over, extras included. The
+       schema only projects DECLARED fields, so a key that has since been removed
+       (the pre-双档案 tint fields) is only reachable here — used by the tuner's
+       one-release migration, never by a normal read. */
+    let prefsRawValue = null
     /* The bound settings transport: a DSH 0.1.7 `ConfigForm` or a legacy
        `settingsScope`. Both answer getSnapshot()/subscribe()/set(), which is
        all the store below needs; `prefsScopeKind` records which one it is (for

@@ -227,31 +227,15 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       audioSoundDir: '',
       audioHumanOnly: '1',
       audioDiag: '0',
-      /* 颜色微调 —— 与 index.js FIELD_DEFAULTS 逐项对齐。'' / '100' / '100'
-         是「没有意见」，因此升级本身不会改变任何像素；取值与写入都经过
-         17-tune.js 的 readTune()/tuneWrite()，这里只负责存取。 */
-      tintAccent: '',
-      tintAccentBright: '100',
-      tintAccentAlpha: '100',
-      tintCaret: '',
-      tintCaretAlpha: '100',
-      tintFocus: '',
-      tintFocusAlpha: '100',
-      tintInk: '',
-      tintInkBright: '100',
-      tintInkAlpha: '100',
-      tintPaper: '',
-      tintPaperBright: '100',
-      tintPaperAlpha: '100',
-      tintLine: '',
-      tintLineBright: '100',
-      tintLineAlpha: '100',
-      tintBackdrop: '',
-      tintBackdropBright: '100',
-      tintBackdropAlpha: '100',
+      /* 颜色微调 —— 与 index.js FIELD_DEFAULTS 逐项对齐。整个档案是**一个**
+         JSON 字符串（深浅两套各自保存，src 记录手动/自动预测），空串表示
+         「没有任何微调」，所以升级本身不改任何像素。存取与预测全部在
+         17-tune.js，这里只声明默认值。 */
+      tintProfiles: '',
       tintDecor: '100',
       approvalNative: '0',
     }
+
     /* Convert a namespaced storage key tail to the camelCase field the settings
        schema declares (index.js FIELD_DEFAULTS). A build that derived the field
        by stripping the namespace prefix instead left a compound name in its
@@ -339,25 +323,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          other compound key above: the table is the one place a UI key becomes a
          schema field, and test/settings-namespace.test.js requires it to cover
          every declared host field. */
-      'dsh-theme-endfield-tint-accent': 'tintAccent',
-      'dsh-theme-endfield-tint-accent-bright': 'tintAccentBright',
-      'dsh-theme-endfield-tint-accent-alpha': 'tintAccentAlpha',
-      'dsh-theme-endfield-tint-caret': 'tintCaret',
-      'dsh-theme-endfield-tint-caret-alpha': 'tintCaretAlpha',
-      'dsh-theme-endfield-tint-focus': 'tintFocus',
-      'dsh-theme-endfield-tint-focus-alpha': 'tintFocusAlpha',
-      'dsh-theme-endfield-tint-ink': 'tintInk',
-      'dsh-theme-endfield-tint-ink-bright': 'tintInkBright',
-      'dsh-theme-endfield-tint-ink-alpha': 'tintInkAlpha',
-      'dsh-theme-endfield-tint-paper': 'tintPaper',
-      'dsh-theme-endfield-tint-paper-bright': 'tintPaperBright',
-      'dsh-theme-endfield-tint-paper-alpha': 'tintPaperAlpha',
-      'dsh-theme-endfield-tint-line': 'tintLine',
-      'dsh-theme-endfield-tint-line-bright': 'tintLineBright',
-      'dsh-theme-endfield-tint-line-alpha': 'tintLineAlpha',
-      'dsh-theme-endfield-tint-backdrop': 'tintBackdrop',
-      'dsh-theme-endfield-tint-backdrop-bright': 'tintBackdropBright',
-      'dsh-theme-endfield-tint-backdrop-alpha': 'tintBackdropAlpha',
+      'dsh-theme-endfield-tint-profiles': 'tintProfiles',
       'dsh-theme-endfield-tint-decor': 'tintDecor',
       'dsh-theme-endfield-approval-native': 'approvalNative',
     }
@@ -576,6 +542,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     // only the former means there is nothing left to persist.
     const prefsEdited = new Set()
     let prefsFieldValue = null // last schema-resolved user+base+defaults section from the scope, if any
+    /* The section exactly as the transport handed it over, extras included. The
+       schema only projects DECLARED fields, so a key that has since been removed
+       (the pre-双档案 tint fields) is only reachable here — used by the tuner's
+       one-release migration, never by a normal read. */
+    let prefsRawValue = null
     /* The bound settings transport: a DSH 0.1.7 `ConfigForm` or a legacy
        `settingsScope`. Both answer getSnapshot()/subscribe()/set(), which is
        all the store below needs; `prefsScopeKind` records which one it is (for
@@ -768,6 +739,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       prefsOverlayCache = { base, out }
       return out
     }
+    /** the last RAW section (undeclared extras included), or null before one arrives. */
+    const prefsRawSection = () => prefsRawValue
     /** read one field as its raw stored string: <stored-or-default>, never null. */
     const prefsGet = (rawKey) => {
       const field = prefsFieldOf(rawKey)
@@ -1154,7 +1127,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          user's values. The bounded settle watch usually rescued it, which is why
          the failure was intermittent rather than total. */
       if (snap.status !== 'ready' && snap.status !== 'unavailable' && snap.status !== 'loading') return
-      if (snap.status === 'ready' && snap.value !== undefined) prefsFieldValue = prefsResolveSection(snap.value)
+      if (snap.status === 'ready' && snap.value !== undefined) {
+        prefsFieldValue = prefsResolveSection(snap.value)
+        prefsRawValue = snap.value
+      }
       // An unavailable/loading -> ready transition is precisely when an edit we
       // HELD (see prefsCommit) can finally be written: replay any dirty fields
       // the moment the namespace is durably served. prefsReplayDirty is a no-op
@@ -1182,6 +1158,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       if (initial) dbg('bound', acquired.kind, 'ns=', acquired.ns, '; initial status=', initial.status, 'writable=', initial.writable, 'mode=', initial.mode, 'valueKeys=', initial.value ? Object.keys(initial.value).length : 0)
       if (initial && initial.status === 'ready' && initial.value !== undefined) {
         prefsFieldValue = prefsResolveSection(initial.value)
+        prefsRawValue = initial.value
       }
       /* The subscription disposer is RETAINED here (the single-transport version
          dropped it): a ConfigForm is a shared, provider-owned controller, so the
@@ -1349,6 +1326,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       prefsScopeKind = null
       prefsScopeNs = null
       prefsFieldValue = null
+      prefsRawValue = null
       onPrefsSettled = null
       if (prefsBindTimer !== null && typeof clearTimeout === 'function') clearTimeout(prefsBindTimer)
       prefsBindTimer = null
@@ -1781,72 +1759,79 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       document.addEventListener('DOMContentLoaded', watermarkObserverLate, { once: true })
     }
 
-    /* ---------- 颜色微调（fine-tune） ----------
+    /* ---------- 颜色微调（fine-tune，深浅双档案） ----------
        THE ONE RULE THIS BLOCK MUST NOT BREAK: theme switching stays the
-       one-click "form". The palette (谷地黄/武陵青/重燃赤/浸蓝/基石蓝)、圆角、
-       玻璃 are a single decision each and keep owning the DEFAULT look; nothing
-       here changes what a palette does. What this block adds is the opposite of
-       a palette — a set of per-role nudges layered ON TOP of whatever the
-       palette produced, for users who want the shape but one colour to sit
-       differently.
+       one-click "form". The palette / 圆角 / 玻璃 are a single decision each and
+       keep owning the DEFAULT look; this block only nudges individual colour
+       roles ON TOP of whatever the palette produced.
 
-       WHY VALUES ARE STRINGS LIKE EVERYTHING ELSE. The whole namespace stores
-       strings (docs/features.md), and three literals carry the entire contract:
-         tint<Role>        ''  = follow the theme, else '#rrggbb'
-         tint<Role>Bright  '100' = untouched, 60..140 = shade multiplier
-         tint<Role>Alpha   '100' = opaque, 0..100 = alpha of the painted colour
-       '' / '100' / '100' means "no opinion", so an install that upgrades into
-       this block renders byte-for-byte as before, and a corrupt stored value
-       (anything that is not one of those shapes) falls back to the same place
-       instead of blanking a role.
+       TWO SCHEMES, TWO ARCHIVES. The app runs a light and a dark scheme, and a
+       nudge that reads well on cream usually reads wrong on ink (an accent lifted
+       for cream is muddy on black; an ink that is near-black on cream is
+       invisible on black). So a role's value is stored PER SCHEME, and editing one
+       side PREDICTS the other side and CACHES it in the same JSON value:
 
-       TWO APPLICATION LAYERS, because the theme paints in two:
-         · stylesheet roles (accent family, caret, focus ring, watermark,
-           contour stroke) are read from --edge-* declared on <body>, so they
-           are written as INLINE custom properties on <body>: inline beats the
-           stylesheet's body rule, and REMOVING the property hands the role
-           straight back to whichever palette class is active.
-         · app token roles (ink / paper / borders) live in the
-           theme.overrideTokens layer (--dsw-*). A stylesheet declaration
-           cannot beat the inline tokens the app writes on body, and the token
-           layer is exactly the seam that exists for this — so those roles are
-           re-registered through the service, debounced because a slider drag
-           would otherwise dispose/re-register on every pixel.
+         tintProfiles = '{"light":{"accent":{"hex":"#c05a2b","bright":100,
+                          "alpha":100,"src":"user"} , … },"dark":{…,"src":"auto"}}'
 
-       WHAT THE ALPHA DOES *NOT* DO. It applies to the colour this role PAINTS
-       (solid accent fills, caret, focus ring, ink/paper/border tokens). The ~30
-       rgba() washes derive their alpha from --edge-accent-rgb plus their own
-       literal alphas, so they follow the chosen HUE but keep their designed
-       wash strength; the watermark alpha and contour stroke take the separate
-       「装饰强度」 control, which is the only knob that is allowed to move them.
+       `src` is the authorship flag per role per scheme:
+         "user"  the value came from a slider/colour input in that scheme;
+         "auto"  the value was predicted from the OTHER scheme and is disposable.
+       Edits only ever overwrite `auto` slots, so a value you tuned by hand in
+       dark mode is never clobbered by a later edit in light mode. Switching
+       schemes then costs a lookup, not a prediction — which is the whole point of
+       storing both sides.
+
+       WHAT A PREDICTION IS. Not a perceptual model, and it does not pretend to be:
+       a documented heuristic that preserves the RELATIONSHIP the user authored.
+         · surfaces / ink / lines / backdrop: invert HSL lightness, keep hue and
+           saturation (a warm cream paper becomes a warm charcoal paper);
+         · accent / caret / focus: keep hue and saturation, lift lightness by
+           +30 points for dark (and drop by 30 for light) so a decorative accent
+           stays legible on the other background;
+         · focus ring additionally walks its lightness until it reaches 3:1
+           against the OTHER scheme's paper (the one role with a hard floor);
+         · brightness / opacity are carried over unchanged — they are perceptual
+           knobs, not colours.
+       A neutral caret/focus (saturation < 15%) inverts instead of shifting, so a
+       grey caret does not turn into a pink one.
+
+       STORAGE AND MIGRATION. One JSON string field (`tintProfiles`) instead of
+       40 flat fields, plus the single `tintDecor` strength. Installs that tuned
+       on v1.2.11–v1.2.13 wrote flat `tintAccent`-style keys; those are no longer
+       declared, so they are read out of the RAW section (schemastery passes
+       undeclared keys through) and used as BOTH schemes with src "user" — the
+       visual result is preserved and the next edit starts predicting again.
+
+       INVALID VALUES never blank a role: a bad hex is "follow the theme", an
+       out-of-range number is the shipped default, and an unparsable JSON blob is
+       an empty archive.
     */
-    const TUNE_ACCENT_KEY = 'dsh-theme-endfield-tint-accent'
-    const TUNE_ACCENT_BRIGHT_KEY = 'dsh-theme-endfield-tint-accent-bright'
-    const TUNE_ACCENT_ALPHA_KEY = 'dsh-theme-endfield-tint-accent-alpha'
-    const TUNE_CARET_KEY = 'dsh-theme-endfield-tint-caret'
-    const TUNE_CARET_ALPHA_KEY = 'dsh-theme-endfield-tint-caret-alpha'
-    const TUNE_FOCUS_KEY = 'dsh-theme-endfield-tint-focus'
-    const TUNE_FOCUS_ALPHA_KEY = 'dsh-theme-endfield-tint-focus-alpha'
-    const TUNE_INK_KEY = 'dsh-theme-endfield-tint-ink'
-    const TUNE_INK_BRIGHT_KEY = 'dsh-theme-endfield-tint-ink-bright'
-    const TUNE_INK_ALPHA_KEY = 'dsh-theme-endfield-tint-ink-alpha'
-    const TUNE_PAPER_KEY = 'dsh-theme-endfield-tint-paper'
-    const TUNE_PAPER_BRIGHT_KEY = 'dsh-theme-endfield-tint-paper-bright'
-    const TUNE_PAPER_ALPHA_KEY = 'dsh-theme-endfield-tint-paper-alpha'
-    const TUNE_LINE_KEY = 'dsh-theme-endfield-tint-line'
-    const TUNE_LINE_BRIGHT_KEY = 'dsh-theme-endfield-tint-line-bright'
-    const TUNE_LINE_ALPHA_KEY = 'dsh-theme-endfield-tint-line-alpha'
-    const TUNE_BACKDROP_KEY = 'dsh-theme-endfield-tint-backdrop'
-    const TUNE_BACKDROP_BRIGHT_KEY = 'dsh-theme-endfield-tint-backdrop-bright'
-    const TUNE_BACKDROP_ALPHA_KEY = 'dsh-theme-endfield-tint-backdrop-alpha'
+    const TUNE_PROFILES_KEY = 'dsh-theme-endfield-tint-profiles'
     const TUNE_DECOR_KEY = 'dsh-theme-endfield-tint-decor'
     const APPROVAL_NATIVE_KEY = 'dsh-theme-endfield-approval-native'
+    const TUNE_SCHEMES = ['light', 'dark']
+    /* Playback / render order, also the row order of the 06 group. */
+    const TUNE_ROLES = ['backdrop', 'accent', 'caret', 'focus', 'ink', 'paper', 'line']
+    /* Which knobs a role actually has. A caret has no "brightness" because it is
+       a 1px stroke: scaling it would only change its contrast by accident. */
+    const TUNE_ROLE_DIMS = {
+      backdrop: ['hex', 'bright', 'alpha'],
+      accent: ['hex', 'bright', 'alpha'],
+      caret: ['hex', 'alpha'],
+      focus: ['hex', 'alpha'],
+      ink: ['hex', 'bright', 'alpha'],
+      paper: ['hex', 'bright', 'alpha'],
+      line: ['hex', 'bright', 'alpha'],
+    }
+    const TUNE_HEX = /^#[0-9a-f]{6}$/i
     /* The watermark strengths the stylesheet ships (theme.css: --edge-wm-alpha).
        Mirrored here because the decor control multiplies them from JS when it is
        not at 100% — an inline custom property wins over BOTH the light rule and
        the dark-scheme rule, so the base has to be picked per scheme by hand. */
     const TUNE_WM_ALPHA = { light: 0.13, dark: 0.085 }
-    const TUNE_HEX = /^#[0-9a-f]{6}$/i
+    /* Paper the focus ring is measured against when a scheme has no tuned paper. */
+    const TUNE_BASE_PAPER = { light: '#e8e8e2', dark: '#101110' }
     /* Every custom property this block may write, so a reset can name them all
        instead of remembering them per role. */
     const TUNE_VARS = [
@@ -1857,21 +1842,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       if (typeof document === 'undefined' || document.body === null) return false
       return document.body.hasAttribute('data-ds-dark-theme')
     }
-    /** A stored colour as a usable hex, or '' meaning "follow the theme". */
-    const tuneReadHex = (key) => {
-      let raw = ''
-      try { raw = String(prefsGet(key) || '').trim() } catch (e) { raw = '' }
-      return TUNE_HEX.test(raw) ? raw.toLowerCase() : ''
-    }
-    /** A stored percentage, clamped; `fallback` is the no-opinion value. */
-    const tuneReadPct = (key, min, max, fallback) => {
-      const parsed = Number.parseInt(prefsGet(key), 10)
-      if (!Number.isFinite(parsed)) return fallback
-      return Math.min(max, Math.max(min, parsed))
-    }
-    const tuneReadBright = (key) => tuneReadPct(key, 60, 140, 100)
-    const tuneReadAlpha = (key) => tuneReadPct(key, 0, 100, 100)
-    /** `#rrggbb` as channels. Only ever called with a TUNE_HEX match. */
+    const tuneActiveScheme = () => (tuneIsDark() ? 'dark' : 'light')
+    const tuneOtherScheme = (scheme) => (scheme === 'dark' ? 'light' : 'dark')
+
+    /* ---------------- colour maths (hex ↔ HSL, luminance) ---------------- */
     const tuneRgb = (hex) => ({
       r: parseInt(hex.slice(1, 3), 16),
       g: parseInt(hex.slice(3, 5), 16),
@@ -1896,31 +1870,320 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       const rgb = tuneRgb(hex)
       return `${rgb.r}, ${rgb.g}, ${rgb.b}`
     }
-    /** The whole tuning section as plain values, with every fallback applied. */
-    const readTune = () => ({
-      accent: { hex: tuneReadHex(TUNE_ACCENT_KEY), bright: tuneReadBright(TUNE_ACCENT_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_ACCENT_ALPHA_KEY) },
-      caret: { hex: tuneReadHex(TUNE_CARET_KEY), alpha: tuneReadAlpha(TUNE_CARET_ALPHA_KEY) },
-      focus: { hex: tuneReadHex(TUNE_FOCUS_KEY), alpha: tuneReadAlpha(TUNE_FOCUS_ALPHA_KEY) },
-      ink: { hex: tuneReadHex(TUNE_INK_KEY), bright: tuneReadBright(TUNE_INK_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_INK_ALPHA_KEY) },
-      paper: { hex: tuneReadHex(TUNE_PAPER_KEY), bright: tuneReadBright(TUNE_PAPER_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_PAPER_ALPHA_KEY) },
-      line: { hex: tuneReadHex(TUNE_LINE_KEY), bright: tuneReadBright(TUNE_LINE_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_LINE_ALPHA_KEY) },
-      /* 背景底色: a flat colour UNDER everything (the contour sheet paints on top
-         of it, panels keep their own paper). Distinct from 纸底色, which moves the
-         app's paper/layer TOKENS — this one only paints the page base and clears
-         the opaque fills that would hide it. */
-      backdrop: { hex: tuneReadHex(TUNE_BACKDROP_KEY), bright: tuneReadBright(TUNE_BACKDROP_BRIGHT_KEY), alpha: tuneReadAlpha(TUNE_BACKDROP_ALPHA_KEY) },
-      decor: tuneReadPct(TUNE_DECOR_KEY, 0, 100, 100),
-    })
-    /** Whether any role is actually tuned (used by the panel's status readout). */
-    const tuneIsCustomised = () => {
-      const tune = readTune()
-      return tune.accent.hex !== '' || tune.caret.hex !== '' || tune.focus.hex !== ''
-        || tune.ink.hex !== '' || tune.paper.hex !== '' || tune.line.hex !== '' || tune.backdrop.hex !== '' || tune.decor !== 100
+    const tuneToHsl = (hex) => {
+      let r = tuneRgb(hex).r / 255
+      let g = tuneRgb(hex).g / 255
+      let b = tuneRgb(hex).b / 255
+      const max = Math.max(r, g, b)
+      const min = Math.min(r, g, b)
+      const l = (max + min) / 2
+      let h = 0
+      let s = 0
+      if (max !== min) {
+        const d = max - min
+        s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+        if (max === r) h = (g - b) / d + (g < b ? 6 : 0)
+        else if (max === g) h = (b - r) / d + 2
+        else h = (r - g) / d + 4
+        h *= 60
+      }
+      return { h, s, l }
     }
+    const tuneFromHsl = (hsl) => {
+      const c = (1 - Math.abs(2 * hsl.l - 1)) * hsl.s
+      const hp = ((hsl.h % 360) + 360) % 360 / 60
+      const x = c * (1 - Math.abs((hp % 2) - 1))
+      let rgb
+      if (hp < 1) rgb = [c, x, 0]
+      else if (hp < 2) rgb = [x, c, 0]
+      else if (hp < 3) rgb = [0, c, x]
+      else if (hp < 4) rgb = [0, x, c]
+      else if (hp < 5) rgb = [x, 0, c]
+      else rgb = [c, 0, x]
+      const m = hsl.l - c / 2
+      return tuneHexOf({ r: (rgb[0] + m) * 255, g: (rgb[1] + m) * 255, b: (rgb[2] + m) * 255 })
+    }
+    const tuneLuminance = (hex) => {
+      const channel = (v) => {
+        v /= 255
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+      }
+      const rgb = tuneRgb(hex)
+      return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b)
+    }
+    const tuneContrast = (a, b) => {
+      const la = tuneLuminance(a)
+      const lb = tuneLuminance(b)
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+    }
+
+    /* ---------------- the archive (per-scheme slots) ---------------- */
+    const tuneSlot = (role, raw) => {
+      const dims = TUNE_ROLE_DIMS[role]
+      const out = { hex: '', bright: 100, alpha: 100, src: 'auto' }
+      if (raw === null || typeof raw !== 'object') return out
+      if (dims.includes('hex')) {
+        const hex = typeof raw.hex === 'string' ? raw.hex.trim() : ''
+        out.hex = TUNE_HEX.test(hex) ? hex.toLowerCase() : ''
+      }
+      if (dims.includes('bright')) {
+        const bright = Number.parseInt(raw.bright, 10)
+        out.bright = Number.isFinite(bright) ? Math.min(140, Math.max(60, bright)) : 100
+      }
+      if (dims.includes('alpha')) {
+        const alpha = Number.parseInt(raw.alpha, 10)
+        out.alpha = Number.isFinite(alpha) ? Math.min(100, Math.max(0, alpha)) : 100
+      }
+      out.src = raw.src === 'user' ? 'user' : 'auto'
+      return out
+    }
+    const tuneEmptyProfile = () => {
+      const profile = {}
+      for (const role of TUNE_ROLES) profile[role] = tuneSlot(role, null)
+      return profile
+    }
+    const tuneEmptyModel = () => {
+      const model = {}
+      for (const scheme of TUNE_SCHEMES) model[scheme] = tuneEmptyProfile()
+      return model
+    }
+    const tuneModelHasValues = (model) => TUNE_SCHEMES.some((scheme) =>
+      TUNE_ROLES.some((role) => model[scheme][role].hex !== ''))
+
+    /* Installations that tuned on v1.2.11–v1.2.13 wrote flat keys. They are no
+       longer declared by the schema, so they are only readable through the RAW
+       section (schemastery passes undeclared keys through). Both schemes get the
+       same values and src "user": the visual result is preserved exactly, and the
+       next edit resumes predicting the other side. */
+    const TUNE_LEGACY_FIELDS = {
+      backdrop: ['tintBackdrop', 'tintBackdropBright', 'tintBackdropAlpha'],
+      accent: ['tintAccent', 'tintAccentBright', 'tintAccentAlpha'],
+      caret: ['tintCaret', 'tintCaretBright', 'tintCaretAlpha'],
+      focus: ['tintFocus', 'tintFocusBright', 'tintFocusAlpha'],
+      ink: ['tintInk', 'tintInkBright', 'tintInkAlpha'],
+      paper: ['tintPaper', 'tintPaperBright', 'tintPaperAlpha'],
+      line: ['tintLine', 'tintLineBright', 'tintLineAlpha'],
+    }
+    const tuneModelFromLegacy = () => {
+      const raw = prefsRawSection()
+      if (raw === null || typeof raw !== 'object') return null
+      const model = tuneEmptyModel()
+      let found = false
+      for (const role of TUNE_ROLES) {
+        const [hexKey, brightKey, alphaKey] = TUNE_LEGACY_FIELDS[role]
+        const hex = typeof raw[hexKey] === 'string' ? raw[hexKey] : ''
+        if (!TUNE_HEX.test(hex)) continue
+        const slot = tuneSlot(role, {
+          hex,
+          bright: raw[brightKey],
+          alpha: raw[alphaKey],
+          src: 'user',
+        })
+        model.light[role] = tuneSlot(role, slot)
+        model.dark[role] = tuneSlot(role, slot)
+        found = true
+      }
+      return found ? model : null
+    }
+    const tuneReadDecor = () => {
+      const parsed = Number.parseInt(prefsGet(TUNE_DECOR_KEY), 10)
+      return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 100
+    }
+    /** The stored archive, with the legacy flat keys folded in when it is empty. */
+    const tuneReadModel = () => {
+      let model = tuneEmptyModel()
+      try {
+        const text = prefsGet(TUNE_PROFILES_KEY)
+        if (typeof text === 'string' && text !== '') {
+          const raw = JSON.parse(text)
+          for (const scheme of TUNE_SCHEMES) {
+            const stored = raw !== null && typeof raw === 'object' ? raw[scheme] : undefined
+            if (stored === undefined || stored === null || typeof stored !== 'object') continue
+            for (const role of TUNE_ROLES) model[scheme][role] = tuneSlot(role, stored[role])
+          }
+        }
+      } catch (e) {
+        model = tuneEmptyModel()
+      }
+      if (!tuneModelHasValues(model)) {
+        const legacy = tuneModelFromLegacy()
+        if (legacy !== null) return legacy
+      }
+      return model
+    }
+    /** The active-scheme view the panel and the appliers read. */
+    const readTune = () => {
+      const model = tuneReadModel()
+      const scheme = tuneActiveScheme()
+      const decor = tuneReadDecor()
+      return {
+        scheme,
+        other: tuneOtherScheme(scheme),
+        /* The panel binds every row the same way, so the scheme-independent
+           decor strength rides along as a pseudo-slot (hex stays empty: it is a
+           multiplier, not a colour). */
+        roles: Object.assign({}, model[scheme], {
+          decor: { hex: '', bright: 100, alpha: decor, src: decor === 100 ? 'auto' : 'user' },
+        }),
+        slots: model,
+        decor,
+        customised: tuneModelHasValues(model) || decor !== 100,
+      }
+    }
+
+    /* ---------------- prediction (author one side, cache the other) ---------------- */
+    /* Surface-like roles invert lightness: the relationship "this tone sits above
+       / below the page" survives, the absolute value does not. The clamps keep
+       near-black and near-white out of the 0/100 ends where a hue collapses. */
+    const TUNE_INVERT_ROLES = {
+      paper: [0.03, 0.97],
+      backdrop: [0.03, 0.97],
+      ink: [0.05, 0.99],
+      line: [0.06, 0.94],
+    }
+    /** Walk lightness until `colour` clears `ratio` against `against`. */
+    const tuneContrastAdjust = (h, s, l, dark, against) => {
+      const direction = dark ? 1 : -1
+      let next = l
+      for (let i = 0; i < 50; i++) {
+        const candidate = tuneFromHsl({ h, s, l: next })
+        if (tuneContrast(candidate, against) >= 3) return candidate
+        next = Math.min(0.98, Math.max(0.02, next + direction * 0.02))
+      }
+      return tuneFromHsl({ h, s, l: next })
+    }
+    /**
+     * The predicted colour for one role in `target`, given the authored colour.
+     *
+     * @param role - one of TUNE_ROLES.
+     * @param hex - the authored colour (`#rrggbb`).
+     * @param target - the scheme being predicted ('light' | 'dark').
+     * @param paperHex - the target scheme's paper (used by the focus-ring floor).
+     * @returns the predicted `#rrggbb`.
+     */
+    const tunePredictColour = (role, hex, target, paperHex) => {
+      const hsl = tuneToHsl(hex)
+      if (role === 'accent' || role === 'caret' || role === 'focus') {
+        const neutral = hsl.s < 0.15
+        const shifted = target === 'dark'
+          ? Math.min(0.96, Math.max(0.45, hsl.l + 0.3))
+          : Math.min(0.55, Math.max(0.08, hsl.l - 0.3))
+        /* A grey caret has no hue worth preserving; inverting keeps it grey. */
+        const lightness = neutral ? 1 - hsl.l : shifted
+        if (role === 'focus') return tuneContrastAdjust(hsl.h, hsl.s, lightness, target === 'dark', paperHex)
+        return tuneFromHsl({ h: hsl.h, s: hsl.s, l: lightness })
+      }
+      const bounds = TUNE_INVERT_ROLES[role] || [0.05, 0.95]
+      return tuneFromHsl({ h: hsl.h, s: hsl.s, l: Math.min(bounds[1], Math.max(bounds[0], 1 - hsl.l)) })
+    }
+    /** One auto slot derived from `source`; a "follow the theme" source stays one. */
+    const tunePredictSlot = (role, source, target, paperHex) => {
+      if (source.hex === '') {
+        return tuneSlot(role, { bright: source.bright, alpha: source.alpha, src: 'auto' })
+      }
+      return tuneSlot(role, {
+        hex: tunePredictColour(role, source.hex, target, paperHex),
+        bright: source.bright,
+        alpha: source.alpha,
+        src: 'auto',
+      })
+    }
+    /**
+     * Re-derive every AUTO slot of the opposite scheme from `authored`.
+     *
+     * Never touches a slot whose `src` is "user": that value was chosen by hand in
+     * that scheme and a later edit on the other side must not overwrite it. Paper
+     * and backdrop are predicted first so the focus ring can be measured against
+     * the paper the other scheme will actually have.
+     */
+    const tunePredictFrom = (model, authored) => {
+      const other = tuneOtherScheme(authored)
+      for (const role of ['paper', 'backdrop']) {
+        if (model[other][role].src !== 'user') model[other][role] = tunePredictSlot(role, model[authored][role], other)
+      }
+      const paperSlot = model[other].paper
+      const paperHex = paperSlot.hex === ''
+        ? TUNE_BASE_PAPER[other]
+        : tuneShade(paperSlot.hex, paperSlot.bright)
+      for (const role of ['line', 'ink', 'accent', 'caret', 'focus']) {
+        if (model[other][role].src !== 'user') model[other][role] = tunePredictSlot(role, model[authored][role], other, paperHex)
+      }
+      return model
+    }
+
+    /* ---------------- writes ---------------- */
+    const TUNE_WRITE = {
+      backdrop: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
+      accent: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
+      caret: { hex: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
+      focus: { hex: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
+      ink: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
+      paper: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
+      line: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
+      decor: { alpha: TUNE_DECOR_KEY },
+    }
+    /** Write the archive back. One key, so the two schemes can never drift apart. */
+    const tunePersist = (model) => {
+      try { prefsSet(TUNE_PROFILES_KEY, JSON.stringify(model)) } catch (e) { /* transport not ready: the next edit retries */ }
+    }
+    const tuneWriteSlot = (model, scheme, role, part, value) => {
+      const slot = model[scheme][role]
+      if (part === 'hex') {
+        const hex = String(value).trim()
+        slot.hex = TUNE_HEX.test(hex) ? hex.toLowerCase() : ''
+      } else if (part === 'bright') {
+        const parsed = Number.parseInt(value, 10)
+        slot.bright = Number.isFinite(parsed) ? Math.min(140, Math.max(60, parsed)) : 100
+      } else if (part === 'alpha') {
+        const parsed = Number.parseInt(value, 10)
+        slot.alpha = Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 100
+      }
+      slot.src = 'user'
+    }
+    /* NOTE: no local write queue here. prefsSet already holds edits made before
+       the transport is served and replays them onto the first ready section
+       (the durable gate in 14-durable-gate.js); a second queue in this block
+       would write the archive twice and fight that replay. */
+    /** Write one knob of the ACTIVE scheme and predict the other side. */
+    const tuneWrite = (role, part, value) => {
+      const keys = TUNE_WRITE[role]
+      if (keys === undefined || keys[part] === undefined) return
+      if (role === 'decor') {
+        const parsed = Number.parseInt(value, 10)
+        prefsSet(TUNE_DECOR_KEY, String(Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 100))
+        return
+      }
+      const model = tuneReadModel()
+      const scheme = tuneActiveScheme()
+      tuneWriteSlot(model, scheme, role, part, value)
+      tunePredictFrom(model, scheme)
+      tunePersist(model)
+    }
+    /** Every role of the ACTIVE scheme back to "follow the theme". */
+    const tuneResetRole = (role) => {
+      if (role === 'decor') { prefsSet(TUNE_DECOR_KEY, '100'); return }
+      if (TUNE_WRITE[role] === undefined) return
+      const model = tuneReadModel()
+      const scheme = tuneActiveScheme()
+      model[scheme][role] = tuneSlot(role, { src: 'auto' })
+      tunePredictFrom(model, scheme)
+      tunePersist(model)
+    }
+    /** Both schemes back to "follow the theme". */
+    const tuneReset = () => {
+      prefsSet(TUNE_PROFILES_KEY, JSON.stringify(tuneEmptyModel()))
+      prefsSet(TUNE_DECOR_KEY, '100')
+    }
+
+    /* ---------------- application ---------------- */
     /* The token layer is owned by 41-mount-tokens.js (one registration for the
        whole theme, disposed with the run). The tuner only asks it to rebuild,
        through this hook, so there is never a second competing layer. */
     let tuneTokenHook = () => {}
+    /* Set by 42-mount-tail / cleared by unmount: the scheme observer stays
+       installed for the whole page, and must not re-apply tuned values to a page
+       whose stylesheet has been torn down. */
+    let tuneMounted = false
     /* Same shape for the contour sheet: its stroke alpha lives in a JS table,
        not in CSS, so a decor change has to ask the renderer to repaint. */
     let tuneContourHook = () => {}
@@ -1940,20 +2203,24 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       else style.setProperty(name, value)
     }
     /**
-     * Apply the stylesheet half of the tuning to <body>.
+     * Apply the stylesheet half of the ACTIVE scheme's archive to <body>.
      *
      * Removing a property (rather than writing the palette's value back) is what
-     * keeps the palette switch free: with no inline property, the palette class
-     * is once again the only thing deciding that role.
+     * keeps the palette switch free: with no inline property, the palette class is
+     * once again the only thing deciding that role. On a scheme flip the observer
+     * below calls this again, which is what makes the cached other-side values
+     * show up instantly.
      */
     const syncTune = () => {
+      if (!tuneMounted) return
       if (typeof document === 'undefined' || document.body === null) return
       const style = document.body.style
       if (!style || typeof style.setProperty !== 'function') return
       const tune = readTune()
-      if (tune.accent.hex !== '') {
-        const accent = tuneShade(tune.accent.hex, tune.accent.bright)
-        tuneVar(style, '--edge-accent', tuneWithAlpha(accent, tune.accent.alpha))
+      const active = tune.roles
+      if (active.accent.hex !== '') {
+        const accent = tuneShade(active.accent.hex, active.accent.bright)
+        tuneVar(style, '--edge-accent', tuneWithAlpha(accent, active.accent.alpha))
         tuneVar(style, '--edge-accent-rgb', tuneChannels(accent))
         /* The two derived steps the stylesheet defines per palette: the hover/
            pressed step (≈8% darker) and the "survives on cream as a fill" step
@@ -1968,17 +2235,17 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          stylesheet (the same shape as the approval switch), so it rides the same
          body the inline variable does. Both halves are feature-detected for the
          in-process test stand-ins. */
-      if (tune.backdrop.hex !== '') {
-        tuneVar(style, '--edge-backdrop', tuneWithAlpha(tuneShade(tune.backdrop.hex, tune.backdrop.bright), tune.backdrop.alpha))
+      if (active.backdrop.hex !== '') {
+        tuneVar(style, '--edge-backdrop', tuneWithAlpha(tuneShade(active.backdrop.hex, active.backdrop.bright), active.backdrop.alpha))
       } else {
         tuneVar(style, '--edge-backdrop', null)
       }
       if (typeof document.body.setAttribute === 'function' && typeof document.body.removeAttribute === 'function') {
-        if (tune.backdrop.hex !== '') document.body.setAttribute('data-endfield-backdrop', '')
+        if (active.backdrop.hex !== '') document.body.setAttribute('data-endfield-backdrop', '')
         else document.body.removeAttribute('data-endfield-backdrop')
       }
-      tuneVar(style, '--edge-caret', tune.caret.hex === '' ? null : tuneWithAlpha(tune.caret.hex, tune.caret.alpha))
-      tuneVar(style, '--edge-focus-ring', tune.focus.hex === '' ? null : tuneWithAlpha(tune.focus.hex, tune.focus.alpha))
+      tuneVar(style, '--edge-caret', active.caret.hex === '' ? null : tuneWithAlpha(active.caret.hex, active.caret.alpha))
+      tuneVar(style, '--edge-focus-ring', active.focus.hex === '' ? null : tuneWithAlpha(active.focus.hex, active.focus.alpha))
       if (tune.decor >= 100) {
         tuneVar(style, '--edge-wm-alpha', null)
       } else {
@@ -1995,9 +2262,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       if (!style || typeof style.removeProperty !== 'function') return
       for (const name of TUNE_VARS) tuneVar(style, name, null)
     }
-    /* The decor control is the one knob whose base value depends on the colour
-       scheme, and the scheme can flip while the page is open. Re-apply when the
-       attribute changes so a tuned mark does not keep the other scheme's base. */
+    /* The scheme can flip while the page is open — that is the whole point of the
+      两条档案. Re-apply on the attribute change so the cached opposite-side values
+       show up without a reload (and re-register the token layer, whose light/dark
+       pairs also changed). */
     let tuneSchemeObserver = null
     const installTuneSchemeObserver = () => {
       if (tuneSchemeObserver !== null) return
@@ -2039,38 +2307,14 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       else body.removeAttribute('data-endfield-approval')
     }
 
-    /* Write one tuning value. Kept as one table (role -> part -> preference key)
-       so the panel, the reset and any test read the SAME key for a control: the
-       alternative — string-building the key at each call site — is how a control
-       ends up writing an undeclared field that schemastery silently passes
-       through (the issue #15 shape, one layer down). */
-    const TUNE_WRITE = {
-      accent: { hex: TUNE_ACCENT_KEY, bright: TUNE_ACCENT_BRIGHT_KEY, alpha: TUNE_ACCENT_ALPHA_KEY },
-      caret: { hex: TUNE_CARET_KEY, alpha: TUNE_CARET_ALPHA_KEY },
-      focus: { hex: TUNE_FOCUS_KEY, alpha: TUNE_FOCUS_ALPHA_KEY },
-      ink: { hex: TUNE_INK_KEY, bright: TUNE_INK_BRIGHT_KEY, alpha: TUNE_INK_ALPHA_KEY },
-      paper: { hex: TUNE_PAPER_KEY, bright: TUNE_PAPER_BRIGHT_KEY, alpha: TUNE_PAPER_ALPHA_KEY },
-      line: { hex: TUNE_LINE_KEY, bright: TUNE_LINE_BRIGHT_KEY, alpha: TUNE_LINE_ALPHA_KEY },
-      backdrop: { hex: TUNE_BACKDROP_KEY, bright: TUNE_BACKDROP_BRIGHT_KEY, alpha: TUNE_BACKDROP_ALPHA_KEY },
-      decor: { alpha: TUNE_DECOR_KEY },
+    /* Exposed for tests: the archive model, the prediction heuristic and the
+       colour maths, asserted without a browser (test/tune-colors.test.js). */
+    module.exports.__tune = {
+      readTune, tuneReadModel, tunePredictColour, tunePredictSlot, tunePredictFrom,
+      tuneShade, tuneWithAlpha, tuneChannels, tuneToHsl, tuneFromHsl, tuneContrast,
+      tuneWrite, tuneReset, tuneResetRole, syncTune, TUNE_WRITE, TUNE_ROLES, TUNE_SCHEMES,
+      TUNE_PROFILES_KEY, TUNE_DECOR_KEY,
     }
-    const TUNE_NO_OPINION = { hex: '', bright: 100, alpha: 100 }
-    const tuneWrite = (role, part, value) => {
-      const keys = TUNE_WRITE[role]
-      if (keys === undefined || keys[part] === undefined) return
-      prefsSet(keys[part], String(value))
-    }
-    /** Every role back to "follow the theme" — one write per preference key. */
-    const tuneReset = () => {
-      for (const role of Object.keys(TUNE_WRITE)) {
-        const keys = TUNE_WRITE[role]
-        const defaults = role === 'decor' ? { alpha: 100 } : TUNE_NO_OPINION
-        for (const part of Object.keys(keys)) tuneWrite(role, part, defaults[part])
-      }
-    }
-    /* Exposed for tests: the value model and the pure colour maths, asserted
-       without a browser (test/tune-colors.test.js). */
-    module.exports.__tune = { readTune, tuneShade, tuneWithAlpha, tuneChannels, tuneWrite, tuneReset, TUNE_WRITE }
 
     /* ---------- contour (topographic) background ------------------------------
        A signal-yellow topographic sheet behind the whole app, in the style of the
@@ -6491,40 +6735,49 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         dark: 'var(--edge-status-dark-mid)',
       },
     })
-    /* ---------- 颜色微调 → token roles ----------
+    /* ---------- 颜色微调 → token roles（深浅两套分别落值） ----------
        Ink / paper / borders are --dsw-* aliases, and those are the app's inline
        properties on <body>: a stylesheet declaration cannot beat them, so the
-       tuning is applied by RE-REGISTERING this layer with derived values (see
-       17-tune.js for the value model). Only the roles the user actually tuned are
-       rewritten; every other token keeps the value above, so an untouched role
-       cannot drift when a neighbour is tuned.
-       The derived steps are derived ON PURPOSE:
+       tuning is applied by RE-REGISTERING this layer (see 17-tune.js for the
+       archive model). The layer carries BOTH schemes at once — { light, dark }
+       per token — which is why a light/dark flip needs no re-registration here:
+       the app picks the value for the scheme it painted, and the cached
+       prediction for the other side is already in the map.
+
+       Only roles whose ACTIVE archive slot is set are rewritten, per scheme
+       independently: tuning paper in light predicts paper in dark, but a role the
+       user never touched keeps the shipped value above. The derived steps are
+       derived ON PURPOSE (one tone, hierarchy preserved):
          paper  layer-1 sits a step lighter, layer-2 a step deeper (light mode)
-                or deeper still (dark mode) — one tone, hierarchy preserved;
+                or deeper still (dark mode);
          line   l2 is the stronger keyline: deeper on cream, lighter on ink;
          ink    secondary text follows the chosen ink at reduced strength so a
                 tuned primary never leaves a colder grey next to it. */
-    const applyTokenTints = (tokens, tune) => {
-      if (tune.paper.hex !== '') {
-        const paperAt = (delta) => tuneWithAlpha(
-          tuneShade(tune.paper.hex, tune.paper.bright + delta), tune.paper.alpha)
-        tokens['--dsw-alias-bg-base'] = { light: paperAt(0), dark: paperAt(0) }
-        tokens['--dsw-alias-bg-layer-1'] = { light: paperAt(5), dark: paperAt(6) }
-        tokens['--dsw-alias-bg-layer-2'] = { light: paperAt(-6), dark: paperAt(10) }
-        tokens['--dsw-alias-bg-overlay'] = { light: paperAt(5), dark: paperAt(6) }
-        tokens['--dsw-specific-sidebar-fill'] = { light: paperAt(0), dark: paperAt(0) }
-      }
-      if (tune.line.hex !== '') {
-        const lineAt = (factor) => tuneWithAlpha(
-          tuneShade(tune.line.hex, tune.line.bright * factor), tune.line.alpha)
-        tokens['--dsw-alias-border-l1'] = { light: lineAt(1), dark: lineAt(1) }
-        tokens['--dsw-alias-border-l2'] = { light: lineAt(0.84), dark: lineAt(1.35) }
-      }
-      if (tune.ink.hex !== '') {
-        const inkAt = (factor) => tuneWithAlpha(
-          tuneShade(tune.ink.hex, tune.ink.bright * factor), tune.ink.alpha)
-        tokens['--dsw-alias-label-primary'] = { light: inkAt(1), dark: inkAt(1) }
-        tokens['--dsw-alias-label-secondary'] = { light: inkAt(0.62), dark: inkAt(1.35) }
+    const applyTokenTints = (tokens, model) => {
+      for (const scheme of TUNE_SCHEMES) {
+        const slots = model[scheme]
+        const dark = scheme === 'dark'
+        if (slots.paper.hex !== '') {
+          const paperAt = (delta) => tuneWithAlpha(
+            tuneShade(slots.paper.hex, slots.paper.bright + delta), slots.paper.alpha)
+          tokens['--dsw-alias-bg-base'][scheme] = paperAt(0)
+          tokens['--dsw-alias-bg-layer-1'][scheme] = paperAt(dark ? 6 : 5)
+          tokens['--dsw-alias-bg-layer-2'][scheme] = paperAt(dark ? 10 : -6)
+          tokens['--dsw-alias-bg-overlay'][scheme] = paperAt(dark ? 6 : 5)
+          tokens['--dsw-specific-sidebar-fill'][scheme] = paperAt(0)
+        }
+        if (slots.line.hex !== '') {
+          const lineAt = (factor) => tuneWithAlpha(
+            tuneShade(slots.line.hex, slots.line.bright * factor), slots.line.alpha)
+          tokens['--dsw-alias-border-l1'][scheme] = lineAt(1)
+          tokens['--dsw-alias-border-l2'][scheme] = lineAt(dark ? 1.35 : 0.84)
+        }
+        if (slots.ink.hex !== '') {
+          const inkAt = (factor) => tuneWithAlpha(
+            tuneShade(slots.ink.hex, slots.ink.bright * factor), slots.ink.alpha)
+          tokens['--dsw-alias-label-primary'][scheme] = inkAt(1)
+          tokens['--dsw-alias-label-secondary'][scheme] = inkAt(dark ? 1.35 : 0.62)
+        }
       }
     }
     /* Re-register the whole token layer. Disposing first is what makes the call
@@ -6534,9 +6787,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       try { disposeToken() } catch (e) { /* the previous layer may be gone with its run */ }
       disposeToken = () => {}
       const tokens = edgeTokenBase()
-      let tune = null
-      try { tune = readTune() } catch (e) { tune = null }
-      if (tune !== null) applyTokenTints(tokens, tune)
+      let model = null
+      try { model = tuneReadModel() } catch (e) { model = null }
+      if (model !== null) applyTokenTints(tokens, model)
       disposeToken = theme.overrideTokens('edge-intelligence-theme', tokens)
     }
     /* 17-tune.js owns the value model; this is the one seam it uses to rebuild
@@ -9928,6 +10181,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          applyTokenLayer() just registered, and this writes the stylesheet halves
          (accent family, caret, focus ring, decor) as inline properties. Removing
          them on unmount is what hands every role back to the palette. */
+      tuneMounted = true
       syncTune()
       /* 审批弹窗形态 is an attribute on <body>, so it belongs to the same
          mount/unmount pair as the class flips above. */
@@ -9956,6 +10210,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
            disposed run leaves its accent/caret/ring pinned over the app's own
            palette. The approval attribute goes the same way: with it left behind,
            the next (unthemed) mount would still be in "native" mode. */
+        tuneMounted = false
         tuneClear()
         document.body.removeAttribute?.('data-endfield-approval')
         /* Same reasoning for the 背景底色 gate: with the attribute left behind,
@@ -10342,13 +10597,18 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tuneLineHint: '分隔线与输入框、卡片的 1px 描边',
       tuneDecorRow: '装饰强度',
       tuneDecorHint: '背景水印与等高线描边的不透明度（100% = 主题原始强度）',
+      tuneSchemeLight: '亮色',
+      tuneSchemeDark: '暗色',
+      tuneSrcUser: '手动',
+      tuneSrcAuto: '自动预测',
+      tuneOther: '另一侧',
       tuneBright: '亮度',
       tuneAlpha: '不透明度',
       tuneAuto: '跟随主题',
       tuneReset: '重置',
       tuneResetTitle: '重置此项',
       tuneResetRow: '恢复全部微调',
-      tuneResetHint: '所有角色回到「跟随主题」；主题切换与配色不受影响',
+      tuneResetHint: '深浅两套档案全部回到「跟随主题」；主题切换与配色不受影响',
       tuneResetAll: '全部重置',
       approvalRow: '审批弹窗',
       approvalHint: '默认是终末地全屏白条；开启后回到 DSH 自己的对话框，颜色仍跟主题',
@@ -10589,13 +10849,18 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tuneLineHint: 'Dividers and the 1px keylines on cards and fields',
       tuneDecorRow: 'Decor strength',
       tuneDecorHint: 'Opacity of the background watermark and contour strokes (100% = the theme\'s own strength)',
+      tuneSchemeLight: 'Light',
+      tuneSchemeDark: 'Dark',
+      tuneSrcUser: 'Manual',
+      tuneSrcAuto: 'Auto',
+      tuneOther: 'Other side',
       tuneBright: 'Brightness',
       tuneAlpha: 'Opacity',
       tuneAuto: 'Follows theme',
       tuneReset: 'Reset',
       tuneResetTitle: 'Reset this role',
       tuneResetRow: 'Reset all tuning',
-      tuneResetHint: 'Every role returns to "follow the theme"; palette and radius are untouched',
+      tuneResetHint: 'Both schemes return to "follow the theme"; palette and radius are untouched',
       tuneResetAll: 'Reset all',
       approvalRow: 'Approval dialog',
       approvalHint: 'Defaults to the Endfield full-bleed band; turning this on restores DSH\'s own dialog, wearing the theme\'s colours',
@@ -10814,6 +11079,16 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             // at all — an unguarded call would turn "cannot refresh the source
             // read-out" into "the whole panel throws".
             R.useEffect(() => { refreshHostState() }, [])
+            /* The 06 rows describe the scheme the page is in. A dark/light flip
+               while the panel is open must re-derive them, or an edit would land
+               on the scheme the labels no longer describe. */
+            if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && document.body) {
+              R.useEffect(() => {
+                const observer = new MutationObserver(() => setTune(readTune()))
+                observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'class'] })
+                return () => observer.disconnect()
+              }, [])
+            }
           }
           const rowStyle = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '12px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)' }
           /* Which copy key names each 动画强度 level. The level ids are the stored
@@ -11463,19 +11738,33 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             fontSize: '11px',
             cursor: 'pointer',
           }
+          /* ---------- 颜色微调 rows（深浅双档案） ----------
+             The panel always edits the scheme the page is CURRENTLY in, and each
+             row says which side that is plus what the other side currently holds:
+             a value you tuned by hand ("手动") stays untouched, a derived one
+             ("自动预测") is what the other mode will use after a flip. Editing
+             never needs a mode picker — the app already tells us the mode — and
+             the predicted side is cached in the archive, so flipping modes is a
+             lookup instead of a re-prediction. */
+          const tuneSchemeLabel = (scheme) => (scheme === 'dark' ? t('tuneSchemeDark') : t('tuneSchemeLight'))
+          const tuneSrcLabel = (slot) => {
+            if (slot.hex === '') return t('tuneAuto')
+            return slot.src === 'user' ? t('tuneSrcUser') : t('tuneSrcAuto')
+          }
           const tuneReadout = (role, hasBright) => {
+            const slot = tune.roles[role]
             const parts = []
-            if (hasBright) parts.push(t('tuneBright') + ' ' + String(tune[role].bright) + '%')
-            parts.push(t('tuneAlpha') + ' ' + String(tune[role].alpha) + '%')
+            if (hasBright) parts.push(t('tuneBright') + ' ' + String(slot.bright) + '%')
+            parts.push(t('tuneAlpha') + ' ' + String(slot.alpha) + '%')
             return parts.join(' · ')
           }
           const tuneColorInput = (role, label) => R.createElement('input', {
             type: 'color',
             'aria-label': label,
             /* A colour input cannot represent "auto", so it shows a neutral swatch
-               while the stored value is '' — the readout beside it is what says
-               whether the role is following the theme. */
-            value: tune[role].hex === '' ? '#808080' : tune[role].hex,
+               while the stored value is '' — the row text is what says whether the
+               role is following the theme. */
+            value: tune.roles[role].hex === '' ? '#808080' : tune.roles[role].hex,
             onChange: (event) => applyTune(role, 'hex', event.target.value),
             style: {
               width: '32px', height: '24px', padding: '0', flex: '0 0 auto',
@@ -11484,7 +11773,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
           })
           const tuneRange = (role, part, min, max, label) => R.createElement('input', {
             type: 'range', min, max, step: 1,
-            value: tune[role][part],
+            value: tune.roles[role][part],
             'aria-label': label,
             onChange: (event) => applyTune(role, part, Number(event.target.value)),
             style: { width: '92px' },
@@ -11495,10 +11784,31 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             'aria-label': label + ' ' + t('tuneResetTitle'),
             style: ghostBtnStyle,
           }, t('tuneReset'))
-          const tuneRow = (role, labelKey, hintKey, hasBright) => [
-            R.createElement('span', { style: labelStyle },
-              t(labelKey) + t('sep') + (tune[role].hex === '' ? t('tuneAuto') : tune[role].hex),
-              R.createElement('span', { style: hintStyle }, t(hintKey) + ' · ' + tuneReadout(role, hasBright))
+          const tuneRow = (role, labelKey, hintKey, hasBright) => {
+            /* 装饰强度 is one global multiplier over both schemes' watermark
+               bases, so it gets no 亮色/暗色 language — only its own hint. */
+            if (role === 'decor') {
+              return [
+                R.createElement('span', { style: labelStyle },
+                  t(labelKey) + t('sep') + String(tune.decor) + '%',
+                  R.createElement('span', { style: hintStyle }, t(hintKey))
+                ),
+                R.createElement('span', {
+                  style: { display: 'flex', gap: '8px', alignItems: 'center', flex: '0 0 auto' },
+                },
+                  tuneRange('decor', 'alpha', 0, 100, t('tuneAlpha')),
+                  tuneResetButton('decor', t(labelKey))
+                ),
+              ]
+            }
+            return [
+              R.createElement('span', { style: labelStyle },
+              t(labelKey) + t('sep') + (tune.roles[role].hex === '' ? t('tuneAuto') : tune.roles[role].hex),
+              R.createElement('span', { style: hintStyle },
+                tuneSchemeLabel(tune.scheme) + ' · ' + tuneSrcLabel(tune.roles[role])
+                + ' · ' + tuneReadout(role, hasBright)
+                + ' · ' + t('tuneOther') + ': ' + tuneSrcLabel(tune.slots[tune.other][role])
+              )
             ),
             R.createElement('span', {
               style: {
@@ -11509,9 +11819,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               role === 'decor' ? null : tuneColorInput(role, t(labelKey)),
               hasBright ? tuneRange(role, 'bright', 60, 140, t('tuneBright')) : null,
               tuneRange(role, 'alpha', 0, 100, t('tuneAlpha')),
-              tuneResetButton(role, t(labelKey))
-            ),
-          ]
+                tuneResetButton(role, t(labelKey))
+              ),
+            ]
+          }
           const row = (key, last, children) => R.createElement('div', { key, style: last ? { ...rowStyle, borderBottom: 'none' } : rowStyle }, children)
           return R.createElement('div', { className: 'endfield-settings', style: pageStyle }, [
             /* --- 01 主题：总开关在最前，随后是配色与圆角 --- */
@@ -12147,7 +12458,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                whichever palette is active. */
             R.createElement('div', { key: 'group-tune' }, [
               groupTitle('06', 'groupTune', false),
-              subSection('tune', 'subTune', tuneIsCustomised() ? t('tuneCustomised') : t('tuneDefault'), [
+              subSection('tune', 'subTune',
+                tuneSchemeLabel(tune.scheme) + (tune.customised ? ' · ' + t('tuneCustomised') : ''), [
                 row('tune-backdrop', false, tuneRow('backdrop', 'tuneBackdropRow', 'tuneBackdropHint', true)),
                 row('tune-accent', false, tuneRow('accent', 'tuneAccentRow', 'tuneAccentHint', true)),
                 row('tune-caret', false, tuneRow('caret', 'tuneCaretRow', 'tuneCaretHint', false)),
