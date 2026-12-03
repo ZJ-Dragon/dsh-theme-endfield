@@ -42,7 +42,7 @@ dsh plugin --profile web rm @zj-dragon/dsh-theme-endfield
 - **动画**：输出滚动动画（默认开启，强度分 `柔和 / 标准 / 轻快`）——把模型流式输出的「整段跳一大格」摊成逐帧滑动，不改动应用自己的滚动位置，因此跟随不会中断，向上滚动、读者手势与系统「减少动态效果」下都保持瞬时；启动加载动画。
 - **娱乐**：雷霆大字及入场动画（播报词可改；大字下方那行萨卡兹字母跟着该句走——拉丁词显示它自己的字形，中文词用内置落款）；顶部余额胶囊（默认关闭）。
 - **音频**：启动音、任务开始／结束音、需要回应时提示，音量可调，每个槽位都能「上传 wav」直接替换并「恢复内置」；也支持自定义音效目录（默认关闭）。
-- **调整**：颜色微调——背景底色／强调色／光标／焦点环／文字墨色／纸底色／描边七个角色，各有颜色、亮度（60–140%）、不透明度三个维度，另有一个装饰强度控制水印与等高线描边；全部默认「跟随主题」，重置即交还配色。**微调按深/浅色分别存档**：在一侧调整时会自动预测另一侧并缓存，切换系统深色模式直接套用，不再重算。审批弹窗可一键回到 DSH 默认样式（颜色仍跟主题）。
+- **调整**：颜色微调——背景底色／强调色／光标／焦点环／文字墨色／纸底色／描边七个角色，各有颜色、亮度（60–140%）、不透明度三个维度，另有一个装饰强度控制水印与等高线描边；全部默认「跟随主题」，重置即交还配色。**微调按深/浅色分别存档**：在一侧调整时会自动预测另一侧并缓存，切换系统深色模式直接套用，不再重算。整套微调可以命名保存为预设（重名会被拒绝），之后在同一行的下拉里一键切换。审批弹窗可一键回到 DSH 默认样式（颜色仍跟主题）。
 
 几处需要单独说明的行为：
 
@@ -60,7 +60,7 @@ dsh plugin --profile web rm @zj-dragon/dsh-theme-endfield
 | 0.1.7 – 0.1.x | 同一套 Config／configForms 接缝 | 无需改动 |
 | ≤ 0.1.5 | `ctx.settings.register` + `ctx.settingsScope` | 自动回落，无需配置 |
 
-- **0.2.x / 0.1.7+**：Host `index.js` 导出一份 39 个字段全部 `.volatile()` 的 schemastery `Config`（命名空间 = 本插件 profile entry id `theme-endfield`），浏览器 `client.js` 通过 `ctx.configForms` 读写并订阅，值随 `<profile>/cordis.patch.yml` 落盘。
+- **0.2.x / 0.1.7+**：Host `index.js` 导出一份 40 个字段全部 `.volatile()` 的 schemastery `Config`（命名空间 = 本插件 profile entry id `theme-endfield`），浏览器 `client.js` 通过 `ctx.configForms` 读写并订阅，值随 `<profile>/cordis.patch.yml` 落盘。
 - **≤ 0.1.5**：回落到 `ctx.settings.register('dsh-theme-endfield', schema)` + `ctx.settingsScope`（`<dshHome>/settings.yaml`）。
 - 0.1.7 升级后旧设置需要在设置页重设一次（`settings.yaml` 已被 DSH 废弃，见 [engineering-notes.md § DSH 0.1.7-rc.1 换掉了整套 settings API](docs/engineering-notes.md#dsh-017-rc1-换掉了整套-settings-api-v110-已跟进)）。
 

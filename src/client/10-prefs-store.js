@@ -140,6 +140,7 @@
          17-tune.js，这里只声明默认值。 */
       tintProfiles: '',
       tintDecor: '100',
+      tintPresets: '',
       approvalNative: '0',
     }
 
@@ -232,6 +233,7 @@
          every declared host field. */
       'dsh-theme-endfield-tint-profiles': 'tintProfiles',
       'dsh-theme-endfield-tint-decor': 'tintDecor',
+      'dsh-theme-endfield-tint-presets': 'tintPresets',
       'dsh-theme-endfield-approval-native': 'approvalNative',
     }
     /* The pre-migration spelling of a compound field, for the sections that the

@@ -312,7 +312,67 @@ async function main() {
     if (squareRadius === '0px' && roundRadius === '8px') pass('环跟随容器圆角：直角 0px / 圆角 8px')
     else fail('wrapper radius should follow the mode, got ' + squareRadius + '/' + roundRadius)
 
-    /* ================= 10. pure model ================= */
+    /* ================= 10. presets（保存 / 冲突 / 套用 / 删除） ================= */
+    await boot(browser, { enabled: '1', watermark: '0' })
+    await browser.evaluate("window.__exports.__tune.tuneWrite('accent', 'hex', '#c05a2b')")
+    await browser.evaluate("window.__exports.__tune.tuneWrite('paper', 'hex', '#fafafa')")
+    await browser.sleep(60)
+    const saveWarm = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.tuneSavePreset('暖夜'))"))
+    if (saveWarm.ok === true && saveWarm.name === '暖夜') pass('保存微调：返回 ok 与预设名')
+    else fail('save preset failed: ' + JSON.stringify(saveWarm))
+
+    const presetsJson = JSON.parse(await browser.evaluate("JSON.parse(window.__prefs.get('tintPresets') || '[]').length"))
+    const storedPresets = JSON.parse(await browser.evaluate("JSON.stringify(JSON.parse(window.__prefs.get('tintPresets') || '[]'))"))
+    if (presetsJson === 1 && storedPresets[0].name === '暖夜') pass('预设单独存进 tintPresets（一个 JSON 数组字段）')
+    else fail('preset storage wrong: ' + JSON.stringify({ count: presetsJson, first: storedPresets[0] && storedPresets[0].name }))
+    const savedLight = storedPresets[0].profiles.light.accent.hex
+    const savedDark = storedPresets[0].profiles.dark.accent.hex
+    if (savedLight === '#c05a2b' && /^#[0-9a-f]{6}$/.test(savedDark) && savedDark !== savedLight) {
+      pass('快照包含深浅两套（亮色槽 ' + savedLight + ' / 深色自动预测 ' + savedDark + '）')
+    } else fail('preset should snapshot both schemes: ' + JSON.stringify({ savedLight, savedDark }))
+
+    const conflict = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.tuneSavePreset(' 暖夜 '))"))
+    if (conflict.ok === false && conflict.code === 'conflict') pass('重名（含首尾空格）被拒绝，返回 conflict')
+    else fail('duplicate name should be refused: ' + JSON.stringify(conflict))
+    await browser.evaluate("window.__exports.__tune.tuneSavePreset('Warm')")
+    const caseConflict = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.tuneSavePreset('warm'))"))
+    if (caseConflict.ok === false && caseConflict.code === 'conflict') pass('重名检查不区分大小写（Warm / warm 冲突）')
+    else fail('case-insensitive conflict failed: ' + JSON.stringify(caseConflict))
+    const emptyName = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.tuneSavePreset('   '))"))
+    if (emptyName.ok === false && emptyName.code === 'empty') pass('空名称被拒绝')
+    else fail('empty name should be refused: ' + JSON.stringify(emptyName))
+    const longName = JSON.parse(await browser.evaluate(
+      "JSON.stringify(window.__exports.__tune.tuneSavePreset('x'.repeat(41)))"))
+    if (longName.ok === false && longName.code === 'too-long') pass('超过 40 字符的名称被拒绝')
+    else fail('long name should be refused: ' + JSON.stringify(longName))
+
+    await browser.evaluate("window.__exports.__tune.tuneReset()")
+    await browser.sleep(60)
+    if ((await browser.evaluate("window.__exports.__tune.tuneActivePreset()")) === '') pass('手动改动后不再等于任何预设（自定义）')
+    else fail('after reset the archive should read as custom')
+    const applyWarm = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.tuneApplyPreset('暖夜'))"))
+    await browser.sleep(60)
+    const activeAfterApply = await browser.evaluate("window.__exports.__tune.tuneActivePreset()")
+    const restoredAccent = await browser.evaluate(cssVar('--edge-accent'))
+    if (applyWarm.ok === true && activeAfterApply === '暖夜' && restoredAccent === '#c05a2b') {
+      pass('套用预设：档案恢复、活动预设识别为「暖夜」、界面同步')
+    } else fail('apply preset failed: ' + JSON.stringify({ applyWarm, activeAfterApply, restoredAccent }))
+
+    await browser.evaluate("window.__exports.__tune.tuneWrite('accent', 'hex', '#00ff00')")
+    await browser.sleep(40)
+    if ((await browser.evaluate("window.__exports.__tune.tuneActivePreset()")) === '') pass('套用后再手调，活动预设回到「自定义」')
+    else fail('manual edit after apply should clear the active preset')
+
+    const del = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.tuneDeletePreset('暖夜'))"))
+    const remaining = await browser.evaluate("window.__exports.__tune.tuneReadPresets().length")
+    const applyDeleted = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.tuneApplyPreset('暖夜'))"))
+    if (del.ok === true && remaining === 1 && applyDeleted.ok === false && applyDeleted.code === 'missing') {
+      pass('删除预设：列表移除，再套用返回 missing')
+    } else fail('delete preset failed: ' + JSON.stringify({ del, remaining, applyDeleted }))
+
+    /* ================= 11. pure model ================= */
+    await browser.evaluate("window.__exports.__tune.tuneReset()")
+    await browser.sleep(40)
     const empty = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.readTune())"))
     if (empty.roles && empty.roles.accent && empty.roles.decor && empty.customised === false) {
       pass('readTune(): 未设置时是无微调视图（roles + decor 伪槽 + customised=false）')

@@ -307,7 +307,10 @@ npm run test:scroll                   # node test/scroll-anim.test.js
 - **审批形态**：native 时 body 带属性、面板 `position: static` 且卡片仍是主题纸底；默认时 `fixed` + `z-index: 1000`。
 - **「搜索模型」描边**：环在圆角容器上、input 自身无 outline；直角 0px / 圆角 8px。
 
-设置侧的字段契约（39 字段 / 40 条映射 / fixture 对表，45 行 / 6 组 / 10 个折叠子节）由
+- **预设**：保存返回 ok 且落进 `tintPresets`；快照同时含深浅两套（深色为自动预测值）；重名（含首尾空格、大小写不同）返回 `conflict`；
+  空名 `empty`、超长 `too-long`；套用后活动预设识别正确且界面同步；套用后手调立刻回到「自定义」；删除后套用返回 `missing`。
+
+设置侧的字段契约（40 字段 / 41 条映射 / fixture 对表，46 行 / 6 组 / 10 个折叠子节）由
 `test/settings-namespace.test.js` 与 `test/settings-rows.test.js` 继续守着。
 
 ## 设置页

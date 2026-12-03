@@ -49,6 +49,11 @@
     */
     const TUNE_PROFILES_KEY = 'dsh-theme-endfield-tint-profiles'
     const TUNE_DECOR_KEY = 'dsh-theme-endfield-tint-decor'
+    const TUNE_PRESETS_KEY = 'dsh-theme-endfield-tint-presets'
+    /* Bounds: the presets live in one JSON string, so an install that keeps
+       saving must not grow the profile patch without limit. */
+    const TUNE_PRESET_LIMIT = 50
+    const TUNE_PRESET_NAME_LIMIT = 40
     const APPROVAL_NATIVE_KEY = 'dsh-theme-endfield-approval-native'
     const TUNE_SCHEMES = ['light', 'dark']
     /* Playback / render order, also the row order of the 06 group. */
@@ -415,6 +420,115 @@
       prefsSet(TUNE_DECOR_KEY, '100')
     }
 
+    /* ---------------- presets（保存微调 / 快速切换） ----------------
+       A preset is a NAMED SNAPSHOT of the whole archive: both schemes plus the
+       decor strength (the approval shape is not tuning, so it is deliberately
+       left out). Presets live in their own JSON array field; applying one just
+       copies the snapshot back into `tintProfiles` + `tintDecor`, which keeps
+       the archive the single source of truth — a preset can never drift out of
+       sync with what is on screen.
+       The ACTIVE preset is DERIVED, not stored: a preset is active while the
+       current archive is value-identical to it, so any manual edit immediately
+       reads as "自定义（未保存）" without an extra flag to keep coherent.
+       Names are unique case-insensitively after trimming — two presets that read
+       the same in a dropdown are a bug, not a feature. */
+    const tunePresetValues = (profiles, decor) => {
+      const out = { light: {}, dark: {}, decor }
+      for (const scheme of TUNE_SCHEMES) {
+        for (const role of TUNE_ROLES) {
+          const slot = profiles[scheme][role]
+          /* src is authorship metadata, not appearance: two presets that look the
+             same are the same preset even when one slot was predicted. */
+          out[scheme][role] = { hex: slot.hex, bright: slot.bright, alpha: slot.alpha }
+        }
+      }
+      return out
+    }
+    const tunePresetSignature = (profiles, decor) => JSON.stringify(tunePresetValues(profiles, decor))
+    const tuneNormalizePreset = (raw) => {
+      if (raw === null || typeof raw !== 'object') return null
+      const name = typeof raw.name === 'string' ? raw.name.trim() : ''
+      if (name === '' || Array.from(name).length > TUNE_PRESET_NAME_LIMIT) return null
+      const profiles = tuneEmptyModel()
+      const source = raw.profiles
+      if (source !== null && typeof source === 'object') {
+        for (const scheme of TUNE_SCHEMES) {
+          const stored = source[scheme]
+          if (stored === null || typeof stored !== 'object') continue
+          for (const role of TUNE_ROLES) profiles[scheme][role] = tuneSlot(role, stored[role])
+        }
+      }
+      const decorParsed = Number.parseInt(raw.decor, 10)
+      return {
+        name,
+        profiles,
+        decor: Number.isFinite(decorParsed) ? Math.min(100, Math.max(0, decorParsed)) : 100,
+      }
+    }
+    /** Every readable preset, in save order; corrupt entries are dropped. */
+    const tuneReadPresets = () => {
+      try {
+        const text = prefsGet(TUNE_PRESETS_KEY)
+        if (typeof text !== 'string' || text === '') return []
+        const raw = JSON.parse(text)
+        if (!Array.isArray(raw)) return []
+        const out = []
+        for (const entry of raw) {
+          const preset = tuneNormalizePreset(entry)
+          if (preset === null) continue
+          if (out.some((p) => p.name.toLowerCase() === preset.name.toLowerCase())) continue
+          out.push(preset)
+          if (out.length >= TUNE_PRESET_LIMIT) break
+        }
+        return out
+      } catch (e) {
+        return []
+      }
+    }
+    const tunePersistPresets = (list) => {
+      try { prefsSet(TUNE_PRESETS_KEY, JSON.stringify(list)) } catch (e) { /* transport not ready */ }
+    }
+    /** The name of the preset the current archive equals, or '' when customised. */
+    const tuneActivePreset = () => {
+      const signature = tunePresetSignature(tuneReadModel(), tuneReadDecor())
+      const preset = tuneReadPresets().find((entry) => tunePresetSignature(entry.profiles, entry.decor) === signature)
+      return preset === undefined ? '' : preset.name
+    }
+    /**
+     * Snapshot the current archive under `rawName`.
+     *
+     * @returns `{ ok: true, name }` or `{ ok: false, code }` where code is
+     *   'empty' | 'too-long' | 'conflict' | 'limit' — the panel maps each to its
+     *   own message and keeps the dialog open.
+     */
+    const tuneSavePreset = (rawName) => {
+      const name = typeof rawName === 'string' ? rawName.trim() : ''
+      if (name === '') return { ok: false, code: 'empty' }
+      if (Array.from(name).length > TUNE_PRESET_NAME_LIMIT) return { ok: false, code: 'too-long' }
+      const list = tuneReadPresets()
+      const lower = name.toLowerCase()
+      if (list.some((entry) => entry.name.toLowerCase() === lower)) return { ok: false, code: 'conflict' }
+      if (list.length >= TUNE_PRESET_LIMIT) return { ok: false, code: 'limit' }
+      list.push({ name, profiles: tuneReadModel(), decor: tuneReadDecor() })
+      tunePersistPresets(list)
+      return { ok: true, name }
+    }
+    /** Copy a preset back into the archive; the theme re-applies through the store. */
+    const tuneApplyPreset = (name) => {
+      const preset = tuneReadPresets().find((entry) => entry.name === name)
+      if (preset === undefined) return { ok: false, code: 'missing' }
+      prefsSet(TUNE_PROFILES_KEY, JSON.stringify(preset.profiles))
+      prefsSet(TUNE_DECOR_KEY, String(preset.decor))
+      return { ok: true, name }
+    }
+    const tuneDeletePreset = (name) => {
+      const list = tuneReadPresets()
+      const next = list.filter((entry) => entry.name !== name)
+      if (next.length === list.length) return { ok: false, code: 'missing' }
+      tunePersistPresets(next)
+      return { ok: true, name }
+    }
+
     /* ---------------- application ---------------- */
     /* The token layer is owned by 41-mount-tokens.js (one registration for the
        whole theme, disposed with the run). The tuner only asks it to rebuild,
@@ -553,5 +667,7 @@
       readTune, tuneReadModel, tunePredictColour, tunePredictSlot, tunePredictFrom,
       tuneShade, tuneWithAlpha, tuneChannels, tuneToHsl, tuneFromHsl, tuneContrast,
       tuneWrite, tuneReset, tuneResetRole, syncTune, TUNE_WRITE, TUNE_ROLES, TUNE_SCHEMES,
-      TUNE_PROFILES_KEY, TUNE_DECOR_KEY,
+      TUNE_PROFILES_KEY, TUNE_DECOR_KEY, TUNE_PRESETS_KEY,
+      tuneReadPresets, tuneSavePreset, tuneApplyPreset, tuneDeletePreset, tuneActivePreset,
+      TUNE_PRESET_LIMIT, TUNE_PRESET_NAME_LIMIT,
     }

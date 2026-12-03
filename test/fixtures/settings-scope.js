@@ -98,6 +98,7 @@ const FIELD_DEFAULTS = {
      index.js FIELD_DEFAULTS. */
   tintProfiles: '',
   tintDecor: '100',
+  tintPresets: '',
   approvalNative: '0',
 }
 
@@ -145,6 +146,7 @@ const KEY_TO_FIELD = {
   /* 颜色微调（双档案）+ 审批弹窗形态 */
   'dsh-theme-endfield-tint-profiles': 'tintProfiles',
   'dsh-theme-endfield-tint-decor': 'tintDecor',
+  'dsh-theme-endfield-tint-presets': 'tintPresets',
   'dsh-theme-endfield-approval-native': 'approvalNative',
 }
 

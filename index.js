@@ -174,6 +174,9 @@ const FIELD_DEFAULTS = {
   // which is why an install that upgrades into this block renders as before.
   tintProfiles: '',
   tintDecor: '100',          // 装饰强度 —— 水印与等高线描边的不透明度
+  // 微调预设：JSON 数组 [{name, profiles: {light,dark}, decor}]。保存时快照
+  // 「深浅两套 + 装饰强度」；名称在客户端做冲突校验（不区分大小写），重名拒绝。
+  tintPresets: '',
   // 审批弹窗形态：'0' = 终末地全屏白条（默认），'1' = DSH 自己的对话框（颜色仍跟主题）
   approvalNative: '0',
 };

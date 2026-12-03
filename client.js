@@ -233,6 +233,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          17-tune.js，这里只声明默认值。 */
       tintProfiles: '',
       tintDecor: '100',
+      tintPresets: '',
       approvalNative: '0',
     }
 
@@ -325,6 +326,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          every declared host field. */
       'dsh-theme-endfield-tint-profiles': 'tintProfiles',
       'dsh-theme-endfield-tint-decor': 'tintDecor',
+      'dsh-theme-endfield-tint-presets': 'tintPresets',
       'dsh-theme-endfield-approval-native': 'approvalNative',
     }
     /* The pre-migration spelling of a compound field, for the sections that the
@@ -1809,6 +1811,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     */
     const TUNE_PROFILES_KEY = 'dsh-theme-endfield-tint-profiles'
     const TUNE_DECOR_KEY = 'dsh-theme-endfield-tint-decor'
+    const TUNE_PRESETS_KEY = 'dsh-theme-endfield-tint-presets'
+    /* Bounds: the presets live in one JSON string, so an install that keeps
+       saving must not grow the profile patch without limit. */
+    const TUNE_PRESET_LIMIT = 50
+    const TUNE_PRESET_NAME_LIMIT = 40
     const APPROVAL_NATIVE_KEY = 'dsh-theme-endfield-approval-native'
     const TUNE_SCHEMES = ['light', 'dark']
     /* Playback / render order, also the row order of the 06 group. */
@@ -2175,6 +2182,115 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       prefsSet(TUNE_DECOR_KEY, '100')
     }
 
+    /* ---------------- presets（保存微调 / 快速切换） ----------------
+       A preset is a NAMED SNAPSHOT of the whole archive: both schemes plus the
+       decor strength (the approval shape is not tuning, so it is deliberately
+       left out). Presets live in their own JSON array field; applying one just
+       copies the snapshot back into `tintProfiles` + `tintDecor`, which keeps
+       the archive the single source of truth — a preset can never drift out of
+       sync with what is on screen.
+       The ACTIVE preset is DERIVED, not stored: a preset is active while the
+       current archive is value-identical to it, so any manual edit immediately
+       reads as "自定义（未保存）" without an extra flag to keep coherent.
+       Names are unique case-insensitively after trimming — two presets that read
+       the same in a dropdown are a bug, not a feature. */
+    const tunePresetValues = (profiles, decor) => {
+      const out = { light: {}, dark: {}, decor }
+      for (const scheme of TUNE_SCHEMES) {
+        for (const role of TUNE_ROLES) {
+          const slot = profiles[scheme][role]
+          /* src is authorship metadata, not appearance: two presets that look the
+             same are the same preset even when one slot was predicted. */
+          out[scheme][role] = { hex: slot.hex, bright: slot.bright, alpha: slot.alpha }
+        }
+      }
+      return out
+    }
+    const tunePresetSignature = (profiles, decor) => JSON.stringify(tunePresetValues(profiles, decor))
+    const tuneNormalizePreset = (raw) => {
+      if (raw === null || typeof raw !== 'object') return null
+      const name = typeof raw.name === 'string' ? raw.name.trim() : ''
+      if (name === '' || Array.from(name).length > TUNE_PRESET_NAME_LIMIT) return null
+      const profiles = tuneEmptyModel()
+      const source = raw.profiles
+      if (source !== null && typeof source === 'object') {
+        for (const scheme of TUNE_SCHEMES) {
+          const stored = source[scheme]
+          if (stored === null || typeof stored !== 'object') continue
+          for (const role of TUNE_ROLES) profiles[scheme][role] = tuneSlot(role, stored[role])
+        }
+      }
+      const decorParsed = Number.parseInt(raw.decor, 10)
+      return {
+        name,
+        profiles,
+        decor: Number.isFinite(decorParsed) ? Math.min(100, Math.max(0, decorParsed)) : 100,
+      }
+    }
+    /** Every readable preset, in save order; corrupt entries are dropped. */
+    const tuneReadPresets = () => {
+      try {
+        const text = prefsGet(TUNE_PRESETS_KEY)
+        if (typeof text !== 'string' || text === '') return []
+        const raw = JSON.parse(text)
+        if (!Array.isArray(raw)) return []
+        const out = []
+        for (const entry of raw) {
+          const preset = tuneNormalizePreset(entry)
+          if (preset === null) continue
+          if (out.some((p) => p.name.toLowerCase() === preset.name.toLowerCase())) continue
+          out.push(preset)
+          if (out.length >= TUNE_PRESET_LIMIT) break
+        }
+        return out
+      } catch (e) {
+        return []
+      }
+    }
+    const tunePersistPresets = (list) => {
+      try { prefsSet(TUNE_PRESETS_KEY, JSON.stringify(list)) } catch (e) { /* transport not ready */ }
+    }
+    /** The name of the preset the current archive equals, or '' when customised. */
+    const tuneActivePreset = () => {
+      const signature = tunePresetSignature(tuneReadModel(), tuneReadDecor())
+      const preset = tuneReadPresets().find((entry) => tunePresetSignature(entry.profiles, entry.decor) === signature)
+      return preset === undefined ? '' : preset.name
+    }
+    /**
+     * Snapshot the current archive under `rawName`.
+     *
+     * @returns `{ ok: true, name }` or `{ ok: false, code }` where code is
+     *   'empty' | 'too-long' | 'conflict' | 'limit' — the panel maps each to its
+     *   own message and keeps the dialog open.
+     */
+    const tuneSavePreset = (rawName) => {
+      const name = typeof rawName === 'string' ? rawName.trim() : ''
+      if (name === '') return { ok: false, code: 'empty' }
+      if (Array.from(name).length > TUNE_PRESET_NAME_LIMIT) return { ok: false, code: 'too-long' }
+      const list = tuneReadPresets()
+      const lower = name.toLowerCase()
+      if (list.some((entry) => entry.name.toLowerCase() === lower)) return { ok: false, code: 'conflict' }
+      if (list.length >= TUNE_PRESET_LIMIT) return { ok: false, code: 'limit' }
+      list.push({ name, profiles: tuneReadModel(), decor: tuneReadDecor() })
+      tunePersistPresets(list)
+      return { ok: true, name }
+    }
+    /** Copy a preset back into the archive; the theme re-applies through the store. */
+    const tuneApplyPreset = (name) => {
+      const preset = tuneReadPresets().find((entry) => entry.name === name)
+      if (preset === undefined) return { ok: false, code: 'missing' }
+      prefsSet(TUNE_PROFILES_KEY, JSON.stringify(preset.profiles))
+      prefsSet(TUNE_DECOR_KEY, String(preset.decor))
+      return { ok: true, name }
+    }
+    const tuneDeletePreset = (name) => {
+      const list = tuneReadPresets()
+      const next = list.filter((entry) => entry.name !== name)
+      if (next.length === list.length) return { ok: false, code: 'missing' }
+      tunePersistPresets(next)
+      return { ok: true, name }
+    }
+
     /* ---------------- application ---------------- */
     /* The token layer is owned by 41-mount-tokens.js (one registration for the
        whole theme, disposed with the run). The tuner only asks it to rebuild,
@@ -2313,7 +2429,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       readTune, tuneReadModel, tunePredictColour, tunePredictSlot, tunePredictFrom,
       tuneShade, tuneWithAlpha, tuneChannels, tuneToHsl, tuneFromHsl, tuneContrast,
       tuneWrite, tuneReset, tuneResetRole, syncTune, TUNE_WRITE, TUNE_ROLES, TUNE_SCHEMES,
-      TUNE_PROFILES_KEY, TUNE_DECOR_KEY,
+      TUNE_PROFILES_KEY, TUNE_DECOR_KEY, TUNE_PRESETS_KEY,
+      tuneReadPresets, tuneSavePreset, tuneApplyPreset, tuneDeletePreset, tuneActivePreset,
+      TUNE_PRESET_LIMIT, TUNE_PRESET_NAME_LIMIT,
     }
 
     /* ---------- contour (topographic) background ------------------------------
@@ -10597,6 +10715,26 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tuneLineHint: '分隔线与输入框、卡片的 1px 描边',
       tuneDecorRow: '装饰强度',
       tuneDecorHint: '背景水印与等高线描边的不透明度（100% = 主题原始强度）',
+      tunePresetRow: '微调预设',
+      tunePresetHint: '选一个预设立即套用；保存会把当前深浅两套微调一起存下来',
+      tunePresetCustom: '自定义（未保存）',
+      tunePresetPick: '选择预设',
+      tunePresetSave: '保存微调',
+      tunePresetDelete: '删除',
+      tunePresetDeleteConfirm: '确认删除',
+      tunePresetEmpty: '还没有保存的预设',
+      tunePresetSaved: '已保存预设',
+      tunePresetApplied: '已套用预设',
+      tunePresetDialogTitle: '保存微调预设',
+      tunePresetDialogHint: '保存当前深浅两套微调与装饰强度；名称用于在设置里快速切换，重名会被拒绝。',
+      tunePresetNameLabel: '预设名称',
+      tunePresetNamePlaceholder: '例如：暖色夜间',
+      tunePresetNameConflict: '已有同名预设（不区分大小写），请换一个名称',
+      tunePresetNameEmpty: '请输入名称',
+      tunePresetNameTooLong: '名称最多 40 个字符',
+      tunePresetLimit: '预设数量已达上限（50）',
+      tunePresetCancel: '取消',
+      tunePresetConfirm: '保存',
       tuneSchemeLight: '亮色',
       tuneSchemeDark: '暗色',
       tuneSrcUser: '手动',
@@ -10849,6 +10987,26 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tuneLineHint: 'Dividers and the 1px keylines on cards and fields',
       tuneDecorRow: 'Decor strength',
       tuneDecorHint: 'Opacity of the background watermark and contour strokes (100% = the theme\'s own strength)',
+      tunePresetRow: 'Tuning presets',
+      tunePresetHint: 'Pick a preset to apply it; saving snapshots both schemes at once',
+      tunePresetCustom: 'Custom (unsaved)',
+      tunePresetPick: 'Choose a preset',
+      tunePresetSave: 'Save tuning',
+      tunePresetDelete: 'Delete',
+      tunePresetDeleteConfirm: 'Confirm delete',
+      tunePresetEmpty: 'No presets saved yet',
+      tunePresetSaved: 'Saved preset',
+      tunePresetApplied: 'Applied preset',
+      tunePresetDialogTitle: 'Save a tuning preset',
+      tunePresetDialogHint: 'Snapshots both schemes and the decor strength. The name is used in the settings dropdown; duplicates are rejected.',
+      tunePresetNameLabel: 'Preset name',
+      tunePresetNamePlaceholder: 'e.g. Warm night',
+      tunePresetNameConflict: 'A preset with that name already exists (case-insensitive) — pick another name',
+      tunePresetNameEmpty: 'Enter a name',
+      tunePresetNameTooLong: 'The name may be at most 40 characters',
+      tunePresetLimit: 'Preset limit reached (50)',
+      tunePresetCancel: 'Cancel',
+      tunePresetConfirm: 'Save',
       tuneSchemeLight: 'Light',
       tuneSchemeDark: 'Dark',
       tuneSrcUser: 'Manual',
@@ -10956,6 +11114,22 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
              already the canonical shape (the runtime reads it the same way). */
           const [tune, setTune] = R.useState(readTune())
           const [approvalNative, setApprovalNative] = R.useState(isApprovalNativeOn())
+          /* ---------- 微调预设（保存 / 切换） ----------
+             A saved preset is a snapshot of BOTH schemes plus the decor strength.
+             The dialog is rendered by this panel (no app modal dependency): it is
+             a fixed overlay inside the section, so it stays themed, stays inside
+             the plugin's own contract, and works with the theme switched off
+             because every colour it uses is an app alias token.
+             Saving validates the name HERE (empty / too long / duplicate) with the
+             same rules the tuner enforces, so the dialog can explain a refusal
+             instead of closing on a silent no-op. */
+          const [presets, setPresets] = R.useState(tuneReadPresets())
+          const [presetDialogOpen, setPresetDialogOpen] = R.useState(false)
+          const [presetName, setPresetName] = R.useState('')
+          const [presetError, setPresetError] = R.useState('')
+          const [presetNote, setPresetNote] = R.useState('')
+          const [presetDeleteArmed, setPresetDeleteArmed] = R.useState('')
+
           /* 音频通知 is a HOST feature: the browser only owns its switches and
              the preview buttons. `hostState` mirrors what the host half reports
              over /theme-endfield/audio/state (which file each slot actually
@@ -11046,6 +11220,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               setMode(prefsGet(RADIUS_KEY) || 'square')
               setTune(readTune())
               setApprovalNative(isApprovalNativeOn())
+              setPresets(tuneReadPresets())
               /* The 音频 rows seed themselves from the same store, so they are
                  re-derived here as well — the section can arrive after the
                  panel's first render, which would otherwise leave every audio
@@ -11433,6 +11608,65 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             setApprovalNative(next)
             syncApprovalMode()
           }
+          const openPresetDialog = () => {
+            setPresetName('')
+            setPresetError('')
+            setPresetDialogOpen(true)
+          }
+          const closePresetDialog = () => {
+            setPresetDialogOpen(false)
+            setPresetError('')
+          }
+          const presetErrorKey = (code) => {
+            if (code === 'empty') return 'tunePresetNameEmpty'
+            if (code === 'too-long') return 'tunePresetNameTooLong'
+            if (code === 'conflict') return 'tunePresetNameConflict'
+            return 'tunePresetLimit'
+          }
+          const savePreset = () => {
+            const result = tuneSavePreset(presetName)
+            if (!result.ok) {
+              setPresetError(t(presetErrorKey(result.code)))
+              return
+            }
+            setPresets(tuneReadPresets())
+            setPresetDialogOpen(false)
+            setPresetName('')
+            setPresetError('')
+            setPresetNote(t('tunePresetSaved') + t('sep') + result.name)
+          }
+          const applyPreset = (name) => {
+            if (name === '' || name === undefined || name === null) return
+            const result = tuneApplyPreset(name)
+            if (!result.ok) return
+            setTune(readTune())
+            syncTune()
+            setPresets(tuneReadPresets())
+            setPresetDeleteArmed('')
+            setPresetNote(t('tunePresetApplied') + t('sep') + name)
+          }
+          const deletePreset = (name) => {
+            if (name === '') return
+            /* Two-step delete instead of a second dialog: the first press arms,
+               the second removes. Same component, no extra surface to maintain. */
+            if (presetDeleteArmed !== name) { setPresetDeleteArmed(name); return }
+            tuneDeletePreset(name)
+            setPresetDeleteArmed('')
+            setPresets(tuneReadPresets())
+          }
+          const presetOverlayStyle = {
+            position: 'fixed', inset: 0, zIndex: 5000, display: 'flex',
+            alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(6, 6, 6, 0.62)',
+          }
+          const presetDialogStyle = {
+            width: 'min(420px, 90vw)', boxSizing: 'border-box', padding: '20px',
+            background: 'var(--dsw-alias-bg-layer-1)',
+            color: 'var(--dsw-alias-label-primary)',
+            border: '1px solid var(--dsw-alias-border-l2)',
+            boxShadow: '0 18px 40px rgba(0, 0, 0, 0.35)',
+          }
+
           /* ---------- 音频通知 handlers ----------
              A switch writes its field and updates local state; the host half
              watches the same namespace, so the next event uses the new value
@@ -12460,6 +12694,39 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               groupTitle('06', 'groupTune', false),
               subSection('tune', 'subTune',
                 tuneSchemeLabel(tune.scheme) + (tune.customised ? ' · ' + t('tuneCustomised') : ''), [
+                row('tune-preset', false, [
+                  R.createElement('span', { style: labelStyle },
+                    t('tunePresetRow') + t('sep') + (tuneActivePreset() === '' ? t('tunePresetCustom') : tuneActivePreset()),
+                    R.createElement('span', { style: hintStyle },
+                      presetNote !== '' ? presetNote
+                        : (presets.length === 0 ? t('tunePresetEmpty') : t('tunePresetHint')))
+                  ),
+                  R.createElement('span', {
+                    style: { display: 'flex', gap: '8px', alignItems: 'center', flex: '0 0 auto', flexWrap: 'wrap', justifyContent: 'flex-end' },
+                  },
+                    R.createElement('select', {
+                      'aria-label': t('tunePresetRow'),
+                      value: tuneActivePreset(),
+                      disabled: presets.length === 0,
+                      onChange: (event) => applyPreset(event.target.value),
+                      style: {
+                        color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-bg-layer-1)',
+                        border: '1px solid var(--dsw-alias-border-l2)', padding: '6px 10px', maxWidth: '160px',
+                      },
+                    }, [
+                      R.createElement('option', { key: '__custom', value: '' },
+                        tuneActivePreset() === '' ? t('tunePresetCustom') : t('tunePresetPick')),
+                    ].concat(presets.map((preset) => R.createElement('option', { key: preset.name, value: preset.name }, preset.name)))),
+                    R.createElement('button', { type: 'button', onClick: openPresetDialog, style: ghostBtnStyle }, t('tunePresetSave')),
+                    tuneActivePreset() !== ''
+                      ? R.createElement('button', {
+                        type: 'button',
+                        onClick: () => deletePreset(tuneActivePreset()),
+                        style: ghostBtnStyle,
+                      }, presetDeleteArmed === tuneActivePreset() ? t('tunePresetDeleteConfirm') : t('tunePresetDelete'))
+                      : null
+                  )
+                ]),
                 row('tune-backdrop', false, tuneRow('backdrop', 'tuneBackdropRow', 'tuneBackdropHint', true)),
                 row('tune-accent', false, tuneRow('accent', 'tuneAccentRow', 'tuneAccentHint', true)),
                 row('tune-caret', false, tuneRow('caret', 'tuneCaretRow', 'tuneCaretHint', false)),
@@ -12477,6 +12744,52 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                 ]),
               ]),
             ]),
+            /* The 保存微调 dialog. A fixed overlay inside the section: it is
+               themed by the same tokens as the panel and needs no app modal. */
+            presetDialogOpen ? R.createElement('div', {
+              key: 'preset-dialog',
+              className: 'endfield-preset-overlay',
+              style: presetOverlayStyle,
+              onMouseDown: (event) => { if (event.target === event.currentTarget) closePresetDialog() },
+            }, R.createElement('div', {
+              key: 'card',
+              className: 'endfield-preset-dialog',
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': t('tunePresetDialogTitle'),
+              style: presetDialogStyle,
+            }, [
+              R.createElement('div', { key: 'title', style: { ...labelStyle, fontSize: '14px' } }, t('tunePresetDialogTitle')),
+              R.createElement('div', { key: 'hint', style: { ...hintStyle, marginTop: '6px' } }, t('tunePresetDialogHint')),
+              R.createElement('input', {
+                key: 'name',
+                type: 'text',
+                autoFocus: true,
+                value: presetName,
+                placeholder: t('tunePresetNamePlaceholder'),
+                'aria-label': t('tunePresetNameLabel'),
+                onChange: (event) => { setPresetName(event.target.value); if (presetError !== '') setPresetError('') },
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter') savePreset()
+                  else if (event.key === 'Escape') closePresetDialog()
+                },
+                style: Object.assign({}, textFieldStyle, { width: '100%', marginTop: '12px', boxSizing: 'border-box' }),
+              }),
+              presetError !== ''
+                ? R.createElement('div', {
+                  key: 'error',
+                  role: 'alert',
+                  style: { color: 'var(--dsw-alias-state-error-primary)', fontSize: '12px', marginTop: '8px' },
+                }, presetError)
+                : null,
+              R.createElement('div', {
+                key: 'actions',
+                style: { display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '16px' },
+              }, [
+                R.createElement('button', { key: 'cancel', type: 'button', onClick: closePresetDialog, style: ghostBtnStyle }, t('tunePresetCancel')),
+                R.createElement('button', { key: 'save', type: 'button', onClick: savePreset, style: btnStyleFor(true) }, t('tunePresetConfirm')),
+              ])
+            ])) : null,
           ])
         }
       )

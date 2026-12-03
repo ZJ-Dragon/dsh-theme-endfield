@@ -38,7 +38,7 @@ DSH profile (例：web)
 │
 ├─ Host 进程（Node）
 │   require('dsh-theme-endfield') → index.js
-│     ├─ Config        39 个 .volatile() 字符串字段 → ctx.settings 投影成表单
+│     ├─ Config        40 个 .volatile() 字符串字段 → ctx.settings 投影成表单
 │     │                 用户改动经 ctx.configEditor 写回 <profile>/cordis.patch.yml
 │     ├─ 音频引擎      lib/audio.js：事件 → 解析 wav → 派生播放器子进程
 │     └─ HTTP 路由     /theme-endfield/balance、/theme-endfield/audio/*
@@ -131,7 +131,7 @@ lib/slots.js + lib/tone.js ─► build-sounds.js ──► sounds/*.wav (5 个)
 | 片段 | 职责 | 关键点 |
 | --- | --- | --- |
 | `00-shell-head.js` | 模块头、两个顶层 `require`（`lib/audio.js`、`lib/slots.js`） | 必须保持普通 CommonJS |
-| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 39 个字段的默认值与极性都在这一处 |
+| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 40 个字段的默认值与极性都在这一处 |
 | `11-schema-specs.js` | 两个 schemastery 拼写、`SCHEMA_SOURCE`/`SCHEMA_MODE` 诊断位 | — |
 | `12-schema-resolution.js` | 候选根扫描（`resolutionRoots` / `processSeeds` / `pushLayout`）、`hasVolatile`、`hasVolatileMarker`、`selectBuilder` 所需的候选表 | 约 80 ms 的**求值期**成本会放大启动竞态，故有 fast-path + 进程级 Symbol 缓存 |
 | `13-schema-build.js` | `selectBuilder` / `loadSchemastery` / `buildSchemaWith` / `buildSchema` / `const Config = buildSchema(true)` | **`Config` 必须在模块求值期就存在** |
@@ -214,7 +214,7 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 | # | 片段 | 装了什么 / 声明了什么 |
 | --- | --- | --- |
 | 1 | `00-shell-head.js` | 模块壳、`SHEET_MARKER`、`insertCss`、幂等闸门、`apply()` 开场、取 `theme` |
-| 2 | `10-prefs-store.js` | 偏好命名空间常量、**39 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
+| 2 | `10-prefs-store.js` | 偏好命名空间常量、**40 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
 | 3 | `11-prefs-fields.js` | 音频/余额相关的 key、URL、阈值、读取器、`previewSlot` |
 | 4 | `12-attention.js` | 三个注意力锚点、`reportAttention`、**偏好运行时状态**（`prefsLocal`、`prefsDirty`、`prefsScope`…） |
 | 5 | `13-transport.js` | 双 transport 选择、`prefsGet` / `prefsSubscribe` / `prefsEmit` / `prefsMarkSettled` |
@@ -283,7 +283,7 @@ Client 侧 `acquisition` 先找 `configForms`（0.1.7 上 legacy 服务根本不
 ### 6.2 值模型与两张表
 
 - 所有字段都是**字符串**：默认开的存 `'1'`、读 `!== '0'`；默认关的存 `'0'`、读 `=== '1'`；枚举字段存固定字面量。
-- `PREFS_KEY_TO_FIELD`（40 条映射，覆盖 39 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
+- `PREFS_KEY_TO_FIELD`（41 条映射，覆盖 40 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
 - `PREFS_FIELD_TO_LEGACY_KEY` 是它的反推（只对真有旧拼写的复合字段），用于**修复已被写坏的老存档**。
 
 ### 6.3 读路径
@@ -440,7 +440,7 @@ prefsSet(key, value)
 `locale` **只在服务存在时才声明**：声明了 namespace 却没有 locale face 会让 `ui-renderer` 抛 `SlotAssemblyError`——一个没有 locale 插件的组合会从「设置页是中文」变成「设置页崩溃」。没有 locale 服务时 `t` 回落 zh 字典，再回落 key 本身（宁可显示 key，也不显示空白行）。
 
 ### 8.11 颜色微调（深浅双档案）与审批弹窗形态（`17-tune.js` + `41-mount-tokens.js` + 设置页 06 组）
-开关：**一个** `tintProfiles`（JSON，两套模式各存一套角色值，`src` 记录 user/auto）+ `tintDecor` + `approvalNative`。
+开关：**一个** `tintProfiles`（JSON，两套模式各存一套角色值，`src` 记录 user/auto）+ `tintDecor` + `tintPresets`（命名快照数组）+ `approvalNative`。
 默认全是「没有意见」（空串 / `'100'` / `'100'`），升级本身不改任何像素。
 档案形状（每个角色每个模式）：
 ```
@@ -455,6 +455,8 @@ prefsSet(key, value)
 旧值兼容：v1.2.11–v1.2.13 的扁平键（`tintAccent` 等）已不在 schema 里，客户端从**原始 section**（未声明键会被 schemastery 透传）读出来，作为两套档案的 `user` 值保留。
 审批开关只写 `<body data-endfield-approval="native">`；样式表里整个审批区块（含完全权限确认框）每条规则都闸在 `body:not([data-endfield-approval='native'])` 之下，属性一出现整块失配，面板交回 app；另有三条**只改颜色**的原生态规则保证回退后仍戴主题的色。
 等高线的装饰强度在 `contourStroke()` 里缩放 alpha 字节（worker 收到同一份 frame 颜色，两条渲染路径一致）。
+
+**预设**（`tintPresets`，JSON 数组 `[{name, profiles:{light,dark}, decor}]`）：保存 = 快照当前两套档案 + 装饰强度，名称去空格、**不区分大小写去重**（重名拒绝、对话框保持打开），上限 50；套用 = 把快照原样写回 `tintProfiles` + `tintDecor`（档案仍是唯一事实来源）；删除两段式。**活动预设是推导出来的**：当前档案与某预设逐值相等时才算「已套用」，任何手调立刻变成「自定义」——没有额外脏标记需要维护。
 
 ---
 
@@ -495,6 +497,8 @@ prefsSet(key, value)
 24. 任何写进 YAML 的包名只要以 `@` 开头就必须加引号：YAML 的 plain scalar 不能以 `@` 起始，裸写会让整个 profile patch 解析失败、Host 启动即 fatal。
 25. 颜色微调的深浅两套档案必须存在**同一个** `tintProfiles` JSON 里：预测结果写 `auto`，编辑写 `user`，**任何路径都不得覆盖 `user` 槽**；模式翻转只能读缓存，不许重算。
 26. 预测只能动颜色与派生明度；亮度/不透明度原样带过去，焦点环的 3:1 是唯一硬下限，其余角色不承诺对比度。
+27. 预设名去首尾空格后**不区分大小写**必须唯一；冲突时拒绝保存并让用户改名，不许静默覆盖或追加同名的第二条。
+28. 套用预设只能写回 `tintProfiles` + `tintDecor` 两个字段，不许让预设成为第二份并行状态；「当前预设」必须由内容比较推导，不许另存活动标记。
 
 ---
 
@@ -646,7 +650,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 5. 玻璃不是性能特性；作曲卡刻意不做真模糊；全屏面板/对话框/代码块/菜单一律排除。
 6. `contour-perf` 的 8.3 ms 预算在虚拟化 runner 上会假失败，故非阻塞。
 7. `SECURITY.md` 的扫描记录早于音频特性，行号会漂移。
-8. **文档漂移（重要）**：README 仍说 `test:ci` 是「减去三项」，实际只减两项；`engineering-notes.md` 里若干历史小节的字段数与分组数是当时的快照（现为 **39 字段 / 6 组 10 子节**，以 `FIELD_DEFAULTS` 与设置页实现为准）。§10.5 另有完整清单。
+8. **文档漂移（重要）**：README 仍说 `test:ci` 是「减去三项」，实际只减两项；`engineering-notes.md` 里若干历史小节的字段数与分组数是当时的快照（现为 **40 字段 / 6 组 10 子节**，以 `FIELD_DEFAULTS` 与设置页实现为准）。§10.5 另有完整清单。
 9. 在本仓库直接 `require('./index.js')` 时 `Config === undefined`（仓库里没有 node_modules，schemastery 不可达）——这是**预期**的降级路径，不是 bug；真实安装环境里它由宿主的 schemastery 构建。
 10. 少量注释带旧函数名：`src/client/15-palette.js` 末尾仍写着 `syncPalette()`，实际机制已改为 `20-contour.js` 在 `body` 上的属性 MutationObserver + `contourRefresh(false)`——读注释时不要去找不存在的函数。
 11. **profile 的 `cordis.patch.yml` 不是仓库文件**：它在运行时被 DSH 读取并热重载，改它等于重启 Host、会杀掉正在跑的会话；而格式错误会让 Host 启动即 fatal（DSH 会把坏文件隔离成 `cordis.patch.yml.bak-*` 再写一份最小的）。改这种文件前先本地解析校验。
@@ -693,6 +697,8 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | **装饰强度 / decor** | 唯一作用于水印与等高线描边的透明度旋钮 |
 | **双档案 / tintProfiles** | 颜色微调的一个 JSON 字段：light/dark 各一套角色值，`src` 标记 user（手调）或 auto（预测缓存） |
 | **预测 / predict** | 从当前模式的档案推另一模式的同一角色；只写 auto 槽，翻转模式时读缓存 |
+| **预设 / preset** | `tintPresets` 里的一条命名快照：两套档案 + 装饰强度；套用即写回档案 |
+| **活动预设** | 当前档案与某预设逐值相等时推导出的名字；手调后立即变「自定义」 |
 | **背景底色 / backdrop** | `body[data-endfield-backdrop]`：页面最底层的纯色；与等高线层、纸底令牌各自独立，挡住它的不透明填充会被清掉 |
 | **原生形态 / native approval** | `body[data-endfield-approval='native']`：审批弹窗回到 DSH 自己的形状，颜色仍归主题 |
 | **落款** | 雷霆大字下方那行萨卡兹字形 |

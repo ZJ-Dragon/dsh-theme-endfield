@@ -64,6 +64,22 @@
              already the canonical shape (the runtime reads it the same way). */
           const [tune, setTune] = R.useState(readTune())
           const [approvalNative, setApprovalNative] = R.useState(isApprovalNativeOn())
+          /* ---------- 微调预设（保存 / 切换） ----------
+             A saved preset is a snapshot of BOTH schemes plus the decor strength.
+             The dialog is rendered by this panel (no app modal dependency): it is
+             a fixed overlay inside the section, so it stays themed, stays inside
+             the plugin's own contract, and works with the theme switched off
+             because every colour it uses is an app alias token.
+             Saving validates the name HERE (empty / too long / duplicate) with the
+             same rules the tuner enforces, so the dialog can explain a refusal
+             instead of closing on a silent no-op. */
+          const [presets, setPresets] = R.useState(tuneReadPresets())
+          const [presetDialogOpen, setPresetDialogOpen] = R.useState(false)
+          const [presetName, setPresetName] = R.useState('')
+          const [presetError, setPresetError] = R.useState('')
+          const [presetNote, setPresetNote] = R.useState('')
+          const [presetDeleteArmed, setPresetDeleteArmed] = R.useState('')
+
           /* 音频通知 is a HOST feature: the browser only owns its switches and
              the preview buttons. `hostState` mirrors what the host half reports
              over /theme-endfield/audio/state (which file each slot actually
@@ -154,6 +170,7 @@
               setMode(prefsGet(RADIUS_KEY) || 'square')
               setTune(readTune())
               setApprovalNative(isApprovalNativeOn())
+              setPresets(tuneReadPresets())
               /* The 音频 rows seed themselves from the same store, so they are
                  re-derived here as well — the section can arrive after the
                  panel's first render, which would otherwise leave every audio
@@ -541,6 +558,65 @@
             setApprovalNative(next)
             syncApprovalMode()
           }
+          const openPresetDialog = () => {
+            setPresetName('')
+            setPresetError('')
+            setPresetDialogOpen(true)
+          }
+          const closePresetDialog = () => {
+            setPresetDialogOpen(false)
+            setPresetError('')
+          }
+          const presetErrorKey = (code) => {
+            if (code === 'empty') return 'tunePresetNameEmpty'
+            if (code === 'too-long') return 'tunePresetNameTooLong'
+            if (code === 'conflict') return 'tunePresetNameConflict'
+            return 'tunePresetLimit'
+          }
+          const savePreset = () => {
+            const result = tuneSavePreset(presetName)
+            if (!result.ok) {
+              setPresetError(t(presetErrorKey(result.code)))
+              return
+            }
+            setPresets(tuneReadPresets())
+            setPresetDialogOpen(false)
+            setPresetName('')
+            setPresetError('')
+            setPresetNote(t('tunePresetSaved') + t('sep') + result.name)
+          }
+          const applyPreset = (name) => {
+            if (name === '' || name === undefined || name === null) return
+            const result = tuneApplyPreset(name)
+            if (!result.ok) return
+            setTune(readTune())
+            syncTune()
+            setPresets(tuneReadPresets())
+            setPresetDeleteArmed('')
+            setPresetNote(t('tunePresetApplied') + t('sep') + name)
+          }
+          const deletePreset = (name) => {
+            if (name === '') return
+            /* Two-step delete instead of a second dialog: the first press arms,
+               the second removes. Same component, no extra surface to maintain. */
+            if (presetDeleteArmed !== name) { setPresetDeleteArmed(name); return }
+            tuneDeletePreset(name)
+            setPresetDeleteArmed('')
+            setPresets(tuneReadPresets())
+          }
+          const presetOverlayStyle = {
+            position: 'fixed', inset: 0, zIndex: 5000, display: 'flex',
+            alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(6, 6, 6, 0.62)',
+          }
+          const presetDialogStyle = {
+            width: 'min(420px, 90vw)', boxSizing: 'border-box', padding: '20px',
+            background: 'var(--dsw-alias-bg-layer-1)',
+            color: 'var(--dsw-alias-label-primary)',
+            border: '1px solid var(--dsw-alias-border-l2)',
+            boxShadow: '0 18px 40px rgba(0, 0, 0, 0.35)',
+          }
+
           /* ---------- 音频通知 handlers ----------
              A switch writes its field and updates local state; the host half
              watches the same namespace, so the next event uses the new value
@@ -1568,6 +1644,39 @@
               groupTitle('06', 'groupTune', false),
               subSection('tune', 'subTune',
                 tuneSchemeLabel(tune.scheme) + (tune.customised ? ' · ' + t('tuneCustomised') : ''), [
+                row('tune-preset', false, [
+                  R.createElement('span', { style: labelStyle },
+                    t('tunePresetRow') + t('sep') + (tuneActivePreset() === '' ? t('tunePresetCustom') : tuneActivePreset()),
+                    R.createElement('span', { style: hintStyle },
+                      presetNote !== '' ? presetNote
+                        : (presets.length === 0 ? t('tunePresetEmpty') : t('tunePresetHint')))
+                  ),
+                  R.createElement('span', {
+                    style: { display: 'flex', gap: '8px', alignItems: 'center', flex: '0 0 auto', flexWrap: 'wrap', justifyContent: 'flex-end' },
+                  },
+                    R.createElement('select', {
+                      'aria-label': t('tunePresetRow'),
+                      value: tuneActivePreset(),
+                      disabled: presets.length === 0,
+                      onChange: (event) => applyPreset(event.target.value),
+                      style: {
+                        color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-bg-layer-1)',
+                        border: '1px solid var(--dsw-alias-border-l2)', padding: '6px 10px', maxWidth: '160px',
+                      },
+                    }, [
+                      R.createElement('option', { key: '__custom', value: '' },
+                        tuneActivePreset() === '' ? t('tunePresetCustom') : t('tunePresetPick')),
+                    ].concat(presets.map((preset) => R.createElement('option', { key: preset.name, value: preset.name }, preset.name)))),
+                    R.createElement('button', { type: 'button', onClick: openPresetDialog, style: ghostBtnStyle }, t('tunePresetSave')),
+                    tuneActivePreset() !== ''
+                      ? R.createElement('button', {
+                        type: 'button',
+                        onClick: () => deletePreset(tuneActivePreset()),
+                        style: ghostBtnStyle,
+                      }, presetDeleteArmed === tuneActivePreset() ? t('tunePresetDeleteConfirm') : t('tunePresetDelete'))
+                      : null
+                  )
+                ]),
                 row('tune-backdrop', false, tuneRow('backdrop', 'tuneBackdropRow', 'tuneBackdropHint', true)),
                 row('tune-accent', false, tuneRow('accent', 'tuneAccentRow', 'tuneAccentHint', true)),
                 row('tune-caret', false, tuneRow('caret', 'tuneCaretRow', 'tuneCaretHint', false)),
@@ -1585,6 +1694,52 @@
                 ]),
               ]),
             ]),
+            /* The 保存微调 dialog. A fixed overlay inside the section: it is
+               themed by the same tokens as the panel and needs no app modal. */
+            presetDialogOpen ? R.createElement('div', {
+              key: 'preset-dialog',
+              className: 'endfield-preset-overlay',
+              style: presetOverlayStyle,
+              onMouseDown: (event) => { if (event.target === event.currentTarget) closePresetDialog() },
+            }, R.createElement('div', {
+              key: 'card',
+              className: 'endfield-preset-dialog',
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': t('tunePresetDialogTitle'),
+              style: presetDialogStyle,
+            }, [
+              R.createElement('div', { key: 'title', style: { ...labelStyle, fontSize: '14px' } }, t('tunePresetDialogTitle')),
+              R.createElement('div', { key: 'hint', style: { ...hintStyle, marginTop: '6px' } }, t('tunePresetDialogHint')),
+              R.createElement('input', {
+                key: 'name',
+                type: 'text',
+                autoFocus: true,
+                value: presetName,
+                placeholder: t('tunePresetNamePlaceholder'),
+                'aria-label': t('tunePresetNameLabel'),
+                onChange: (event) => { setPresetName(event.target.value); if (presetError !== '') setPresetError('') },
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter') savePreset()
+                  else if (event.key === 'Escape') closePresetDialog()
+                },
+                style: Object.assign({}, textFieldStyle, { width: '100%', marginTop: '12px', boxSizing: 'border-box' }),
+              }),
+              presetError !== ''
+                ? R.createElement('div', {
+                  key: 'error',
+                  role: 'alert',
+                  style: { color: 'var(--dsw-alias-state-error-primary)', fontSize: '12px', marginTop: '8px' },
+                }, presetError)
+                : null,
+              R.createElement('div', {
+                key: 'actions',
+                style: { display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '16px' },
+              }, [
+                R.createElement('button', { key: 'cancel', type: 'button', onClick: closePresetDialog, style: ghostBtnStyle }, t('tunePresetCancel')),
+                R.createElement('button', { key: 'save', type: 'button', onClick: savePreset, style: btnStyleFor(true) }, t('tunePresetConfirm')),
+              ])
+            ])) : null,
           ])
         }
       )

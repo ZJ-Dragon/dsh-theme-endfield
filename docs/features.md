@@ -8,7 +8,7 @@
 
 历史内存风格：这些开关最初存浏览器 `localStorage`。由于浏览器存储按「协议 + 主机 + 端口」的 origin 隔离，而 DSH Desktop 每次启动都在 127.0.0.1 绑定一个**随机临时端口**，端口一变 origin 就变，上次保存的设置永远读不到，表现为「重启后恢复默认」。已改用 DSH 官方的用户设置命名空间：
 
-- **DSH 0.2.0-rc.2 / 0.1.7-rc.1 及以后（当前）**：**Host 端（index.js）** 导出 schemastery `Config`，39 个字段全部 `.volatile()`——这两代都只把 volatile 字段投影成可编辑表单；命名空间就是本插件在 `cordis.patch.yml` 里那一行的 profile entry id（`theme-endfield`）。**浏览器端（client.js）** 用 `ctx.configForms.get('theme-endfield')` 读/写/订阅，值由 DSH 的设置服务写进 profile patch `<profile>/cordis.patch.yml`。另外 Host 会调用 `ctx.settings.configure({ auto: false }, ctx.fiber)` 告诉 DSH 本插件自带设置页，不要再自动生成一份。0.2 的这套接缝与 0.1.7 完全相同，本插件侧不需要改动；0.2 真正改掉的是三个**应用侧**细节（回合状态标签的类名与着色机制、右侧栏列名、插件卡片文案来源），见 [engineering-notes.md § DSH 0.2.0-rc.2](engineering-notes.md#dsh-020-rc2-上失效的三处应用侧钩子v116-已跟进)。
+- **DSH 0.2.0-rc.2 / 0.1.7-rc.1 及以后（当前）**：**Host 端（index.js）** 导出 schemastery `Config`，40 个字段全部 `.volatile()`——这两代都只把 volatile 字段投影成可编辑表单；命名空间就是本插件在 `cordis.patch.yml` 里那一行的 profile entry id（`theme-endfield`）。**浏览器端（client.js）** 用 `ctx.configForms.get('theme-endfield')` 读/写/订阅，值由 DSH 的设置服务写进 profile patch `<profile>/cordis.patch.yml`。另外 Host 会调用 `ctx.settings.configure({ auto: false }, ctx.fiber)` 告诉 DSH 本插件自带设置页，不要再自动生成一份。0.2 的这套接缝与 0.1.7 完全相同，本插件侧不需要改动；0.2 真正改掉的是三个**应用侧**细节（回合状态标签的类名与着色机制、右侧栏列名、插件卡片文案来源），见 [engineering-notes.md § DSH 0.2.0-rc.2](engineering-notes.md#dsh-020-rc2-上失效的三处应用侧钩子v116-已跟进)。
 - **≤ 0.1.5-rc.2（旧宿主，仍兼容）**：Host 通过 `ctx.settings.register('dsh-theme-endfield', schema)` 声明命名空间，由 `@deepseek-ai/dsh-settings-file` 落到 `<dshHome>/settings.yaml`；浏览器端用 `ctx.settingsScope` 的 `bind({ namespace, decode })` 读写。client 在找不到 `configForms` 时自动回落到这条路径。
 
 两代的落盘位置都由 DSH 决定（`$DSH_HOME` 或 `~/.dsh/...`），与浏览器 origin/端口无关，因此在 **dsh web（浏览器、固定/默认端口）** 和 **DSH Desktop（随机临时端口）** 两种运行方式下设置都能正确持久化——它们跑的都是 127.0.0.1 loopback 页面，DSH 会把连接解析为 `host` 持久化模式。
@@ -60,6 +60,7 @@
 | | 自定义音效目录 | （空） | `audioSoundDir` |
 | | 诊断日志 | 关 | `audioDiag` |
 | 06 调整 | 颜色微调（深浅双档案，JSON） | 跟随主题 | `tintProfiles` |
+| | 微调预设（命名快照） | （空） | `tintPresets` |
 | | 装饰强度 | 100% | `tintDecor` |
 
 开启后默认显示 DeepSeek API 钱包余额与峰谷时段；会话使用 dsh-codearts-auth 渠道模型时自动切换为该渠道的剩余额度与积分消耗（详见「04 娱乐 › 顶部余额胶囊 › 渠道额度模式」）。
@@ -411,6 +412,20 @@
 - 等高线描边 alpha 在 JS 表里：装饰强度直接缩放该调色板的 alpha 字节（worker 收到同一份 frame 颜色）。
 - 微调不保证对比度（焦点环是唯一硬下限）。把强调色压到 60% 不透明度是用户的决定；墨色/纸底单独开放就是为了让人把对比度调回来。
 - 旧版（v1.2.11–v1.2.13）的扁平字段（`tintAccent` 等）仍会被读取：它们不在 schema 里，但 schemastery 会把未声明键透传，客户端从**原始 section** 里取出来，作为两套档案的 `user` 值保留，下一次编辑时恢复预测。
+
+### 微调预设：保存 / 快速切换
+
+微调是逐项滑条，调好一套之后切换或重装会丢；预设把「当前深浅两套 + 装饰强度」整体存下来，并给一个名字。
+
+- **保存微调**（06 调整 第一行）：弹出对话框要求命名；名称会做三项校验——非空、最多 40 字符、**与已有预设重名则拒绝**
+  （去首尾空格、不区分大小写；重名时对话框保持打开并提示改名字，而不是静默失败）。
+- **快照内容**：完整的两套档案（light + dark 的七个角色）加装饰强度；不包含审批弹窗形态（那不是调色）。
+- **快速切换**：同一行的下拉列出全部预设，选中立即套用——套用只是把快照写回 `tintProfiles` + `tintDecor`，
+  所以档案仍是唯一事实来源，预设不会和屏幕上的值脱节。
+- **活动预设是算出来的，不是记下来的**：当前档案与某个预设**逐值相等**时，该预设显示为「当前预设」；
+  只要你手调了任何一项，就立刻显示「自定义（未保存）」，不需要额外的脏标记。
+- **删除**是两段式（先「删除」再「确认删除」），避免误删；预设上限 50 条，损坏条目读取时会被丢弃。
+- 存储是一个 JSON 数组字段 `tintPresets`：`[{"name":"暖夜","profiles":{light,dark},"decor":100}]`。
 
 ### 审批弹窗：恢复 DSH 默认样式（默认关闭）
 
