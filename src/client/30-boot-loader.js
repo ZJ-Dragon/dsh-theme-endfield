@@ -33,6 +33,9 @@
        missing; the run's dispose effect removes it (removeEventListener is a no-op
        once a { once } listener has fired). */
     let loaderDomReadyPending = null
+    /* Keeps the cached plate/meter heights honest across resizes without reading
+       layout inside the frame loop (see step()). */
+    let loaderMetricsRo = null
     const clearLoaderTimers = () => {
       if (loaderRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(loaderRaf)
       loaderRaf = null
@@ -42,6 +45,10 @@
       loaderFuse = null
       if (loaderExitTimer !== null && typeof clearTimeout === 'function') clearTimeout(loaderExitTimer)
       loaderExitTimer = null
+      if (loaderMetricsRo !== null && typeof loaderMetricsRo.disconnect === 'function') {
+        try { loaderMetricsRo.disconnect() } catch (e) { /* already gone */ }
+      }
+      loaderMetricsRo = null
     }
     /** Remove the plate and release every timer/handle it owns. Idempotent. */
     const destroyLoader = () => {
@@ -167,13 +174,40 @@
       const meter = el.querySelector('[data-endfield-loader-meter]')
       const pct = el.querySelector('[data-endfield-loader-pct]')
       const status = el.querySelector('[data-endfield-loader-status]')
+      /* Seed the readout BEFORE measuring: the empty meter is much shorter than
+         the finished percentage/status group, and the cached height is what keeps
+         the group inside the plate later without measuring it every frame. */
+      if (pct) pct.textContent = '0%'
+      if (status) status.textContent = 'Connecting...'
       const DURATION = 1750
       const start = (typeof performance !== 'undefined' && typeof performance.now === 'function')
         ? performance.now()
         : Date.now()
+      const now = () => ((typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now())
+      /* These two numbers are the ONLY layout reads the plate ever performs. They
+         are taken once at mount and refreshed by a ResizeObserver when the viewport
+         (or the readout's own size) changes — never from the animation frame. */
+      const measureLoader = () => {
+        if (!loaderEl) return
+        const plateH = loaderEl.clientHeight || Math.ceil(loaderEl.getBoundingClientRect().height)
+        if (plateH > 0) loaderPlateH = plateH
+        if (meter) {
+          const meterH = Math.ceil(meter.getBoundingClientRect().height)
+          if (meterH > 0) loaderMeterH = meterH
+        }
+      }
       loaderPlateH = el.clientHeight || Math.ceil(el.getBoundingClientRect().height) || 0
       loaderMeterH = meter ? Math.ceil(meter.getBoundingClientRect().height) : 0
-      const now = () => ((typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now())
+      if (typeof ResizeObserver === 'function') {
+        loaderMetricsRo = new ResizeObserver(measureLoader)
+        try {
+          loaderMetricsRo.observe(el)
+          if (meter) loaderMetricsRo.observe(meter)
+        } catch (e) {
+          try { loaderMetricsRo.disconnect() } catch (cleanup) { /* nothing wired */ }
+          loaderMetricsRo = null
+        }
+      }
       /* Completion sequence, in order:
            WIPE_MS  the rail expands rightward into a full-screen yellow sweep;
            EXIT_MS  the whole plate (yellow included) fades to transparent.
@@ -182,17 +216,44 @@
       const WIPE_MS = 520
       const EXIT_MS = 620
       let finished = false
-      /* Play the yellow sweep, then fade out, then remove. Guarded so the two clocks
-         plus the fuse can all reach the end without stacking timers, restarting the
-         sweep, or double-removing the node.
+      /* ONE FRAME CHAIN. The previous version had a subtle but severe defect: the
+         interval fallback called step(), and step() re-armed a NEW rAF chain on
+         every call, so the number of live chains grew by one every 60ms.
+         Measured with the plate up, before this fix: ~626 step() calls/s (≈10
+         concurrent chains), 3,589 forced layout reads in 1.9s, and one 216ms
+         frame stall. One chain plus a watchdog keeps the same wall-clock progress
+         with one frame's worth of work per frame, and still advances in a
+         throttled/background tab where rAF is suppressed. */
+      let loaderLastTick = start
+      let loaderTextAt = -Infinity
+      let flourishDriver = null
+      const armFrame = (fn) => {
+        if (loaderEl === null) return
+        if (loaderRaf !== null) return
+        if (typeof requestAnimationFrame !== 'function') return
+        loaderRaf = requestAnimationFrame(() => {
+          loaderRaf = null
+          loaderLastTick = now()
+          fn()
+        })
+      }
+      const watchdog = () => {
+        if (loaderEl === null) return
+        if (now() - loaderLastTick < 200) return
+        if (finished) { if (flourishDriver !== null) flourishDriver(); return }
+        step()
+      }
+      /* Play the yellow sweep, then fade out, then remove. Guarded so the frame
+         chain, the watchdog and the fuse can all reach the end without stacking
+         timers, restarting the sweep, or double-removing the node.
 
-         Both phases are driven from JS on the same dual-clock/wall-clock basis as
-         the progress ramp, NOT from a CSS transition. Measured reason: a CSS
+         Both phases are driven from JS on the same wall-clock basis as the
+         progress ramp, NOT from a CSS transition. Measured reason: a CSS
          transition is not a reliable animation primitive in every renderer this
          plate can run in — in the verification renderer a transition declared this
-         way emitted no transitionrun/start/end events at all and the computed width
-         stayed pinned at its start value indefinitely, which would leave a 10px
-         stub on screen instead of a sweep. Driving it here means the flourish
+         way emitted no transitionrun/start/end events at all and the computed
+         width stayed pinned at its start value indefinitely, which would leave a
+         10px stub on screen instead of a sweep. Driving it here means the flourish
          advances wherever the progress ramp advances, and it stays measurable. */
       const finish = () => {
         if (finished) return
@@ -200,9 +261,9 @@
         // Stop the progress clocks but keep the plate: the flourish reuses these
         // handles, so clearLoaderTimers() must not be what tears the node down.
         clearLoaderTimers()
-        if (!loaderEl) return
-        const el = loaderEl
-        const wipeEl = el.querySelector('[data-endfield-loader-wipe]')
+        if (loaderEl === null) return
+        const plate = loaderEl
+        const wipeEl = plate.querySelector('[data-endfield-loader-wipe]')
         const hasRaf = typeof requestAnimationFrame === 'function'
         const hasTimeout = typeof window !== 'undefined' && typeof window.setTimeout === 'function'
         // Someone who asked for less motion gets the plate gone, not a flourish.
@@ -210,86 +271,89 @@
           && typeof window.matchMedia === 'function'
           && window.matchMedia('(prefers-reduced-motion: reduce)').matches
         if (reduceMotion || (!hasRaf && !hasTimeout)) { destroyLoader(); return }
-        el.setAttribute('data-endfield-loader-wiping', '')
+        plate.setAttribute('data-endfield-loader-wiping', '')
         // JS owns opacity from here, so the stylesheet transition must not fight it.
-        el.style.transition = 'none'
+        plate.style.transition = 'none'
         const t0 = now()
-        const plateW = el.clientWidth || 0
-        const RAIL = 10
         let exitMarked = false
         const flourish = () => {
-          if (!loaderEl) return
+          if (loaderEl === null) return
+          loaderLastTick = now()
           const elapsed = now() - t0
           // phase 1 — sweep out of the rail across the full width
           const wt = Math.min(1, elapsed / WIPE_MS)
           const eased = 1 - Math.pow(1 - wt, 3)
           if (wipeEl) {
             wipeEl.style.opacity = '1'
-            wipeEl.style.width = (RAIL + eased * Math.max(0, plateW - RAIL)).toFixed(1) + 'px'
+            /* scaleX, not width: a full-screen width animation reflows and
+               repaints the plate every frame (see the CSS note on the wipe). */
+            wipeEl.style.transform = 'scaleX(' + eased.toFixed(4) + ')'
           }
           // phase 2 — fade the whole plate, yellow included
           const fadeMs = elapsed - WIPE_MS
           if (fadeMs > 0) {
-            if (!exitMarked) { exitMarked = true; el.setAttribute('data-endfield-loader-exit', '') }
-            el.style.opacity = Math.max(0, 1 - fadeMs / EXIT_MS).toFixed(3)
+            if (!exitMarked) { exitMarked = true; plate.setAttribute('data-endfield-loader-exit', '') }
+            plate.style.opacity = Math.max(0, 1 - fadeMs / EXIT_MS).toFixed(3)
           }
           if (elapsed >= WIPE_MS + EXIT_MS) { destroyLoader(); return }
-          loaderRaf = hasRaf ? requestAnimationFrame(flourish) : null
+          armFrame(flourish)
         }
+        flourishDriver = flourish
         // First frame synchronously so the sweep never starts from a blank frame.
         flourish()
-        if (typeof setInterval === 'function') loaderTick = setInterval(flourish, 30)
+        if (typeof setInterval === 'function') loaderTick = setInterval(watchdog, 250)
         if (hasTimeout) loaderExitTimer = window.setTimeout(destroyLoader, WIPE_MS + EXIT_MS + 400)
       }
       const step = () => {
-        if (finished || !loaderEl) return
+        if (finished || loaderEl === null) return
+        loaderLastTick = now()
         const t = Math.min(1, (now() - start) / DURATION)
         // easeOutCubic: quick climb, gentle settle onto 100%.
         const eased = 1 - Math.pow(1 - t, 3)
         const value = Math.round(eased * 100)
-        const shown = value + '%'
-        if (fill) fill.style.height = (eased * 100).toFixed(2) + '%'
-        if (pct && pct.textContent !== shown) pct.textContent = shown
-        if (status) {
-          const label = value < 45 ? 'Connecting...' : (value < 99 ? 'Updating...' : 'Ready')
-          if (status.textContent !== label) status.textContent = label
+        /* scaleY, not height: the fill grows on the compositor, and — the point of
+           this rewrite — nothing has to READ layout afterwards to place the meter. */
+        if (fill) fill.style.transform = 'scaleY(' + eased.toFixed(4) + ')'
+        /* Text mutates the body subtree, and the page-wide MutationObserver in
+           16-watermark used to run a full hero measurement on every such
+           mutation. 10Hz is imperceptible for a percentage and cuts those wakeups;
+           the observer also skips loader-only batches now. */
+        const at = now()
+        if (value >= 100 || at - loaderTextAt >= 100) {
+          if (pct) {
+            const shown = value + '%'
+            if (pct.textContent !== shown) pct.textContent = shown
+          }
+          if (status) {
+            const label = value < 45 ? 'Connecting...' : (value < 99 ? 'Updating...' : 'Ready')
+            if (status.textContent !== label) status.textContent = label
+          }
+          loaderTextAt = at
         }
         /* Meter follows the fill's leading edge, driven by the SAME eased value so
-           the bar and its readout can never disagree. Positioned in px and clamped:
-           the group is ~90px tall, so a raw percentage would push it off the bottom
-           of the screen as the fill nears 100%. GAP keeps the tick just below the
-           leading edge (per the reference, the readout trails the edge). Measure
-           after updating the text: the initial empty meter is much shorter than the
-           completed percentage/status group and would otherwise make 100% overflow.
-           Keep extra room below the line box because the percentage uses a compact
-           line-height and its glyphs can paint below that box. */
+           the bar and its readout can never disagree. Positioned in px and clamped
+           with the CACHED plate/meter heights: the group is ~90px tall, so a raw
+           percentage would push it off the bottom as the fill nears 100%. GAP keeps
+           the tick just below the leading edge (per the reference, the readout
+           trails the edge). */
         if (meter) {
           const SAFE_BOTTOM = 64
           if (value >= 100) {
             /* Anchor the completed readout from the bottom. At this point the
                percentage and status have their final font metrics, so bottom
-               anchoring is more reliable than clamping a cached top position. */
+               anchoring is more reliable than a cached offset. */
+            meter.style.transform = ''
             meter.style.setProperty('top', 'auto', 'important')
             meter.style.setProperty('bottom', SAFE_BOTTOM + 'px', 'important')
           } else {
             meter.style.removeProperty('bottom')
             meter.style.removeProperty('top')
-            const plateRect = el.getBoundingClientRect()
-            loaderMeterH = Math.ceil(meter.getBoundingClientRect().height)
             const GAP = 10
-            const raw = eased * (plateRect.height || loaderPlateH) + GAP
-            const maxTop = Math.max(0, (plateRect.height || loaderPlateH) - loaderMeterH - SAFE_BOTTOM)
-            meter.style.top = Math.min(raw, maxTop).toFixed(1) + 'px'
-            /* Use the rendered rectangle as the final authority. Font metrics and
-               fractional viewport sizes can make the line box differ from the
-               cached height, especially in a narrow window. Correct any remaining
-               overflow instead of allowing the readout to be clipped. */
-            const meterRect = meter.getBoundingClientRect()
-            const allowedBottom = plateRect.bottom - SAFE_BOTTOM
-            if (meterRect.bottom > allowedBottom) {
-              const currentTop = parseFloat(meter.style.top) || 0
-              meter.style.top = Math.max(0, currentTop - meterRect.bottom + allowedBottom).toFixed(1) + 'px'
-            }
+            const plateH = loaderPlateH || 0
+            const raw = eased * plateH + GAP
+            const maxTop = Math.max(0, plateH - loaderMeterH - SAFE_BOTTOM)
+            /* translateY, not top: same movement, no layout, no rect read. */
+            meter.style.transform = 'translateY(' + Math.min(raw, maxTop).toFixed(1) + 'px)'
           }
         }
         if (t >= 1) {
@@ -300,18 +364,18 @@
           } else finish()
           return
         }
-        loaderRaf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame(step) : null
+        armFrame(step)
       }
       // Paint the first frame synchronously: the plate must never flash at 0%/empty.
       step()
-      // Clock 2: coarse fallback that survives rAF throttling.
-      if (typeof setInterval === 'function') loaderTick = setInterval(step, 60)
+      // Watchdog for rAF throttling/suspension; it never opens a second chain.
+      if (typeof setInterval === 'function') loaderTick = setInterval(watchdog, 250)
       if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
-        // Fuse: if both progress clocks stall, force the completion sequence.
+        // Fuse: if every clock stalls, force the completion sequence.
         loaderFuse = window.setTimeout(() => { finished = false; finish() }, DURATION + 1600)
-        // Hard kill: covers the flourish itself stalling (a suspended tab can hold a
-        // CSS transition indefinitely). Outlasts fuse + wipe + fade, then removes the
-        // node unconditionally, so the app can never stay covered.
+        // Hard kill: covers the flourish itself stalling. Outlasts fuse + wipe +
+        // fade, then removes the node unconditionally, so the app can never stay
+        // covered.
         loaderKill = window.setTimeout(destroyLoader, DURATION + 1600 + WIPE_MS + EXIT_MS + 400)
       } else if (loaderRaf === null && loaderTick === null) {
         destroyLoader()

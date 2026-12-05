@@ -602,6 +602,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | DSH 启动即崩：`failed to parse overlay … bad indentation` | 把 scoped 包名裸写进 profile 的 `cordis.patch.yml`（`@` 是 YAML 保留起始字符） | 含 `@` / `#` 的标量一律加引号；改 profile 前先用解析器验一遍 |
 | 主题整个消失，控制台只有一行 `loaded without registering "<包名>"` | 包名改成 scoped 后，`client.js` 的 `__ModuleLoader__.load` id 还停在旧名 | id 必须等于包名；`check.js` 现在守着，改名前 CI 就会红 |
 | 改 profile 文件的那一刻，正在跑的会话被杀掉 | profile 的 patch 是运行时文件：改写触发热重载，Host 重启会终止当前会话 | 改 profile 前先确认不在关键会话里；或改完立刻重启一次，不要边跑边改 |
+| 开屏动画「一卡一卡」| 兜底 interval 直接调用了会重新排 rAF 的 `step()`，每个 tick 多开一条链：实测 626 次/秒、3,589 次强制布局/1.9s、单帧 216ms；且每帧在写样式后读 rect（写→读→写→读） | 兜底改成「看时间差补一帧」的看门狗，一帧只有一条链；动画只动 transform（scaleY / translateY / scaleX），高度与仪表位置用挂载时缓存值 + ResizeObserver，帧内零 rect |
 | 写「没有容器时」的回退规则却完全不生效 | `:has()` 嵌套在另一个 `:has()` 里是**非法选择器**，整条规则被丢弃且无报错 | 用后代选择器表达「在容器里」，用单层 `:has()` 表达「存在容器」 |
 
 > 方法论层面的坑同样记录在案：命中测试判断不了 `pointer-events:none` 的层叠与 `border-radius`；视觉模型的文字描述不能作为颜色结论；虚拟时间会快进过要拍的那一帧；注入式自检必须断言注入生效。详见 `docs/engineering-notes.md` 的「验证方法论」。

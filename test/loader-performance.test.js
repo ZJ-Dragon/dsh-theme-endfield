@@ -47,6 +47,21 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
     if(this.canvas && this.canvas.hasAttribute('data-endfield-contour-lines')) contourClears++
     return originalClearRect.call(this,x,y,w,h)
   }
+  /* --- frame/layout accounting for the plate itself ---
+     rafCalls is the single-chain guard: the shipped bug re-armed a new rAF chain
+     from the interval fallback, so this counter grew superlinearly.
+     rectsInPlate counts getBoundingClientRect calls on nodes inside the plate: the
+     fixed version reads layout once at mount (plus the ResizeObserver), never from
+     the animation frame. */
+  window.__rafCalls=0
+  window.__rectsInPlate=0
+  const __origRaf=window.requestAnimationFrame.bind(window)
+  window.requestAnimationFrame=function(cb){ window.__rafCalls++; return __origRaf(cb) }
+  const __origRect=Element.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect=function(){
+    if(this.closest && this.closest('[data-endfield-loader]')) window.__rectsInPlate++
+    return __origRect.call(this)
+  }
   const mod=window.__MOD__.factory(()=>null)
   window.__dispose__=mod.apply({
     get:(n)=>n==='theme'?{overrideTokens:()=>()=>{}}:(n==='settingsScope'?__prefs.binder:undefined),
@@ -57,6 +72,7 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
   ;(async()=>{
     await sleep(700)
     const loaderDuring=!!document.querySelector('[data-endfield-loader]')
+    const rafDuringPlateSample=window.__rafCalls
     const clearsDuring=contourClears
     await sleep(500)
     const clearsWhileLoader=contourClears
@@ -76,6 +92,8 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
       meterBottomStyle: getComputedStyle(meter).bottom,
     } : null
     while(document.querySelector('[data-endfield-loader]')) await sleep(100)
+    const rafDuringPlate=window.__rafCalls
+    const rectsInPlate=window.__rectsInPlate
     const clearsAtRemoval=contourClears
     const beforeToggle=contourClears
     __prefs.setItem('dsh-theme-endfield-contourAnim','0')
@@ -86,7 +104,7 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
     await sleep(300)
     const clearsAfterToggle=contourClears
     const loaderAfter=!document.querySelector('[data-endfield-loader]')
-    document.title='LDR '+JSON.stringify({loaderDuring,loaderAfter,clearsDuring,clearsWhileLoader,clearsAtRemoval,beforeToggle,clearsAfterToggle,loaderGeometry})
+    document.title='LDR '+JSON.stringify({loaderDuring,loaderAfter,clearsDuring,clearsWhileLoader,clearsAtRemoval,beforeToggle,clearsAfterToggle,loaderGeometry,rafDuringPlateSample,rafDuringPlate,rectsInPlate})
   })()
 </script></body></html>`
 
@@ -124,6 +142,16 @@ if (r.loaderGeometry && r.loaderGeometry.pct === '100%' && r.loaderGeometry.mete
 }
 if (r.clearsWhileLoader === r.clearsDuring) ok('contour redraw is paused behind the boot plate (' + r.clearsWhileLoader + ' clears)')
 else fail('contour kept redrawing behind the boot plate (' + r.clearsWhileLoader + ' clears; started at ' + r.clearsDuring + ')')
+/* Upper bound only: --virtual-time-budget compresses rAF (the whole 1.75s ramp
+   advances in a handful of frames here), so an absolute floor is meaningless while
+   the multiplication bug still shows up as a large count (every interval tick used
+   to arm another chain). The layout-read budget below is the stronger invariant. */
+if (typeof r.rafDuringPlate === 'number' && r.rafDuringPlate < 600) {
+  ok('boot plate does not multiply rAF chains (rafs while plate up=' + r.rafDuringPlate + ', sample@700ms=' + r.rafDuringPlateSample + ')')
+} else fail('boot plate rAF usage is not a single chain: ' + JSON.stringify({ rafDuringPlate: r.rafDuringPlate, sample: r.rafDuringPlateSample }))
+if (typeof r.rectsInPlate === 'number' && r.rectsInPlate <= 60) {
+  ok('boot plate performs no per-frame layout reads (' + r.rectsInPlate + ' rect calls inside the plate)')
+} else fail('boot plate read layout from its animation frame (' + r.rectsInPlate + ' rect calls inside the plate)')
 if (r.clearsAfterToggle > r.beforeToggle) ok('contour animation resumes after a normal switch reconciliation')
 else fail('contour animation did not resume after switch reconciliation (' + r.beforeToggle + ' -> ' + r.clearsAfterToggle + ')')
 

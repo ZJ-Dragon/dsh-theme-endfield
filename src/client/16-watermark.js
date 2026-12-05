@@ -298,10 +298,27 @@
        left the watermark and the contour sheet without their (re)attach channel
        for good. Deferred install instead, and right after installing, catch up on
        everything the observer missed while it did not exist yet. */
+    /* A batch made entirely of mutations inside the boot plate is the plate
+       animating its own readout. None of the three re-attach paths can conclude
+       anything from it, and running the full hero measurement on every progress
+       tick was measured as extra forced layouts landing on the loader's own
+       frames. Skipping such a batch is safe: the plate lives for < 3s and every
+       real transition (theme off, hero appearing, host detached) happens outside
+       it. */
+    const onlyLoaderMutations = (records) => {
+      if (records.length === 0) return true
+      for (const record of records) {
+        const target = record.target
+        if (target === null || typeof target.closest !== 'function') return false
+        if (target.closest('[data-endfield-loader]') === null) return false
+      }
+      return true
+    }
     const installWatermarkObserver = () => {
       if (watermarkObserver !== null) return
       if (typeof MutationObserver === 'undefined' || typeof document === 'undefined' || document.body === null) return
-      watermarkObserver = new MutationObserver(() => {
+      watermarkObserver = new MutationObserver((records) => {
+        if (onlyLoaderMutations(records)) return
         syncWatermarkVisibility()
         // The app frame does not exist during early boot and is replaced on some
         // route changes, so the layer has to be able to (re)attach later. This

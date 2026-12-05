@@ -47,7 +47,7 @@ window.__ModuleLoader__.load({
    through and re-install. The marker also rides in the sheet as a comment, so
    which build is mounted can be read straight out of devtools. Bump it whenever
    the stylesheet changes. */
-const SHEET_MARKER = 'endfield-build/2026-11-29-tune'
+const SHEET_MARKER = 'endfield-build/2026-12-05-loader-transform'
 
 function insertCss(css) {
   // Dynamic Cordis runner provides the `styles` global; standalone bundle does not.
@@ -1735,10 +1735,27 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
        left the watermark and the contour sheet without their (re)attach channel
        for good. Deferred install instead, and right after installing, catch up on
        everything the observer missed while it did not exist yet. */
+    /* A batch made entirely of mutations inside the boot plate is the plate
+       animating its own readout. None of the three re-attach paths can conclude
+       anything from it, and running the full hero measurement on every progress
+       tick was measured as extra forced layouts landing on the loader's own
+       frames. Skipping such a batch is safe: the plate lives for < 3s and every
+       real transition (theme off, hero appearing, host detached) happens outside
+       it. */
+    const onlyLoaderMutations = (records) => {
+      if (records.length === 0) return true
+      for (const record of records) {
+        const target = record.target
+        if (target === null || typeof target.closest !== 'function') return false
+        if (target.closest('[data-endfield-loader]') === null) return false
+      }
+      return true
+    }
     const installWatermarkObserver = () => {
       if (watermarkObserver !== null) return
       if (typeof MutationObserver === 'undefined' || typeof document === 'undefined' || document.body === null) return
-      watermarkObserver = new MutationObserver(() => {
+      watermarkObserver = new MutationObserver((records) => {
+        if (onlyLoaderMutations(records)) return
         syncWatermarkVisibility()
         // The app frame does not exist during early boot and is replaced on some
         // route changes, so the layer has to be able to (re)attach later. This
@@ -4831,6 +4848,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
        missing; the run's dispose effect removes it (removeEventListener is a no-op
        once a { once } listener has fired). */
     let loaderDomReadyPending = null
+    /* Keeps the cached plate/meter heights honest across resizes without reading
+       layout inside the frame loop (see step()). */
+    let loaderMetricsRo = null
     const clearLoaderTimers = () => {
       if (loaderRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(loaderRaf)
       loaderRaf = null
@@ -4840,6 +4860,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       loaderFuse = null
       if (loaderExitTimer !== null && typeof clearTimeout === 'function') clearTimeout(loaderExitTimer)
       loaderExitTimer = null
+      if (loaderMetricsRo !== null && typeof loaderMetricsRo.disconnect === 'function') {
+        try { loaderMetricsRo.disconnect() } catch (e) { /* already gone */ }
+      }
+      loaderMetricsRo = null
     }
     /** Remove the plate and release every timer/handle it owns. Idempotent. */
     const destroyLoader = () => {
@@ -4965,13 +4989,40 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       const meter = el.querySelector('[data-endfield-loader-meter]')
       const pct = el.querySelector('[data-endfield-loader-pct]')
       const status = el.querySelector('[data-endfield-loader-status]')
+      /* Seed the readout BEFORE measuring: the empty meter is much shorter than
+         the finished percentage/status group, and the cached height is what keeps
+         the group inside the plate later without measuring it every frame. */
+      if (pct) pct.textContent = '0%'
+      if (status) status.textContent = 'Connecting...'
       const DURATION = 1750
       const start = (typeof performance !== 'undefined' && typeof performance.now === 'function')
         ? performance.now()
         : Date.now()
+      const now = () => ((typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now())
+      /* These two numbers are the ONLY layout reads the plate ever performs. They
+         are taken once at mount and refreshed by a ResizeObserver when the viewport
+         (or the readout's own size) changes — never from the animation frame. */
+      const measureLoader = () => {
+        if (!loaderEl) return
+        const plateH = loaderEl.clientHeight || Math.ceil(loaderEl.getBoundingClientRect().height)
+        if (plateH > 0) loaderPlateH = plateH
+        if (meter) {
+          const meterH = Math.ceil(meter.getBoundingClientRect().height)
+          if (meterH > 0) loaderMeterH = meterH
+        }
+      }
       loaderPlateH = el.clientHeight || Math.ceil(el.getBoundingClientRect().height) || 0
       loaderMeterH = meter ? Math.ceil(meter.getBoundingClientRect().height) : 0
-      const now = () => ((typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now())
+      if (typeof ResizeObserver === 'function') {
+        loaderMetricsRo = new ResizeObserver(measureLoader)
+        try {
+          loaderMetricsRo.observe(el)
+          if (meter) loaderMetricsRo.observe(meter)
+        } catch (e) {
+          try { loaderMetricsRo.disconnect() } catch (cleanup) { /* nothing wired */ }
+          loaderMetricsRo = null
+        }
+      }
       /* Completion sequence, in order:
            WIPE_MS  the rail expands rightward into a full-screen yellow sweep;
            EXIT_MS  the whole plate (yellow included) fades to transparent.
@@ -4980,17 +5031,44 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       const WIPE_MS = 520
       const EXIT_MS = 620
       let finished = false
-      /* Play the yellow sweep, then fade out, then remove. Guarded so the two clocks
-         plus the fuse can all reach the end without stacking timers, restarting the
-         sweep, or double-removing the node.
+      /* ONE FRAME CHAIN. The previous version had a subtle but severe defect: the
+         interval fallback called step(), and step() re-armed a NEW rAF chain on
+         every call, so the number of live chains grew by one every 60ms.
+         Measured with the plate up, before this fix: ~626 step() calls/s (≈10
+         concurrent chains), 3,589 forced layout reads in 1.9s, and one 216ms
+         frame stall. One chain plus a watchdog keeps the same wall-clock progress
+         with one frame's worth of work per frame, and still advances in a
+         throttled/background tab where rAF is suppressed. */
+      let loaderLastTick = start
+      let loaderTextAt = -Infinity
+      let flourishDriver = null
+      const armFrame = (fn) => {
+        if (loaderEl === null) return
+        if (loaderRaf !== null) return
+        if (typeof requestAnimationFrame !== 'function') return
+        loaderRaf = requestAnimationFrame(() => {
+          loaderRaf = null
+          loaderLastTick = now()
+          fn()
+        })
+      }
+      const watchdog = () => {
+        if (loaderEl === null) return
+        if (now() - loaderLastTick < 200) return
+        if (finished) { if (flourishDriver !== null) flourishDriver(); return }
+        step()
+      }
+      /* Play the yellow sweep, then fade out, then remove. Guarded so the frame
+         chain, the watchdog and the fuse can all reach the end without stacking
+         timers, restarting the sweep, or double-removing the node.
 
-         Both phases are driven from JS on the same dual-clock/wall-clock basis as
-         the progress ramp, NOT from a CSS transition. Measured reason: a CSS
+         Both phases are driven from JS on the same wall-clock basis as the
+         progress ramp, NOT from a CSS transition. Measured reason: a CSS
          transition is not a reliable animation primitive in every renderer this
          plate can run in — in the verification renderer a transition declared this
-         way emitted no transitionrun/start/end events at all and the computed width
-         stayed pinned at its start value indefinitely, which would leave a 10px
-         stub on screen instead of a sweep. Driving it here means the flourish
+         way emitted no transitionrun/start/end events at all and the computed
+         width stayed pinned at its start value indefinitely, which would leave a
+         10px stub on screen instead of a sweep. Driving it here means the flourish
          advances wherever the progress ramp advances, and it stays measurable. */
       const finish = () => {
         if (finished) return
@@ -4998,9 +5076,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         // Stop the progress clocks but keep the plate: the flourish reuses these
         // handles, so clearLoaderTimers() must not be what tears the node down.
         clearLoaderTimers()
-        if (!loaderEl) return
-        const el = loaderEl
-        const wipeEl = el.querySelector('[data-endfield-loader-wipe]')
+        if (loaderEl === null) return
+        const plate = loaderEl
+        const wipeEl = plate.querySelector('[data-endfield-loader-wipe]')
         const hasRaf = typeof requestAnimationFrame === 'function'
         const hasTimeout = typeof window !== 'undefined' && typeof window.setTimeout === 'function'
         // Someone who asked for less motion gets the plate gone, not a flourish.
@@ -5008,86 +5086,89 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
           && typeof window.matchMedia === 'function'
           && window.matchMedia('(prefers-reduced-motion: reduce)').matches
         if (reduceMotion || (!hasRaf && !hasTimeout)) { destroyLoader(); return }
-        el.setAttribute('data-endfield-loader-wiping', '')
+        plate.setAttribute('data-endfield-loader-wiping', '')
         // JS owns opacity from here, so the stylesheet transition must not fight it.
-        el.style.transition = 'none'
+        plate.style.transition = 'none'
         const t0 = now()
-        const plateW = el.clientWidth || 0
-        const RAIL = 10
         let exitMarked = false
         const flourish = () => {
-          if (!loaderEl) return
+          if (loaderEl === null) return
+          loaderLastTick = now()
           const elapsed = now() - t0
           // phase 1 — sweep out of the rail across the full width
           const wt = Math.min(1, elapsed / WIPE_MS)
           const eased = 1 - Math.pow(1 - wt, 3)
           if (wipeEl) {
             wipeEl.style.opacity = '1'
-            wipeEl.style.width = (RAIL + eased * Math.max(0, plateW - RAIL)).toFixed(1) + 'px'
+            /* scaleX, not width: a full-screen width animation reflows and
+               repaints the plate every frame (see the CSS note on the wipe). */
+            wipeEl.style.transform = 'scaleX(' + eased.toFixed(4) + ')'
           }
           // phase 2 — fade the whole plate, yellow included
           const fadeMs = elapsed - WIPE_MS
           if (fadeMs > 0) {
-            if (!exitMarked) { exitMarked = true; el.setAttribute('data-endfield-loader-exit', '') }
-            el.style.opacity = Math.max(0, 1 - fadeMs / EXIT_MS).toFixed(3)
+            if (!exitMarked) { exitMarked = true; plate.setAttribute('data-endfield-loader-exit', '') }
+            plate.style.opacity = Math.max(0, 1 - fadeMs / EXIT_MS).toFixed(3)
           }
           if (elapsed >= WIPE_MS + EXIT_MS) { destroyLoader(); return }
-          loaderRaf = hasRaf ? requestAnimationFrame(flourish) : null
+          armFrame(flourish)
         }
+        flourishDriver = flourish
         // First frame synchronously so the sweep never starts from a blank frame.
         flourish()
-        if (typeof setInterval === 'function') loaderTick = setInterval(flourish, 30)
+        if (typeof setInterval === 'function') loaderTick = setInterval(watchdog, 250)
         if (hasTimeout) loaderExitTimer = window.setTimeout(destroyLoader, WIPE_MS + EXIT_MS + 400)
       }
       const step = () => {
-        if (finished || !loaderEl) return
+        if (finished || loaderEl === null) return
+        loaderLastTick = now()
         const t = Math.min(1, (now() - start) / DURATION)
         // easeOutCubic: quick climb, gentle settle onto 100%.
         const eased = 1 - Math.pow(1 - t, 3)
         const value = Math.round(eased * 100)
-        const shown = value + '%'
-        if (fill) fill.style.height = (eased * 100).toFixed(2) + '%'
-        if (pct && pct.textContent !== shown) pct.textContent = shown
-        if (status) {
-          const label = value < 45 ? 'Connecting...' : (value < 99 ? 'Updating...' : 'Ready')
-          if (status.textContent !== label) status.textContent = label
+        /* scaleY, not height: the fill grows on the compositor, and — the point of
+           this rewrite — nothing has to READ layout afterwards to place the meter. */
+        if (fill) fill.style.transform = 'scaleY(' + eased.toFixed(4) + ')'
+        /* Text mutates the body subtree, and the page-wide MutationObserver in
+           16-watermark used to run a full hero measurement on every such
+           mutation. 10Hz is imperceptible for a percentage and cuts those wakeups;
+           the observer also skips loader-only batches now. */
+        const at = now()
+        if (value >= 100 || at - loaderTextAt >= 100) {
+          if (pct) {
+            const shown = value + '%'
+            if (pct.textContent !== shown) pct.textContent = shown
+          }
+          if (status) {
+            const label = value < 45 ? 'Connecting...' : (value < 99 ? 'Updating...' : 'Ready')
+            if (status.textContent !== label) status.textContent = label
+          }
+          loaderTextAt = at
         }
         /* Meter follows the fill's leading edge, driven by the SAME eased value so
-           the bar and its readout can never disagree. Positioned in px and clamped:
-           the group is ~90px tall, so a raw percentage would push it off the bottom
-           of the screen as the fill nears 100%. GAP keeps the tick just below the
-           leading edge (per the reference, the readout trails the edge). Measure
-           after updating the text: the initial empty meter is much shorter than the
-           completed percentage/status group and would otherwise make 100% overflow.
-           Keep extra room below the line box because the percentage uses a compact
-           line-height and its glyphs can paint below that box. */
+           the bar and its readout can never disagree. Positioned in px and clamped
+           with the CACHED plate/meter heights: the group is ~90px tall, so a raw
+           percentage would push it off the bottom as the fill nears 100%. GAP keeps
+           the tick just below the leading edge (per the reference, the readout
+           trails the edge). */
         if (meter) {
           const SAFE_BOTTOM = 64
           if (value >= 100) {
             /* Anchor the completed readout from the bottom. At this point the
                percentage and status have their final font metrics, so bottom
-               anchoring is more reliable than clamping a cached top position. */
+               anchoring is more reliable than a cached offset. */
+            meter.style.transform = ''
             meter.style.setProperty('top', 'auto', 'important')
             meter.style.setProperty('bottom', SAFE_BOTTOM + 'px', 'important')
           } else {
             meter.style.removeProperty('bottom')
             meter.style.removeProperty('top')
-            const plateRect = el.getBoundingClientRect()
-            loaderMeterH = Math.ceil(meter.getBoundingClientRect().height)
             const GAP = 10
-            const raw = eased * (plateRect.height || loaderPlateH) + GAP
-            const maxTop = Math.max(0, (plateRect.height || loaderPlateH) - loaderMeterH - SAFE_BOTTOM)
-            meter.style.top = Math.min(raw, maxTop).toFixed(1) + 'px'
-            /* Use the rendered rectangle as the final authority. Font metrics and
-               fractional viewport sizes can make the line box differ from the
-               cached height, especially in a narrow window. Correct any remaining
-               overflow instead of allowing the readout to be clipped. */
-            const meterRect = meter.getBoundingClientRect()
-            const allowedBottom = plateRect.bottom - SAFE_BOTTOM
-            if (meterRect.bottom > allowedBottom) {
-              const currentTop = parseFloat(meter.style.top) || 0
-              meter.style.top = Math.max(0, currentTop - meterRect.bottom + allowedBottom).toFixed(1) + 'px'
-            }
+            const plateH = loaderPlateH || 0
+            const raw = eased * plateH + GAP
+            const maxTop = Math.max(0, plateH - loaderMeterH - SAFE_BOTTOM)
+            /* translateY, not top: same movement, no layout, no rect read. */
+            meter.style.transform = 'translateY(' + Math.min(raw, maxTop).toFixed(1) + 'px)'
           }
         }
         if (t >= 1) {
@@ -5098,18 +5179,18 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
           } else finish()
           return
         }
-        loaderRaf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame(step) : null
+        armFrame(step)
       }
       // Paint the first frame synchronously: the plate must never flash at 0%/empty.
       step()
-      // Clock 2: coarse fallback that survives rAF throttling.
-      if (typeof setInterval === 'function') loaderTick = setInterval(step, 60)
+      // Watchdog for rAF throttling/suspension; it never opens a second chain.
+      if (typeof setInterval === 'function') loaderTick = setInterval(watchdog, 250)
       if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
-        // Fuse: if both progress clocks stall, force the completion sequence.
+        // Fuse: if every clock stalls, force the completion sequence.
         loaderFuse = window.setTimeout(() => { finished = false; finish() }, DURATION + 1600)
-        // Hard kill: covers the flourish itself stalling (a suspended tab can hold a
-        // CSS transition indefinitely). Outlasts fuse + wipe + fade, then removes the
-        // node unconditionally, so the app can never stay covered.
+        // Hard kill: covers the flourish itself stalling. Outlasts fuse + wipe +
+        // fade, then removes the node unconditionally, so the app can never stay
+        // covered.
         loaderKill = window.setTimeout(destroyLoader, DURATION + 1600 + WIPE_MS + EXIT_MS + 400)
       } else if (loaderRaf === null && loaderTick === null) {
         destroyLoader()
@@ -6942,7 +7023,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         font-display: block;
         src: url("data:font/ttf;base64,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ABUAFgAXABgAGQAaABsAHAAdAB4AHwAgACEAIgAjACQAJQAmACcAKAApACoAKwAsAC0ALgAvADAAMQAyADMANAA1ADYANwA4ADkAOgA7ADwAPQA+AD8AQABBAEIAQwBEAEUARgBHAEgASQBKAEsATABNAE4ATwBQAFEAUgBTAFQAVQBWAFcAWABZAFoAWwBcAF0AXgBfAGAAYQCjAIQAhQC9AJYA6ACGAI4AiwCdAQMApACKANoAgwCTAPIA8wCNAJcAiADDAN4A8QCeAQQA9QD0APYAogCtAMkAxwCuAGIAYwCQAGQAywBlAMgAygDPAMwAzQDOAOkAZgDTANAA0QCvAGcA8ACRANYA1ADVAGgA6wDtAIkAagBpAGsAbQBsAG4AoABvAHEAcAByAHMAdQB0AHYAdwDqAHgAegB5AHsAfQB8ALgAoQB/AH4AgACBAOwA7gC6AQUBBgEHAQgBCQEKAQsBDAENAQ4BDwCyALMAtgC3AMQAtAC1AMUAggDCAIcAqwC+AL8AvAEQAREBEgETARQAjAEVARYBFwEYAO8BGQCSAJwBGgEbARwAwADBC2h5cGhlbm1pbnVzDWd1aWxsZW1ldGxlZnQOZ3VpbGxlbWV0cmlnaHQIaWRvdGxlc3MJZ3JhdmVjb21iCWFjdXRlY29tYg5jaXJjdW1mbGV4Y29tYgl0aWxkZWNvbWIKbWFjcm9uY29tYg1kb3RhY2NlbnRjb21iDGRpZXJlc2lzY29tYghyaW5nY29tYgljYXJvbmNvbWILY2VkaWxsYWNvbWIPZnJlbmNoZnJhbmNzaWduCGxpcmFzaWduCnBlc2V0YXNpZ24EZXVybwpudW1lcm9zaWduE3BhcnRpYWxkaWZmZXJlbnRpYWwJaW5jcmVtZW50C25hcnlwcm9kdWN0DW5hcnlzdW1tYXRpb24Kc3F1YXJlcm9vdA1hbG1vc3RlcXVhbHRvEWxlc3N0aGFub3JlcXVhbHRvFGdyZWF0ZXJ0aGFub3JlcXVhbHRvAAEAAf//AA8AAAAAAAAAAAAAAAAAAAAAAAAAAACPAI8BZQH0AfQD6AV4AAAD6APoAAAAAAV4AAAD6APoAAAAALAALCCwAFVYRVkgIEu4AA5RS7AGU1pYsDQbsChZYGYgilVYsAIlYbkIAAgAY2MjYhshIbAAWbAAQyNEsgABAENgQi2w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OCFZsTABFCstsEcssQA6Ky6xMAEUKy2wSCyxADsrISMgIDywBiNCIzixMAEUK7AGQy6wMCstsEkssAAVIEewACNCsgABARUUEy6wNiotsEossAAVIEewACNCsgABARUUEy6wNiotsEsssQABFBOwNyotsEwssDkqLbBNLLAAFkUjIC4gRoojYTixMAEUKy2wTiywCiNCsE0rLbBPLLIAAEYrLbBQLLIAAUYrLbBRLLIBAEYrLbBSLLIBAUYrLbBTLLIAAEcrLbBULLIAAUcrLbBVLLIBAEcrLbBWLLIBAUcrLbBXLLMAAABDKy2wWCyzAAEAQystsFksswEAAEMrLbBaLLMBAQBDKy2wWyyzAAABQystsFwsswABAUMrLbBdLLMBAAFDKy2wXiyzAQEBQystsF8ssgAARSstsGAssgABRSstsGEssgEARSstsGIssgEBRSstsGMssgAASCstsGQssgABSCstsGUssgEASCstsGYssgEBSCstsGcsswAAAEQrLbBoLLMAAQBEKy2waSyzAQAARCstsGosswEBAEQrLbBrLLMAAAFEKy2wbCyzAAEBRCstsG0sswEAAUQrLbBuLLMBAQFEKy2wbyyxADwrLrEwARQrLbBwLLEAPCuwQCstsHEssQA8K7BBKy2wciywABaxADwrsEIrLbBzLLEBPCuwQCstsHQssQE8K7BBKy2wdSywABaxATwrsEIrLbB2LLEAPSsusTABFCstsHcssQA9K7BAKy2weCyxAD0rsEErLbB5LLEAPSuwQistsHossQE9K7BAKy2weyyxAT0rsEErLbB8LLEBPSuwQistsH0ssQA+Ky6xMAEUKy2wfiyxAD4rsEArLbB/LLEAPiuwQSstsIAssQA+K7BCKy2wgSyxAT4rsEArLbCCLLEBPiuwQSstsIMssQE+K7BCKy2whCyxAD8rLrEwARQrLbCFLLEAPyuwQCstsIYssQA/K7BBKy2whyyxAD8rsEIrLbCILLEBPyuwQCstsIkssQE/K7BBKy2wiiyxAT8rsEIrLbCLLLILAANFUFiwBhuyBAIDRVgjIRshWVlCK7AIZbADJFB4sQUBFUVYMFktAEu4AMhSWLEBAY5ZsAG5CAAIAGNwsQAHQrIZAQAqsQAHQrMNCQEKKrEAB0KzFgYBCiqxAAhCugOAAAEACyqxAAlCugCAAAEACyq5AAMAAESxJAGIUViwQIhYuQADAGREsSgBiFFYuAgAiFi5AAMAAERZG7EnAYhRWLoIgAABBECIY1RYuQADAABEWVlZWVmzEAYBDiq4Af+FsASNsQIARLMFZAYAREQA") format("truetype");
       }
-      /* endfield-build/2026-11-29-tune — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-05-loader-transform — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -9309,26 +9390,39 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         width: 10px;
         background: rgba(var(--edge-accent-rgb), 0.10);
       }
+      /* The fill GROWS BY TRANSFORM, not by height. Measured reason: step() used to
+         write height every frame, then read a rect in the same frame (to place the
+         meter), i.e. a forced synchronous layout per frame — and the plate ran
+         several rAF chains at once (the interval fallback re-armed a chain each
+         tick), so that cost multiplied. scaleY() keeps the same geometry on the
+         compositor and never needs a layout read. */
       [data-endfield-loader-fill] {
         position: absolute;
         left: 0;
         top: 0;
         width: 10px;
-        height: 0%;
+        height: 100%;
+        transform: scaleY(0);
+        transform-origin: 0 0;
         background: var(--edge-accent);
+        will-change: transform;
       }
       /* Meter RIDES THE FILL END: its top offset is set per frame from the same eased
          progress value that drives the fill height (see step()), so the readout
          descends with the bar. The exact offset and the clamping are done in JS,
          where the group's real height is known — a pure CSS percentage would let the
          readout hang off the bottom of the screen as the fill approaches 100%.
-         Deliberately no CSS transition on the top offset: it is already updated every
-         frame, and a transition would make the readout visibly lag the bar. */
+         Deliberately no CSS transition on the offset: it is already updated every
+         frame, and a transition would make the readout visibly lag the bar.
+         The offset is a TRANSFORM, not 'top'. 'top' is a layout property: animating
+         it reflows the plate every frame, and the old 'will-change: top' could not
+         promote it out of layout (that hint only helps properties that can be
+         composited). translateY is the same visual movement with no layout. */
       [data-endfield-loader-meter] {
         position: absolute;
         left: 26px;
         top: 0;
-        will-change: top;
+        will-change: transform;
       }
       [data-endfield-loader][data-endfield-loader-complete] [data-endfield-loader-meter] {
         position: fixed !important;
@@ -9345,15 +9439,21 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          here never started — no transitionrun/start/end events fired and the computed
          width stayed at 10px well past its duration — which would leave a thin stub
          instead of a sweep. These rules therefore only describe the resting state and
-         must not declare a width/opacity transition that would fight the JS. */
+         must not declare a width/opacity transition that would fight the JS.
+         The sweep grows by scaleX(): a full-screen width animation would reflow and
+         repaint the whole plate per frame, while a transform stays on the
+         compositor (the yellow layer only changes its transform and opacity). */
       [data-endfield-loader-wipe] {
         position: absolute;
         left: 0;
         top: 0;
         bottom: 0;
-        width: 10px;
+        width: 100%;
+        transform: scaleX(0);
+        transform-origin: 0 0;
         background: var(--edge-accent);
         opacity: 0;
+        will-change: transform, opacity;
       }
       [data-endfield-loader-tick] {
         display: block;

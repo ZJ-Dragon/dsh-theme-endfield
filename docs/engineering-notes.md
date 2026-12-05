@@ -1241,3 +1241,52 @@ document.querySelector('style[data-plugin="dsh-theme-endfield"]').textContent.sl
 
 - **遮罩灰**：app 的遮罩 token 在深色档是黑 50%（浅色 24%），叠在 `#101110` 页面上只把内容压到中灰——实测遮罩下最亮的文字还有 rgb(118,118,116)，整片背景读作灰蒙蒙而不是压黑。修法是把确认框自己 root 里的 mask `::after` 钉到 `rgba(0,0,0,0.8)`，实测最亮内容掉到 rgb(47)，白条重新「浮」在近黑上。mask 元素本身是 hash 类名，无 hash 的抓手是「确认框 root 的直接 `aria-hidden` 子元素」（root 的孩子只有 mask + dialog）。作用域挂在 `:has(> [role='dialog'][class*='_confirmation'])` 上，其他弹窗与浅色档（保持原生 24%）不受影响。
 - **禁用胶囊灰**：app 的禁用画法是**元素级 `opacity: 0.4`**，主题原来也跟了一个 0.45——但这只胶囊骑在白条和黑遮罩两种底上，半透明黄叠白变浅卡其、叠黑变暗橄榄，一只按钮两截脏色，读作「灰」。修法是禁用态**整体不透明、按部件分别减淡**：底色烘死成「半透明黄叠白条」的等价色 `color-mix(in srgb, var(--edge-accent) 42%, #f5f5f0)`（上半截观感与旧 45% 透明完全一致），文字降到 `rgba(16,17,16,0.45)`，keyline 和 ◎ 盘用伪元素**自己的** `opacity: 0.35` 减淡，阴影去掉。两截从此同色，黄也不再变灰。
+
+## 开屏动画卡顿：一条 rAF 链被乘爆，以及为什么改成 transform（2026-12-05）
+
+症状是「开屏动画一卡一卡」。它**不是 canvas**（开屏是纯 DOM/CSS：一块 fixed 底板 + 10px 导轨 + 仪表组 + 品牌块），
+所以问题只能在主线程调度与布局上。
+
+**根因一（主因）：双时钟把 rAF 链乘爆。** `step()` 结尾无条件
+`loaderRaf = requestAnimationFrame(step)`，而 60ms 的 interval 兜底又直接调用 `step()`——于是**每个 interval tick
+都会再开一条新的 rAF 链**，链数线性增长、总调用数近似平方增长。实测（默认配置、底板存续约 1.9s）：
+
+```text
+step() 调用            ≈ 1,096 次 / 1.75s ≈ 626 次/秒（正常 60 次/秒，约 10 条并发链）
+getBoundingClientRect  3,589 次（仪表 2,193 / 底板 1,096 / hero 标题 232 / 会话根 69）
+LayoutDuration（2s 窗口） 41ms（关水印 19ms；不开板 1ms）
+帧间隔                 p50/p95 16.7ms，但出现一次 216.6ms 的卡顿
+```
+
+**根因二：每帧强制同步布局。** `step()` 一帧内写 `fill.style.height` → 读 `el.getBoundingClientRect()` →
+读仪表 rect → 写 `meter.style.top` → 再读仪表 rect，写后读、读后写，每帧至少两次强制 reflow；叠加上面的 10 倍放大，
+就是 3.5k 次 rect 读数/1.9s。
+
+**根因三：'top' 不是能提层的属性。** 仪表原本 `will-change: top`，但 top 是布局属性，提层并不能让它离开布局；
+换成 transform 才是合成器动画。
+
+**根因四（次要）：文字更新唤醒全页观察器。** 进度数字每次变化都会触发 16-watermark 挂在 body 上的
+`{childList, subtree}` 观察器；hero 页的快速路径只覆盖 persist 模式，于是每次文字更新都走一遍
+`mountPointFor()` + `getBoundingClientRect`，再叠加 contour / scroll-anim 两个钩子。
+
+**修法**（`src/client/30-boot-loader.js` + `src/styles/theme.css` + `src/client/16-watermark.js`）：
+
+1. **单时钟**：`armFrame(fn)` 只在没有待执行句柄时排一帧；60ms 的 `setInterval(step)` 换成 250ms 看门狗，
+   仅在「距上次帧超过 200ms」时补一帧（保住了 rAF 被节流的兜底语义，却不再开新链）。收尾的 `finish()` 同样。
+2. **只动合成器属性**：填充 `height%` → `transform: scaleY()`（origin top）；仪表 `top` → `translateY()`；
+   扫尾宽度 → `scaleX()`。底板/仪表高度在挂载时量一次、由 ResizeObserver 刷新，**动画帧里不再读任何 rect**。
+3. **文字限流 10Hz**（100% 时强制刷新），并在 watermark 观察器里忽略「整批 mutation 都在 `[data-endfield-loader]` 内」的批次。
+4. 补性能门禁：`test/loader-performance.test.js` 现在数底板内的 `getBoundingClientRect` 调用（预算 ≤60）与 rAF 调用
+   （上界 600；`--virtual-time-budget` 会压缩帧数，所以不设下界）。
+
+**修后实测（同一探针）**：
+
+```text
+loader 窗口内 rect 调用   257（基线：不开板 244；关水印时 12）—— 增量 ≈13，仅挂载测量
+LayoutDuration（2s）      16ms（原 41ms）；关水印 5ms（原 19ms）
+帧间隔                    p50/p95 16.7/16.8ms，最大 33.3ms（原 216.6ms 卡顿消失）
+```
+
+教训：**兜底定时器不能直接调用「会重新排程」的帧函数**。兜底的正确形态是「检查时间差，必要时补一帧」，
+而不是「再调一次 step」——后者把一个兜底变成了链式繁殖器。同类问题在这棵树里的其他地方也值得搜一遍：
+凡是 `requestAnimationFrame(step)` 写在 step 内部、同时又存在 interval 调用 step 的地方，都有同样的隐患。

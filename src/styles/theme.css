@@ -1,4 +1,4 @@
-      /* endfield-build/2026-11-29-tune — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-05-loader-transform — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -2365,26 +2365,39 @@
         width: 10px;
         background: rgba(var(--edge-accent-rgb), 0.10);
       }
+      /* The fill GROWS BY TRANSFORM, not by height. Measured reason: step() used to
+         write height every frame, then read a rect in the same frame (to place the
+         meter), i.e. a forced synchronous layout per frame — and the plate ran
+         several rAF chains at once (the interval fallback re-armed a chain each
+         tick), so that cost multiplied. scaleY() keeps the same geometry on the
+         compositor and never needs a layout read. */
       [data-endfield-loader-fill] {
         position: absolute;
         left: 0;
         top: 0;
         width: 10px;
-        height: 0%;
+        height: 100%;
+        transform: scaleY(0);
+        transform-origin: 0 0;
         background: var(--edge-accent);
+        will-change: transform;
       }
       /* Meter RIDES THE FILL END: its top offset is set per frame from the same eased
          progress value that drives the fill height (see step()), so the readout
          descends with the bar. The exact offset and the clamping are done in JS,
          where the group's real height is known — a pure CSS percentage would let the
          readout hang off the bottom of the screen as the fill approaches 100%.
-         Deliberately no CSS transition on the top offset: it is already updated every
-         frame, and a transition would make the readout visibly lag the bar. */
+         Deliberately no CSS transition on the offset: it is already updated every
+         frame, and a transition would make the readout visibly lag the bar.
+         The offset is a TRANSFORM, not 'top'. 'top' is a layout property: animating
+         it reflows the plate every frame, and the old 'will-change: top' could not
+         promote it out of layout (that hint only helps properties that can be
+         composited). translateY is the same visual movement with no layout. */
       [data-endfield-loader-meter] {
         position: absolute;
         left: 26px;
         top: 0;
-        will-change: top;
+        will-change: transform;
       }
       [data-endfield-loader][data-endfield-loader-complete] [data-endfield-loader-meter] {
         position: fixed !important;
@@ -2401,15 +2414,21 @@
          here never started — no transitionrun/start/end events fired and the computed
          width stayed at 10px well past its duration — which would leave a thin stub
          instead of a sweep. These rules therefore only describe the resting state and
-         must not declare a width/opacity transition that would fight the JS. */
+         must not declare a width/opacity transition that would fight the JS.
+         The sweep grows by scaleX(): a full-screen width animation would reflow and
+         repaint the whole plate per frame, while a transform stays on the
+         compositor (the yellow layer only changes its transform and opacity). */
       [data-endfield-loader-wipe] {
         position: absolute;
         left: 0;
         top: 0;
         bottom: 0;
-        width: 10px;
+        width: 100%;
+        transform: scaleX(0);
+        transform-origin: 0 0;
         background: var(--edge-accent);
         opacity: 0;
+        will-change: transform, opacity;
       }
       [data-endfield-loader-tick] {
         display: block;
