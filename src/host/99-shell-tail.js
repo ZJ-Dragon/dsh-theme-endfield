@@ -33,5 +33,8 @@ module.exports = {
   hasVisibleText,
   installAudio,
   registerBalanceBridge,
+  registerMediaBridge,
+  resolveMediaRequest,
+  MEDIA_FILES,
   configPrefScope,
 };

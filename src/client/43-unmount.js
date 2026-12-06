@@ -23,6 +23,7 @@
            the next (unthemed) mount would still be in "native" mode. */
         tuneMounted = false
         tuneClear()
+        videoDestroy()
         document.body.removeAttribute?.('data-endfield-approval')
         /* Same reasoning for the 背景底色 gate: with the attribute left behind,
            the next mount would paint a backdrop colour it no longer owns. */
@@ -133,6 +134,7 @@
            reload. syncTune also re-registers the token layer when the ink/paper/
            border roles moved. */
         syncTune()
+        syncVideo()
         syncApprovalMode()
         syncWatermarkVisibility()
         syncContour()

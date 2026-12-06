@@ -8,6 +8,7 @@
          them on unmount is what hands every role back to the palette. */
       tuneMounted = true
       syncTune()
+      syncVideo()
       /* 审批弹窗形态 is an attribute on <body>, so it belongs to the same
          mount/unmount pair as the class flips above. */
       syncApprovalMode()

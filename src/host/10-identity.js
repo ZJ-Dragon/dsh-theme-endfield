@@ -54,6 +54,11 @@ const FIELD_DEFAULTS = {
   scrollAnimLevel: 'standard', // 动画强度 —— soft / standard / snappy
   watermark: '1',           // 背景水印 —— default on
   watermarkPersist: '0',    // 水印保持显示 —— default off
+  // 视频背景（第二种背景方案，与等高线/水印互斥）：素材由 Host 的
+  // /theme-endfield/media 路由提供，页面负责 A/B/C/B_rev 的相位编排。
+  video: '0',
+  // 视频音频（A 用 27.5408s 循环段、B/C 用 30.1s 起的整段）：默认开。
+  videoSound: '1',
   loader: '0',              // 启动加载动画 —— default off
   // 开机音频（03 动画）：页面加载时播放 sounds/login.wav。独立于音频通知总开关，
   // 有自己的开关；默认关，避免升级后突然出声。

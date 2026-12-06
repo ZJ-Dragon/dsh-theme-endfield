@@ -88,6 +88,9 @@
       scrollAnimLevel: 'standard',
       watermark: '1',
       watermarkPersist: '0',
+      /* 视频背景 + 视频音频（默认关 / 默认开）。 */
+      video: '0',
+      videoSound: '1',
       loader: '0',
       /* 开机音频 —— 03 动画组的独立开关，默认关。 */
       bootAudio: '0',
@@ -203,6 +206,8 @@
       'dsh-theme-endfield-scroll-anim-level': 'scrollAnimLevel',
       'dsh-theme-endfield-watermark': 'watermark',
       'dsh-theme-endfield-watermark-persist': 'watermarkPersist',
+      'dsh-theme-endfield-video': 'video',
+      'dsh-theme-endfield-video-sound': 'videoSound',
       'dsh-theme-endfield-loader': 'loader',
       'dsh-theme-endfield-boot-audio': 'bootAudio',
       'dsh-theme-endfield-thunder': 'thunder',

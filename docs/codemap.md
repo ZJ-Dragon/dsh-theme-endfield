@@ -126,18 +126,19 @@ lib/slots.js + lib/tone.js ─► build-sounds.js ──► sounds/*.wav (5 个)
 
 ---
 
-## 4. Host 半部（`index.js`，10 段）
+## 4. Host 半部（`index.js`，11 段）
 
 | 片段 | 职责 | 关键点 |
 | --- | --- | --- |
 | `00-shell-head.js` | 模块头、两个顶层 `require`（`lib/audio.js`、`lib/slots.js`） | 必须保持普通 CommonJS |
-| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 41 个字段的默认值与极性都在这一处 |
+| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 43 个字段的默认值与极性都在这一处 |
 | `11-schema-specs.js` | 两个 schemastery 拼写、`SCHEMA_SOURCE`/`SCHEMA_MODE` 诊断位 | — |
 | `12-schema-resolution.js` | 候选根扫描（`resolutionRoots` / `processSeeds` / `pushLayout`）、`hasVolatile`、`hasVolatileMarker`、`selectBuilder` 所需的候选表 | 约 80 ms 的**求值期**成本会放大启动竞态，故有 fast-path + 进程级 Symbol 缓存 |
 | `13-schema-build.js` | `selectBuilder` / `loadSchemastery` / `buildSchemaWith` / `buildSchema` / `const Config = buildSchema(true)` | **`Config` 必须在模块求值期就存在** |
 | `14-diagnostics.js` | 缺表单时的 `theme-endfield-diagnostic.json` 报告与「Config 恢复后自动删除」 | 报告含 `schemaMode`、`resolution[]`（resolved / loaded / loadError） |
 | `20-audio.js` | 事件接线（inbox / assistant message / approval / questions / turn-stopping）+ `/theme-endfield/audio/*` 桥 | 明确**不监听** `tools/execute` |
 | `30-balance-bridge.js` | `/theme-endfield/balance`：先 API key 路由、再账号服务路由；另有 `configPrefScope(ctx, config)` | 失败返回 `{ok:false,why}`（HTTP 200），页面保留旧数字 |
+| `40-media.js` | `/theme-endfield/media/*`：六个白名单文件的字节区间服务（视频背景素材） | 支持 `Range`（视频循环/seek 依赖它）；白名单键即路径后缀，`..` 一律 404；`resolveMediaRequest` 是纯函数，测试直接调 |
 | `90-apply.js` | 把上面几块接到 `ctx` | Config 的有无决定「报诊断」还是「删旧诊断」 |
 | `99-shell-tail.js` | `module.exports = { name, apply, Config, … }` | `Config` 必须是**字面量静态属性** |
 
@@ -194,7 +195,7 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 
 ---
 
-## 5. Client 半部（`client.js`，27 段）
+## 5. Client 半部（`client.js`，28 段）
 
 ### 5.1 装载与幂等
 
@@ -214,7 +215,7 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 | # | 片段 | 装了什么 / 声明了什么 |
 | --- | --- | --- |
 | 1 | `00-shell-head.js` | 模块壳、`SHEET_MARKER`、`insertCss`、幂等闸门、`apply()` 开场、取 `theme` |
-| 2 | `10-prefs-store.js` | 偏好命名空间常量、**41 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
+| 2 | `10-prefs-store.js` | 偏好命名空间常量、**43 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
 | 3 | `11-prefs-fields.js` | 音频/余额相关的 key、URL、阈值、读取器、`previewSlot` |
 | 4 | `12-attention.js` | 三个注意力锚点、`reportAttention`、**偏好运行时状态**（`prefsLocal`、`prefsDirty`、`prefsScope`…） |
 | 5 | `13-transport.js` | 双 transport 选择、`prefsGet` / `prefsSubscribe` / `prefsEmit` / `prefsMarkSettled` |
@@ -226,22 +227,23 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 | 11 | `21-contour-worker.embed.js` | 内嵌 worker 源（生成物） |
 | 12 | `22-contour-visibility.js` | `visibilitychange` → 暂停/恢复 |
 | 13 | `23-scroll-anim.js` | 输出滚动动画（`scroll` 事件补偿 `translateY`） |
-| 14 | `30-boot-loader.js` | 开机屏（rAF + interval + 保险丝） |
-| 15 | `31-thunder.js` | 雷霆大字（读 `sessions` 的 turn 边界） |
-| 16 | `32-attention-watch.js` | 注意力轮询 + MutationObserver |
-| 17 | `33-balance-capsule.js` | 余额胶囊 DOM/轮询/防遮挡 |
-| 18 | `34-credits.js` | 渠道额度（jet-hub）替换钱包读数 |
-| 19 | `40-balance-pricing.js` | 峰谷窗口 + 法定节假日日历 + 挂载/收起 |
-| 20 | `41-mount-tokens.js` | `theme.overrideTokens(...)`（16 个令牌）+ 打开样式表字面量 |
-| 21 | `sarkaz-font.css` | 内嵌字体 `@font-face`（必须在样式表之前） |
-| 22 | `theme.css` | 样式表本体 |
-| 23 | `42-mount-tail.js` | 关闭字面量 + `syncRadiusMode/Glass/PaletteClass` |
-| 24 | `43-unmount.js` | `unmount()`、**首次挂载块**、`reconcileFromPrefs` |
-| 25 | `50-settings-copy.js` | zh/en 字典、`locale` 注册与 `t` |
-| 26 | `51-settings-page.js` | `settings.section` 注册：6 组 / 10 个二级折叠子节 |
-| 27 | `99-shell-tail.js` | 关闭 `apply`、`exports.name/inject/apply` |
+| 14 | `24-video-bg.js` | 视频背景：A/B/C/B_rev 相位机、音乐相位锁定、蒙版层、互斥让位 |
+| 15 | `30-boot-loader.js` | 开机屏（rAF + interval + 保险丝） |
+| 16 | `31-thunder.js` | 雷霆大字（读 `sessions` 的 turn 边界） |
+| 17 | `32-attention-watch.js` | 注意力轮询 + MutationObserver |
+| 18 | `33-balance-capsule.js` | 余额胶囊 DOM/轮询/防遮挡 |
+| 19 | `34-credits.js` | 渠道额度（jet-hub）替换钱包读数 |
+| 20 | `40-balance-pricing.js` | 峰谷窗口 + 法定节假日日历 + 挂载/收起 |
+| 21 | `41-mount-tokens.js` | `theme.overrideTokens(...)`（16 个令牌）+ 打开样式表字面量 |
+| 22 | `sarkaz-font.css` | 内嵌字体 `@font-face`（必须在样式表之前） |
+| 23 | `theme.css` | 样式表本体 |
+| 24 | `42-mount-tail.js` | 关闭字面量 + `syncRadiusMode/Glass/PaletteClass` |
+| 25 | `43-unmount.js` | `unmount()`、**首次挂载块**、`reconcileFromPrefs` |
+| 26 | `50-settings-copy.js` | zh/en 字典、`locale` 注册与 `t` |
+| 27 | `51-settings-page.js` | `settings.section` 注册：6 组 / 10 个二级折叠子节 |
+| 28 | `99-shell-tail.js` | 关闭 `apply`、`exports.name/inject/apply` |
 
-> 读码提示：`mount()` 在 #20 定义、#23 收尾、#24 调用；设置页在挂载**之后**才注册（#26），所以它能依赖所有 `isXxxOn()` 读取器。
+> 读码提示：`mount()` 在 #21 定义、#24 收尾、#25 调用；设置页在挂载**之后**才注册（#26），所以它能依赖所有 `isXxxOn()` 读取器。
 
 ### 5.3 生命周期
 
@@ -283,7 +285,7 @@ Client 侧 `acquisition` 先找 `configForms`（0.1.7 上 legacy 服务根本不
 ### 6.2 值模型与两张表
 
 - 所有字段都是**字符串**：默认开的存 `'1'`、读 `!== '0'`；默认关的存 `'0'`、读 `=== '1'`；枚举字段存固定字面量。
-- `PREFS_KEY_TO_FIELD`（42 条映射，覆盖 41 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
+- `PREFS_KEY_TO_FIELD`（44 条映射，覆盖 43 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
 - `PREFS_FIELD_TO_LEGACY_KEY` 是它的反推（只对真有旧拼写的复合字段），用于**修复已被写坏的老存档**。
 
 ### 6.3 读路径
@@ -460,6 +462,33 @@ prefsSet(key, value)
 
 ---
 
+### 8.12 视频背景（`24-video-bg.js` + Host `40-media.js` + `media/`）
+
+`video='0'`、`videoSound='1'`。**第二种背景方案**，与等高线（8.2）、背景水印（8.3）**互斥**。
+
+- 素材：`media/video/{A,B,C,B_rev}.mp4`、`media/audio/{loop,rest}.m4a`，由 Host 的
+  `GET /theme-endfield/media/<白名单键>` 提供（支持 Range，`<video>` 的循环/seek 靠它）。
+  白名单是六个键，路由读不到别处。
+- DOM：图层是**应用外框的直接子节点**（`inset:0; z-index:0`，与等高线同一挂载点），
+  内层一个可见的 `<video>`（`object-fit:cover`，只裁切不黑边）+ 蒙版 div。
+  外框/对话列/右栏/侧栏/输入区遮罩在挂载期间置透明（`:has(> [data-endfield-video])`）。
+- 相位机：页面状态 `hero`（`[class$="_root"][data-phase="hero"]` 存在）→ A 循环；
+  `hero → session` → B（一次，`ended` 后）→ C（一次，停末帧）；`session → hero` → B_rev（一次）→ A。
+  **转场期间（B / B_rev）的页面切换先记进 `videoPending`**，转场落地到 A/C 时再补播；
+  冷启动进会话直接 C；hero 冷启动直接 A。
+- 音乐相位锁定：A → `loop` 循环；B → `rest` 从头；C → `rest` 续播；B_rev → 硬切回 `loop`。
+  音量取 05 音频的音量；`videoSound='0'` 只关声音。自动播放被拦时在首次
+  `pointerdown`/`keydown` 恢复（视频本身静音，总能自动播）。
+- 蒙版：`mask` 角色（`tintProfiles` 内，八个角色之一）。颜色默认 `''`＝跟随强调色，亮度默认
+  100%＝对齐主题背景亮度（`syncTune` 里按当前 `--edge-accent-rgb` 与 `--dsw-alias-bg-base` 计算），
+  不透明度默认 20%（`TUNE_ROLE_DEFAULTS.mask.alpha`，所有重置路径都回到 20 而不是 100）。
+  结果写成 body 上的 `--edge-video-mask`，蒙版 div 直接用它。
+- 页面观察：自己的 `MutationObserver`（childList/subtree + `data-phase`），用 rAF 合并成
+  **每帧最多一次**的 `videoPageState()`（只查 `querySelector` 的存在性，不做 rect 读取）；
+  外框晚出现时由 `videoSyncHook`（16 的页面观察器）补挂。
+- 互斥：设置层「谁刚被打开谁生效」（打开视频关等高线/水印，反之亦然）；运行时
+  `syncContour` / `syncWatermarkVisibility` 在 `isVideoBgOn()` 时直接让位，兜住手改存档。
+
 ## 9. 不变量总表（会被 CI 或评审直接打回）
 
 **构建**
@@ -501,6 +530,10 @@ prefsSet(key, value)
 28. 套用预设只能写回 `tintProfiles` + `tintDecor` 两个字段，不许让预设成为第二份并行状态；「当前预设」必须由内容比较推导，不许另存活动标记。
 29. `login`（开机音频）是只播音、不上传的文件槽位：它属于 `PLAY_SLOT_IDS`，不属于 `SLOT_IDS`；上传白名单与合成脚本都只认 `SLOT_IDS`。
 30. 开机音频必须独立于通知总开关（`ignoreMaster`），但音量/防抖/未播完三道闸门一个都不能少；每次页面加载最多触发一次，且只在首个权威 section 之后。
+31. 视频背景与等高线、背景水印**互斥**：设置层打开谁关另外两个；运行时 `syncContour` / `syncWatermarkVisibility` 在 `isVideoBgOn()` 时必须直接让位（兼顾手改存档）。
+32. 视频必须 `object-fit: cover` 且图层是外框的直接子节点、`inset:0`：换成 `contain` 或 body 级挂载都会出现黑边/被外框底色盖住。
+33. 相位机的每次 `videoStart` 必须同时设置可见片段、`loop` 与音乐 transport；转场期间的页面切换只写 `videoPending`，不许半途跳段。
+34. 视频蒙版是 `tintProfiles` 里的第八个角色：颜色/亮度是**关系型默认**（跟随强调色 / 对齐背景亮度），不透明度默认 20%，任何重置路径都必须回到 20（`TUNE_ROLE_DEFAULTS`）。
 
 ---
 
@@ -604,6 +637,9 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | DSH 启动即崩：`failed to parse overlay … bad indentation` | 把 scoped 包名裸写进 profile 的 `cordis.patch.yml`（`@` 是 YAML 保留起始字符） | 含 `@` / `#` 的标量一律加引号；改 profile 前先用解析器验一遍 |
 | 主题整个消失，控制台只有一行 `loaded without registering "<包名>"` | 包名改成 scoped 后，`client.js` 的 `__ModuleLoader__.load` id 还停在旧名 | id 必须等于包名；`check.js` 现在守着，改名前 CI 就会红 |
 | 改 profile 文件的那一刻，正在跑的会话被杀掉 | profile 的 patch 是运行时文件：改写触发热重载，Host 重启会终止当前会话 | 改 profile 前先确认不在关键会话里；或改完立刻重启一次，不要边跑边改 |
+| 视频背景只有一条黑边 / 视频被应用底色盖住 | 图层挂在 `<body>` 或用了 `object-fit: contain` | 与外框内挂载的等高线同一挂载点，`inset:0` + `cover`，并把外框/列/侧栏/输入区遮罩清成透明（`:has(> [data-endfield-video])`） |
+| 转场期间切页面后相位机卡住 | 把 B/B_rev 期间的导航直接丢掉 | 记进 `videoPending`，落地时再补播（15 的 16 条 deferred-navigation 断言就是守这个） |
+| 视频蒙版重置后不透明度变成 100% | 只给了通用默认（100），没有角色级默认 | `TUNE_ROLE_DEFAULTS.mask.alpha = 20`，tuneSlot/重置/预测三条路径都读它 |
 | 开屏动画「一卡一卡」| 兜底 interval 直接调用了会重新排 rAF 的 `step()`，每个 tick 多开一条链：实测 626 次/秒、3,589 次强制布局/1.9s、单帧 216ms；且每帧在写样式后读 rect（写→读→写→读） | 兜底改成「看时间差补一帧」的看门狗，一帧只有一条链；动画只动 transform（scaleY / translateY / scaleX），高度与仪表位置用挂载时缓存值 + ResizeObserver，帧内零 rect |
 | 写「没有容器时」的回退规则却完全不生效 | `:has()` 嵌套在另一个 `:has()` 里是**非法选择器**，整条规则被丢弃且无报错 | 用后代选择器表达「在容器里」，用单层 `:has()` 表达「存在容器」 |
 
@@ -653,7 +689,8 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 5. 玻璃不是性能特性；作曲卡刻意不做真模糊；全屏面板/对话框/代码块/菜单一律排除。
 6. `contour-perf` 的 8.3 ms 预算在虚拟化 runner 上会假失败，故非阻塞。
 7. `SECURITY.md` 的扫描记录早于音频特性，行号会漂移。
-8. **文档漂移（重要）**：README 仍说 `test:ci` 是「减去三项」，实际只减两项；`engineering-notes.md` 里若干历史小节的字段数与分组数是当时的快照（现为 **41 字段 / 6 组 10 子节**，以 `FIELD_DEFAULTS` 与设置页实现为准）。§10.5 另有完整清单。
+8. **视频背景**：`test/video-background.test.js` 覆盖 Host 素材路由（200/206/416/404/穿越）、图层与外框同级且 `cover` 铺满、hero→B→C→B_rev→A 相位、转场期间导航的 deferred 语义、与等高线/水印的互斥、蒙版 20% 不透明度与亮度对齐；`tune-colors` 另断言蒙版关系型默认与跨模式预测。
+9. **文档漂移（重要）**：README 仍说 `test:ci` 是「减去三项」，实际只减两项；`engineering-notes.md` 里若干历史小节的字段数与分组数是当时的快照（现为 **43 字段 / 6 组 10 子节**，以 `FIELD_DEFAULTS` 与设置页实现为准）。§10.5 另有完整清单。
 9. 在本仓库直接 `require('./index.js')` 时 `Config === undefined`（仓库里没有 node_modules，schemastery 不可达）——这是**预期**的降级路径，不是 bug；真实安装环境里它由宿主的 schemastery 构建。
 10. 少量注释带旧函数名：`src/client/15-palette.js` 末尾仍写着 `syncPalette()`，实际机制已改为 `20-contour.js` 在 `body` 上的属性 MutationObserver + `contourRefresh(false)`——读注释时不要去找不存在的函数。
 11. **profile 的 `cordis.patch.yml` 不是仓库文件**：它在运行时被 DSH 读取并热重载，改它等于重启 Host、会杀掉正在跑的会话；而格式错误会让 Host 启动即 fatal（DSH 会把坏文件隔离成 `cordis.patch.yml.bak-*` 再写一份最小的）。改这种文件前先本地解析校验。

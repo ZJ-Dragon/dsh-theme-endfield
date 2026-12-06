@@ -381,8 +381,38 @@ async function main() {
     if (shade === '#404040') pass('tuneShade 按 50% 缩放通道')
     else fail('tuneShade expected #404040, got ' + shade)
     const roles = await browser.evaluate("window.__exports.__tune.TUNE_ROLES.join(',')")
-    if (roles === 'backdrop,accent,caret,focus,ink,paper,line') pass('TUNE_ROLES 覆盖全部七个颜色角色')
+    if (roles === 'backdrop,accent,caret,focus,ink,paper,line,mask') pass('TUNE_ROLES 覆盖全部八个颜色角色（含视频蒙版）')
     else fail('TUNE_ROLES wrong: ' + roles)
+
+    /* ---- 视频蒙版：关系型默认值 + 跨模式预测 + 实际渲染 ---- */
+    const maskDefaults = empty.roles.mask
+    if (maskDefaults && maskDefaults.hex === '' && maskDefaults.bright === 100 && maskDefaults.alpha === 20) {
+      pass('视频蒙版默认：颜色跟随强调色、亮度对齐主题背景、不透明度 20%')
+    } else fail('video mask defaults wrong: ' + JSON.stringify(maskDefaults))
+    const maskPred = JSON.parse(await browser.evaluate(
+      "JSON.stringify(window.__exports.__tune.tunePredictSlot('mask', {hex:'',bright:100,alpha:20,src:'user'}, 'dark', '#101110'))"))
+    if (maskPred.src === 'auto' && maskPred.hex === '' && maskPred.alpha === 20) {
+      pass('视频蒙版跨模式预测保留「跟随强调色」与 20% 不透明度')
+    } else fail('video mask prediction wrong: ' + JSON.stringify(maskPred))
+    const maskParsed = await browser.evaluate("(() => {" +
+      "const raw = getComputedStyle(document.body).getPropertyValue('--edge-video-mask').trim();" +
+      "const m = /^rgba?\\(([^)]+)\\)$/.exec(raw);" +
+      "if (m === null) return null;" +
+      "const parts = m[1].split(',').map((x) => Number(x.trim()));" +
+      "if (parts.length < 3) return null;" +
+      "const alpha = parts.length > 3 ? parts[3] : 1;" +
+      "const bg = getComputedStyle(document.body).getPropertyValue('--dsw-alias-bg-base').trim();" +
+      "const hex = /^#([0-9a-f]{6})$/i.exec(bg);" +
+      "const lift = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) };" +
+      "const lum = (r, g, b) => 0.2126 * lift(r) + 0.7152 * lift(g) + 0.0722 * lift(b);" +
+      "return { alpha, maskLum: lum(parts[0], parts[1], parts[2]), bgLum: hex === null ? null : lum(parseInt(hex[1].slice(0, 2), 16), parseInt(hex[1].slice(2, 4), 16), parseInt(hex[1].slice(4, 6), 16)) };" +
+      "})()")
+    if (maskParsed !== null && Math.abs(maskParsed.alpha - 0.2) < 0.001) {
+      pass('视频蒙版实际渲染为 20% 不透明度的 rgba 层')
+    } else fail('video mask alpha wrong: ' + JSON.stringify(maskParsed))
+    if (maskParsed !== null && maskParsed.bgLum !== null && Math.abs(maskParsed.maskLum - maskParsed.bgLum) < 0.04) {
+      pass('视频蒙版默认亮度与主题背景对齐（差 ' + Math.abs(maskParsed.maskLum - maskParsed.bgLum).toFixed(3) + '）')
+    } else fail('video mask luminance should match the theme background: ' + JSON.stringify(maskParsed))
   } finally {
     await browser.close()
   }

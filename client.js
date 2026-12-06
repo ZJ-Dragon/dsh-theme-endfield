@@ -181,6 +181,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       scrollAnimLevel: 'standard',
       watermark: '1',
       watermarkPersist: '0',
+      /* 视频背景 + 视频音频（默认关 / 默认开）。 */
+      video: '0',
+      videoSound: '1',
       loader: '0',
       /* 开机音频 —— 03 动画组的独立开关，默认关。 */
       bootAudio: '0',
@@ -296,6 +299,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       'dsh-theme-endfield-scroll-anim-level': 'scrollAnimLevel',
       'dsh-theme-endfield-watermark': 'watermark',
       'dsh-theme-endfield-watermark-persist': 'watermarkPersist',
+      'dsh-theme-endfield-video': 'video',
+      'dsh-theme-endfield-video-sound': 'videoSound',
       'dsh-theme-endfield-loader': 'loader',
       'dsh-theme-endfield-boot-audio': 'bootAudio',
       'dsh-theme-endfield-thunder': 'thunder',
@@ -1688,8 +1693,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         && typeof document !== 'undefined'
         && watermarkEl.getAttribute('data-endfield-watermark') === 'persist'
         && isEnabled() && isWatermarkOn() && isWatermarkPersistOn()
+        && !isVideoBgOn()
         && document.querySelector('[class$="_root"][data-phase="hero"]') === null) return
-      const on = isEnabled() && isWatermarkOn()
+      /* 视频背景与背景水印互斥：视频开着时水印整体退场（设置层会互相关闭开关，
+         这里兜住手改配置/旧存档的组合）。 */
+      const on = isEnabled() && isWatermarkOn() && !isVideoBgOn()
       const target = on ? mountPointFor() : null
       // Off the hero page the mark only survives when the persist switch is on.
       // parent can be null during very early boot (no <body> yet) — never mount.
@@ -1759,6 +1767,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
        later is in its temporal dead zone during apply() — and `typeof` does NOT
        protect against a TDZ ReferenceError the way it does for an undeclared name. */
     let contourSyncHook = () => {}
+    /* Same seam for the video background: it mounts into the same app frame and
+       needs the same late-attach channel. */
+    let videoSyncHook = () => {}
     /* Same seam for the output-scroll animator: it too has to attach to nodes the
        app renders asynchronously (the conversation scrollport), and the observer
        below is already the page's "something changed, re-attach" channel. Declared
@@ -1799,6 +1810,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         // so the hook's first act is an O(1) "still attached?" check.
         contourSyncHook()
         scrollAnimSyncHook()
+        videoSyncHook()
       })
       watermarkObserver.observe(document.body, { childList: true, subtree: true })
     }
@@ -1808,6 +1820,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       syncWatermarkVisibility()
       contourSyncHook()
       scrollAnimSyncHook()
+      videoSyncHook()
     }
     if (typeof document !== 'undefined' && document.body !== null) installWatermarkObserver()
     else if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
@@ -1872,7 +1885,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     const APPROVAL_NATIVE_KEY = 'dsh-theme-endfield-approval-native'
     const TUNE_SCHEMES = ['light', 'dark']
     /* Playback / render order, also the row order of the 06 group. */
-    const TUNE_ROLES = ['backdrop', 'accent', 'caret', 'focus', 'ink', 'paper', 'line']
+    const TUNE_ROLES = ['backdrop', 'accent', 'caret', 'focus', 'ink', 'paper', 'line', 'mask']
     /* Which knobs a role actually has. A caret has no "brightness" because it is
        a 1px stroke: scaling it would only change its contrast by accident. */
     const TUNE_ROLE_DIMS = {
@@ -1883,6 +1896,23 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       ink: ['hex', 'bright', 'alpha'],
       paper: ['hex', 'bright', 'alpha'],
       line: ['hex', 'bright', 'alpha'],
+      /* 视频蒙版: the veil over the background video. Its defaults are NOT the
+         generic "no opinion" literals: opacity ships at 20% (the value that keeps
+         DSH text readable over the footage), while colour ('' = follow the accent)
+         and brightness (100 = match the theme background's luminance) are
+         relational. See TUNE_ROLE_DEFAULTS. */
+      mask: ['hex', 'bright', 'alpha'],
+    }
+    /* Per-role defaults, so the mask can ship at 20% opacity while every other
+       role keeps the '' / 100 / 100 "no opinion" shape. Read by tuneSlot and by
+       every reset path, so a reset cannot leave the mask at the generic 100%. */
+    const TUNE_ROLE_DEFAULTS = {
+      mask: { alpha: 20 },
+    }
+    const tuneRoleDefault = (role, part, fallback) => {
+      const defaults = TUNE_ROLE_DEFAULTS[role]
+      if (defaults !== undefined && defaults[part] !== undefined) return defaults[part]
+      return fallback
     }
     const TUNE_HEX = /^#[0-9a-f]{6}$/i
     /* The watermark strengths the stylesheet ships (theme.css: --edge-wm-alpha).
@@ -1897,6 +1927,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     const TUNE_VARS = [
       '--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper',
       '--edge-caret', '--edge-focus-ring', '--edge-wm-alpha', '--edge-backdrop',
+      '--edge-video-mask',
     ]
     const tuneIsDark = () => {
       if (typeof document === 'undefined' || document.body === null) return false
@@ -1963,6 +1994,23 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       const m = hsl.l - c / 2
       return tuneHexOf({ r: (rgb[0] + m) * 255, g: (rgb[1] + m) * 255, b: (rgb[2] + m) * 255 })
     }
+    /** The same hue/saturation, at the lightness whose luminance equals the target. */
+    const tuneColourAtLuminance = (hex, target) => {
+      const hsl = tuneToHsl(hex)
+      let low = 0
+      let high = 1
+      let best = hex
+      for (let i = 0; i < 24; i++) {
+        const mid = (low + high) / 2
+        const candidate = tuneFromHsl({ h: hsl.h, s: hsl.s, l: mid })
+        const luminance = tuneLuminance(candidate)
+        best = candidate
+        if (Math.abs(luminance - target) < 0.0015) return candidate
+        if (luminance < target) low = mid
+        else high = mid
+      }
+      return best
+    }
     const tuneLuminance = (hex) => {
       const channel = (v) => {
         v /= 255
@@ -1980,7 +2028,12 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     /* ---------------- the archive (per-scheme slots) ---------------- */
     const tuneSlot = (role, raw) => {
       const dims = TUNE_ROLE_DIMS[role]
-      const out = { hex: '', bright: 100, alpha: 100, src: 'auto' }
+      const out = {
+        hex: '',
+        bright: tuneRoleDefault(role, 'bright', 100),
+        alpha: tuneRoleDefault(role, 'alpha', 100),
+        src: 'auto',
+      }
       if (raw === null || typeof raw !== 'object') return out
       if (dims.includes('hex')) {
         const hex = typeof raw.hex === 'string' ? raw.hex.trim() : ''
@@ -1988,11 +2041,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       }
       if (dims.includes('bright')) {
         const bright = Number.parseInt(raw.bright, 10)
-        out.bright = Number.isFinite(bright) ? Math.min(140, Math.max(60, bright)) : 100
+        out.bright = Number.isFinite(bright) ? Math.min(140, Math.max(60, bright)) : tuneRoleDefault(role, 'bright', 100)
       }
       if (dims.includes('alpha')) {
         const alpha = Number.parseInt(raw.alpha, 10)
-        out.alpha = Number.isFinite(alpha) ? Math.min(100, Math.max(0, alpha)) : 100
+        out.alpha = Number.isFinite(alpha) ? Math.min(100, Math.max(0, alpha)) : tuneRoleDefault(role, 'alpha', 100)
       }
       out.src = raw.src === 'user' ? 'user' : 'auto'
       return out
@@ -2030,7 +2083,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       const model = tuneEmptyModel()
       let found = false
       for (const role of TUNE_ROLES) {
-        const [hexKey, brightKey, alphaKey] = TUNE_LEGACY_FIELDS[role]
+        const legacyKeys = TUNE_LEGACY_FIELDS[role]
+        /* A role added after the flat-field era (视频蒙版) has no legacy key; it
+           simply has nothing to migrate. */
+        if (legacyKeys === undefined) continue
+        const [hexKey, brightKey, alphaKey] = legacyKeys
         const hex = typeof raw[hexKey] === 'string' ? raw[hexKey] : ''
         if (!TUNE_HEX.test(hex)) continue
         const slot = tuneSlot(role, {
@@ -2123,7 +2180,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
      */
     const tunePredictColour = (role, hex, target, paperHex) => {
       const hsl = tuneToHsl(hex)
-      if (role === 'accent' || role === 'caret' || role === 'focus') {
+      if (role === 'accent' || role === 'caret' || role === 'focus' || role === 'mask') {
         const neutral = hsl.s < 0.15
         const shifted = target === 'dark'
           ? Math.min(0.96, Math.max(0.45, hsl.l + 0.3))
@@ -2415,6 +2472,35 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       }
       tuneVar(style, '--edge-caret', active.caret.hex === '' ? null : tuneWithAlpha(active.caret.hex, active.caret.alpha))
       tuneVar(style, '--edge-focus-ring', active.focus.hex === '' ? null : tuneWithAlpha(active.focus.hex, active.focus.alpha))
+      /* 视频蒙版（06 调整）：a veil above the background video and below the app.
+         Defaults are relational, not literals: colour follows the accent, its
+         LUMINANCE matches the theme background's (brightness 100), and it ships at
+         20% opacity. The luminance match needs the CURRENT accent and paper, so it
+         is computed here rather than in CSS; this runs on mount / pref change /
+         scheme flip, never per frame. */
+      const mask = active.mask
+      let maskBase = mask.hex
+      if (maskBase === '') {
+        let channels = ''
+        try { channels = getComputedStyle(document.body).getPropertyValue('--edge-accent-rgb').trim() } catch (e) { channels = '' }
+        const parsed = /^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})$/.exec(channels)
+        maskBase = parsed !== null
+          ? tuneHexOf({ r: Number(parsed[1]), g: Number(parsed[2]), b: Number(parsed[3]) })
+          : TUNE_BASE_PAPER[tuneIsDark() ? 'dark' : 'light']
+      }
+      const backgroundHex = (() => {
+        try {
+          const raw = getComputedStyle(document.body).getPropertyValue('--dsw-alias-bg-base').trim()
+          const hex = /^#([0-9a-f]{6})$/i.exec(raw)
+          if (hex !== null) return '#' + hex[1]
+          const rgb = /^rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(raw)
+          if (rgb !== null) return tuneHexOf({ r: Number(rgb[1]), g: Number(rgb[2]), b: Number(rgb[3]) })
+        } catch (e) { /* fall through to the scheme base */ }
+        return TUNE_BASE_PAPER[tuneIsDark() ? 'dark' : 'light']
+      })()
+      const maskLuminance = Math.min(0.98, Math.max(0.004, tuneLuminance(backgroundHex) * (mask.bright / 100)))
+      tuneVar(style, '--edge-video-mask', tuneWithAlpha(tuneColourAtLuminance(maskBase, maskLuminance), mask.alpha))
+
       if (tune.decor >= 100) {
         tuneVar(style, '--edge-wm-alpha', null)
       } else {
@@ -4155,7 +4241,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         contourWorkerFailed = false
         contourBackendChoice = choice
       }
-      const on = isEnabled() && isContourOn()
+      /* 视频背景与等高线互斥：视频是第二种背景方案，开着时等高线不挂载。 */
+      const on = isEnabled() && isContourOn() && !isVideoBgOn()
       if (!on) {
         if (contourWrap !== null) contourTeardown()
         contourSwitchSig = ''
@@ -4849,6 +4936,354 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     }
     // Let the page observer declared above re-attach as the app renders.
     scrollAnimSyncHook = syncScrollAnim
+
+    /* ---------- 视频背景（第二种背景，与等高线 / 水印互斥） ----------
+       复用 EndFieldLOGIN 的四段剪辑（A 蹲着挠头循环 / B 起身一次 / C 走路一次
+       后停住 / B_rev 倒放回 A）与两段音乐（A 段循环用 [0,27.5408s) 的
+       loop.m4a；B/C 用 30.1s 起的 rest.m4a）。素材由 Host 的
+       /theme-endfield/media/* 路由提供（见 src/host/40-media.js），客户端只负责
+       编排与 DOM。
+
+       页面状态映射（本插件对源播放器的改编）：
+         新会话（hero 空白页）   → A 循环
+         进入会话（hero→active）  → B（一次）→ C（一次，停住并保持末帧）
+         回到新会话（active→hero）→ C → B_rev（倒放，一次）→ A（“CBA 回环”）
+       源播放器里 B / B_rev 期间的点击被忽略；这里对应的是：转场期间的页面切换
+       先记下来（videoPending），转场落地到 A/C 时再补播另一段，而不是丢事件。
+
+       为什么音乐由页面播而不是走 Host 的音频通知：背景音乐必须与视频相位逐拍
+       对齐（B 起播 30.1s 之后的整段、B_rev 一拍硬切回 A 段），Host 子进程播放
+       器无法给出这种时序。代价是浏览器自动播放策略：页面加载时先试播，被拦截
+       就等第一次 pointerdown / keydown 再恢复——与源播放器一致。 */
+    const VIDEO_KEY = 'video'
+    const VIDEO_SOUND_KEY = 'videoSound'
+    const VIDEO_MEDIA = '/theme-endfield/media'
+    const VIDEO_CLIPS = {
+      A: VIDEO_MEDIA + '/video/A.mp4',
+      B: VIDEO_MEDIA + '/video/B.mp4',
+      B_rev: VIDEO_MEDIA + '/video/B_rev.mp4',
+      C: VIDEO_MEDIA + '/video/C.mp4',
+    }
+    const VIDEO_MUSIC = {
+      loop: VIDEO_MEDIA + '/audio/loop.m4a',
+      rest: VIDEO_MEDIA + '/audio/rest.m4a',
+    }
+    const VIDEO_PHASES = ['A', 'B', 'B_rev', 'C']
+    const isVideoBgOn = () => prefsGet(VIDEO_KEY) === '1'
+    /* 视频音频默认开（“视频包含音频”），但开关在 02 背景组里，关掉就只剩画面。 */
+    const isVideoSoundOn = () => prefsGet(VIDEO_SOUND_KEY) !== '0'
+
+    let videoWrap = null
+    let videoEls = null
+    let videoMaskEl = null
+    let videoPhase = 'idle'
+    let videoDesired = null
+    let videoPending = null
+    let videoRaf = null
+    let videoObserver = null
+    let videoAudio = null
+    let videoAudioBlocked = false
+    let videoUnlockBound = false
+
+    /* Presence-based, NOT rect-based: this runs from a subtree observer during
+       token streaming, so it must not force a layout. ConversationRoot carries
+       data-phase and only one root is mounted at a time, which is exactly the
+       signal needed. */
+    const videoPageState = () => {
+      if (typeof document === 'undefined' || document.body === null) return null
+      if (document.querySelector('[class$="_root"][data-phase="hero"]') !== null) return 'hero'
+      if (document.querySelector('[class$="_root"][data-phase="active"]') !== null) return 'session'
+      if (document.querySelector('[data-conversation-scroll]') !== null) return 'session'
+      return null
+    }
+
+    /* ---- music, phase-locked ---- */
+    const videoEnsureAudio = () => {
+      if (videoAudio !== null) return videoAudio
+      if (typeof Audio !== 'function') return null
+      try {
+        const loop = new Audio(VIDEO_MUSIC.loop)
+        loop.loop = true
+        loop.preload = 'auto'
+        const rest = new Audio(VIDEO_MUSIC.rest)
+        rest.loop = false
+        rest.preload = 'auto'
+        videoAudio = { loop, rest }
+      } catch (e) {
+        videoAudio = null
+      }
+      return videoAudio
+    }
+    const videoApplyVolume = () => {
+      if (videoAudio === null) return
+      const volume = Math.min(1, Math.max(0, readAudioVolume() / 100))
+      try {
+        videoAudio.loop.volume = volume
+        videoAudio.rest.volume = volume
+      } catch (e) { /* older engines: volume write is harmless to skip */ }
+    }
+    const videoBindUnlock = () => {
+      if (videoUnlockBound) return
+      if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+      videoUnlockBound = true
+      window.addEventListener('pointerdown', videoUnlock, true)
+      window.addEventListener('keydown', videoUnlock, true)
+    }
+    const videoUnbindUnlock = () => {
+      if (!videoUnlockBound) return
+      videoUnlockBound = false
+      if (typeof window === 'undefined' || typeof window.removeEventListener !== 'function') return
+      window.removeEventListener('pointerdown', videoUnlock, true)
+      window.removeEventListener('keydown', videoUnlock, true)
+    }
+    const videoTryPlay = (element) => {
+      if (element === null) return
+      try {
+        const played = element.play()
+        if (played && typeof played.catch === 'function') {
+          played.catch(() => {
+            videoAudioBlocked = true
+            videoBindUnlock()
+          })
+        }
+      } catch (e) {
+        videoAudioBlocked = true
+        videoBindUnlock()
+      }
+    }
+    /* One place that maps a phase to the music transport, so video and sound can
+       never disagree. Hard cuts, no crossfade — the source's own rule. */
+    const videoSyncMusic = () => {
+      const audio = videoEnsureAudio()
+      if (audio === null) return
+      videoApplyVolume()
+      if (!isEnabled() || !isVideoSoundOn() || videoWrap === null) {
+        audio.loop.pause()
+        audio.rest.pause()
+        return
+      }
+      if (videoPhase === 'B') {
+        audio.loop.pause()
+        try { audio.rest.currentTime = 0 } catch (e) { /* not seekable yet */ }
+        videoTryPlay(audio.rest)
+      } else if (videoPhase === 'C') {
+        audio.loop.pause()
+        if (!audio.rest.ended) videoTryPlay(audio.rest)
+      } else if (videoPhase === 'B_rev') {
+        audio.rest.pause()
+        try { audio.loop.currentTime = 0 } catch (e) { /* not seekable yet */ }
+        videoTryPlay(audio.loop)
+      } else if (videoPhase === 'A') {
+        audio.rest.pause()
+        videoTryPlay(audio.loop)
+      }
+    }
+    const videoUnlock = () => {
+      videoUnbindUnlock()
+      if (!videoAudioBlocked) return
+      videoAudioBlocked = false
+      videoSyncMusic()
+    }
+
+    /* ---- DOM ---- */
+    const videoMount = () => {
+      if (videoWrap !== null) return true
+      if (typeof document === 'undefined' || document.body === null) return false
+      const host = findAppFrame()
+      if (host === null) return false
+      const wrap = document.createElement('div')
+      wrap.setAttribute('data-endfield-video', '')
+      wrap.setAttribute('aria-hidden', 'true')
+      const els = {}
+      for (const phase of VIDEO_PHASES) {
+        const clip = document.createElement('video')
+        clip.setAttribute('data-endfield-video-clip', phase)
+        clip.setAttribute('muted', '')
+        clip.setAttribute('playsinline', '')
+        clip.setAttribute('preload', 'auto')
+        clip.muted = true
+        clip.playsInline = true
+        clip.loop = false
+        clip.src = VIDEO_CLIPS[phase]
+        clip.addEventListener('ended', () => { videoOnClipEnded(phase) })
+        wrap.appendChild(clip)
+        els[phase] = clip
+      }
+      const mask = document.createElement('div')
+      mask.setAttribute('data-endfield-video-mask', '')
+      wrap.appendChild(mask)
+      /* Same mount point as the contour sheet: a child of the app frame, inset 0,
+         behind the frame's own content. Mounted first so it never covers a node
+         that was already painting behind it. */
+      host.insertBefore(wrap, host.firstChild)
+      videoWrap = wrap
+      videoEls = els
+      videoMaskEl = mask
+      /* A reload straight into a conversation settles on C (the walk stands still
+         at its end frame) instead of replaying the walk-in; a reload on the hero
+         page starts the A loop. */
+      videoStart(videoPageState() === 'session' ? 'C' : 'A')
+      return true
+    }
+    const videoOnClipEnded = (phase) => {
+      if (videoPhase !== phase) return
+      if (phase === 'B') videoStart('C')
+      else if (phase === 'B_rev') videoStart('A')
+    }
+    const videoStart = (phase) => {
+      if (videoEls === null || videoPhase === phase) return
+      videoPhase = phase
+      for (const key of VIDEO_PHASES) {
+        const clip = videoEls[key]
+        if (key === phase) clip.setAttribute('data-endfield-video-on', '')
+        else clip.removeAttribute('data-endfield-video-on')
+        if (key !== phase) {
+          try { clip.pause() } catch (e) { /* already gone */ }
+        }
+      }
+      const clip = videoEls[phase]
+      /* A loops; C plays ONCE and holds its last frame (the source clip's tail is
+         slowed to a stop by design). Hard cuts only — the source player's rule. */
+      clip.loop = phase === 'A'
+      try { clip.currentTime = 0 } catch (e) { /* not seekable yet */ }
+      try {
+        const played = clip.play()
+        if (played && typeof played.catch === 'function') played.catch(() => { /* autoplay-muted is allowed; ignore */ })
+      } catch (e) { /* ignore */ }
+      videoSyncMusic()
+      /* Resolve a navigation that arrived mid-transition: B or B_rev now landed on
+         its settled phase, so honour the remembered page state. */
+      if (phase === 'A' || phase === 'C') {
+        const pending = videoPending
+        videoPending = null
+        if (pending !== null) videoApplyDesired(pending)
+      }
+    }
+    /**
+     * Drive the phase machine from the page state.
+     *
+     * @param desired - 'hero' (new-session page) or 'session' (a conversation).
+     */
+    const videoApplyDesired = (desired) => {
+      if (desired === null) return
+      videoDesired = desired
+      if (videoWrap === null) return
+      /* Same contract as the source player: input during B / B_rev is not lost,
+         just deferred until the transition lands. */
+      if (videoPhase === 'B' || videoPhase === 'B_rev') {
+        videoPending = desired
+        return
+      }
+      if (desired === 'hero') {
+        if (videoPhase === 'A') return
+        if (videoPhase === 'C') { videoStart('B_rev'); return }
+        videoStart('A')
+        return
+      }
+      if (videoPhase === 'C') return
+      if (videoPhase === 'A') { videoStart('B'); return }
+      videoStart('C')
+    }
+    const videoSyncFromPage = () => {
+      if (!isEnabled() || !isVideoBgOn()) return
+      if (videoWrap === null && !videoMount()) return
+      const desired = videoPageState()
+      if (desired !== null && desired !== videoDesired) videoApplyDesired(desired)
+    }
+    const videoScheduleSync = () => {
+      if (videoRaf !== null) return
+      if (typeof requestAnimationFrame !== 'function') { videoSyncFromPage(); return }
+      videoRaf = requestAnimationFrame(() => {
+        videoRaf = null
+        videoSyncFromPage()
+      })
+    }
+    const installVideoObserver = () => {
+      if (videoObserver !== null) return
+      if (typeof MutationObserver !== 'function' || typeof document === 'undefined' || document.body === null) return
+      /* Coalesced to one look per frame: the transcript mutates constantly, and a
+         phase only changes on route transitions, so a per-batch query would be
+         wasted work. data-phase is watched directly because the root can stay the
+         same node across a hero→active swap. */
+      videoObserver = new MutationObserver(() => { videoScheduleSync() })
+      try {
+        videoObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase'] })
+      } catch (e) {
+        videoObserver = null
+      }
+    }
+
+    const videoDestroy = () => {
+      if (videoObserver !== null) {
+        try { videoObserver.disconnect() } catch (e) { /* already gone */ }
+        videoObserver = null
+      }
+      if (videoRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(videoRaf)
+      videoRaf = null
+      videoUnbindUnlock()
+      if (videoEls !== null) {
+        for (const phase of VIDEO_PHASES) {
+          const clip = videoEls[phase]
+          try {
+            clip.pause()
+            clip.removeAttribute('src')
+            /* load() releases the decoder/network handle; without it a torn-down
+               plate can keep a stream alive in engines that buffer aggressively. */
+            if (typeof clip.load === 'function') clip.load()
+          } catch (e) { /* already gone */ }
+        }
+      }
+      if (videoWrap !== null && videoWrap.parentNode) videoWrap.parentNode.removeChild(videoWrap)
+      if (videoAudio !== null) {
+        try { videoAudio.loop.pause(); videoAudio.rest.pause() } catch (e) { /* already gone */ }
+        videoAudio = null
+      }
+      videoWrap = null
+      videoEls = null
+      videoMaskEl = null
+      videoPhase = 'idle'
+      videoDesired = null
+      videoPending = null
+      videoAudioBlocked = false
+    }
+
+    /** Entry point: called on mount, on every preference reconcile, and from the
+     *  page observer when the frame appears late. */
+    const syncVideo = () => {
+      if (!isEnabled() || !isVideoBgOn()) {
+        videoDestroy()
+        return
+      }
+      installVideoObserver()
+      if (!videoMount()) return
+      videoApplyVolume()
+      if (!isVideoSoundOn()) {
+        if (videoAudio !== null) {
+          try { videoAudio.loop.pause(); videoAudio.rest.pause() } catch (e) { /* ignore */ }
+        }
+      } else {
+        videoSyncMusic()
+      }
+      const desired = videoPageState()
+      if (desired !== null) videoApplyDesired(desired)
+      else if (videoPhase === 'idle') videoApplyDesired('hero')
+    }
+    /* Let the page observer declared in 16-watermark re-attach the layer as the
+       app renders (it already fans out to contour and scroll-anim). */
+    videoSyncHook = syncVideo
+
+    /* Exposed for tests: the phase machine and the state readers, so a browser
+       test can drive phases by dispatching `ended` without real playback. */
+    module.exports.__video = {
+      syncVideo,
+      videoStart,
+      videoApplyDesired,
+      videoDestroy,
+      videoPageState,
+      videoPhase: () => videoPhase,
+      isVideoBgOn,
+      isVideoSoundOn,
+    }
 
     /* ---------- boot loading screen (settings-toggleable, default OFF) ----------
        Recreates the Endfield launcher boot screen: a full-viewport black plate with
@@ -7737,6 +8172,67 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       body[data-endfield-backdrop] [class*='_frame'] :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
         background: transparent !important;
       }
+      /* ================= video background（第二种背景） =================
+         The wrapper is mounted INSIDE the app frame — the same point as the
+         contour sheet — because the frame paints an opaque bg-base over anything
+         at body level. While a video layer is present the frame and every
+         descendant that paints an opaque fill are cleared, exactly like the
+         contour sheet; otherwise the footage is covered by the app itself.
+
+         IT MUST COVER, NEVER LETTERBOX: object-fit: cover crops the 1568x882 clip
+         to whatever the viewport is, so no aspect ratio can produce a black bar. */
+      [class*='_frame']:has(> [data-endfield-video]) {
+        background: transparent !important;
+      }
+      [class*='_frame']:has(> [data-endfield-video])::before {
+        background: transparent !important;
+      }
+      [class*='_frame']:has(> [data-endfield-video]) [class$='_centerCol'] [class$='_root'],
+      [class*='_frame']:has(> [data-endfield-video]) [class$='_rightbarCol'],
+      [class*='_frame']:has(> [data-endfield-video]) [class$='_sidebarCol'] {
+        background: transparent !important;
+      }
+      [class*='_frame']:has(> [data-endfield-video]) [class$='_sidebarCol'] [class$='_fade'] {
+        background: transparent !important;
+      }
+      [class*='_frame']:has(> [data-endfield-video]) :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
+        background: transparent !important;
+      }
+      /* Windows title-bar probe: the shell paints its own overlay above the page,
+         so the probe element has to report a transparent background for the
+         footage to reach the top edge (same mechanism as the contour sheet). */
+      html:has([data-endfield-video]) body > span[style*='--dsw-specific-sidebar-fill'] {
+        background-color: transparent !important;
+      }
+      [data-endfield-video] {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+        background: var(--edge-paper);
+      }
+      [data-endfield-video-clip] {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: none;
+        /* Hard cut between phases is the source player's own rule; no transition. */
+      }
+      [data-endfield-video-clip][data-endfield-video-on] {
+        display: block;
+      }
+      /* 视频蒙版: the veil that keeps DSH text readable over the footage. Its
+         colour/luminance/opacity are computed from the 06 调整 archive and written
+         to --edge-video-mask on body (see 17-tune.js). */
+      [data-endfield-video-mask] {
+        position: absolute;
+        inset: 0;
+        background: var(--edge-video-mask, transparent);
+        pointer-events: none;
+      }
       /* Optional bounded frost. No full-window blur, nested filters or animation. */
       body[data-endfield-glass] {
         --edge-glass-fill: 248 247 240;
@@ -10437,6 +10933,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          them on unmount is what hands every role back to the palette. */
       tuneMounted = true
       syncTune()
+      syncVideo()
       /* 审批弹窗形态 is an attribute on <body>, so it belongs to the same
          mount/unmount pair as the class flips above. */
       syncApprovalMode()
@@ -10466,6 +10963,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
            the next (unthemed) mount would still be in "native" mode. */
         tuneMounted = false
         tuneClear()
+        videoDestroy()
         document.body.removeAttribute?.('data-endfield-approval')
         /* Same reasoning for the 背景底色 gate: with the attribute left behind,
            the next mount would paint a backdrop colour it no longer owns. */
@@ -10576,6 +11074,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
            reload. syncTune also re-registers the token layer when the ink/paper/
            border roles moved. */
         syncTune()
+        syncVideo()
         syncApprovalMode()
         syncWatermarkVisibility()
         syncContour()
@@ -10712,6 +11211,16 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       scrollAnimLevelHint: '越柔和越顺滑，但最新一行离底部越远；越轻快越跟手',
       scrollAnimNeedOn: '请先开启输出滚动动画',
       contourAnimNeedLayer: '请先开启等高线背景',
+      videoRow: '视频背景',
+      videoHintOn: 'A 循环 → 进入会话 B→C → 回到新会话 C→B⁻¹→A；与等高线、背景水印互斥',
+      videoHintOff: '以 Endfield 登录片段为背景，铺满整个界面并允许裁切；开启会关闭等高线与背景水印',
+      videoOn: '开启',
+      videoOff: '关闭',
+      videoSoundRow: '视频音频',
+      videoSoundHint: 'A 段循环、B/C 段接续，回到新会话时硬切回 A 段；首次交互后恢复播放',
+      videoSoundOn: '开启',
+      videoSoundOff: '关闭',
+      videoSoundNeed: '请先开启视频背景',
       watermarkRow: '背景水印',
       watermarkOn: '开启水印',
       watermarkOff: '关闭水印',
@@ -10862,6 +11371,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tuneInkHint: '正文与标签的主色（app 的 label-primary 令牌）',
       tunePaperRow: '纸底色',
       tunePaperHint: '页面、面板与弹层的底色；层级按选中色调自动派生',
+      tuneMaskRow: '视频蒙版',
+      tuneMaskHint: '压在视频上的那一层；不透明度默认 20%，亮度默认对齐主题背景、颜色默认取强调色，两者独立可调',
       tuneLineRow: '描边',
       tuneLineHint: '分隔线与输入框、卡片的 1px 描边',
       tuneDecorRow: '装饰强度',
@@ -10991,6 +11502,16 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       scrollAnimLevelHint: 'Softer is smoother but keeps the newest line further from the bottom; snappier follows closer',
       scrollAnimNeedOn: 'Turn on the output scroll animation first',
       contourAnimNeedLayer: 'Turn on the contour background first',
+      videoRow: 'Video background',
+      videoHintOn: 'A loops → entering a conversation plays B→C → returning to a new session plays C→B⁻¹→A; exclusive with contour and watermark',
+      videoHintOff: 'Uses the Endfield login footage as the background, covering the whole UI and cropping as needed; turning it on disables contour and watermark',
+      videoOn: 'On',
+      videoOff: 'Off',
+      videoSoundRow: 'Video audio',
+      videoSoundHint: 'A loop, then the B/C passage continues; a return to a new session hard-cuts back to the A loop. Resumes on first interaction',
+      videoSoundOn: 'On',
+      videoSoundOff: 'Off',
+      videoSoundNeed: 'Turn the video background on first',
       watermarkRow: 'Background wordmark',
       watermarkOn: 'Turn on',
       watermarkOff: 'Turn off',
@@ -11139,6 +11660,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tuneInkHint: 'Primary label colour (the app label-primary token)',
       tunePaperRow: 'Paper',
       tunePaperHint: 'Page, panel and overlay surfaces; layer steps derive from the chosen tone',
+      tuneMaskRow: 'Video mask',
+      tuneMaskHint: 'The veil over the footage: 20% opacity by default, brightness matched to the theme background and colour taken from the accent — both independently adjustable',
       tuneLineRow: 'Borders',
       tuneLineHint: 'Dividers and the 1px keylines on cards and fields',
       tuneDecorRow: 'Decor strength',
@@ -11244,6 +11767,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
           const [enabled, setEnabled] = R.useState(isEnabled())
           const [wmOn, setWmOn] = R.useState(isWatermarkOn())
           const [wmPersist, setWmPersist] = R.useState(isWatermarkPersistOn())
+          /* 视频背景（第二种背景，与等高线/水印互斥）+ 视频音频。 */
+          const [videoOn, setVideoOn] = R.useState(isVideoBgOn())
+          const [videoSound, setVideoSound] = R.useState(isVideoSoundOn())
           const [loaderOn, setLoaderOn] = R.useState(isLoaderOn())
           /* 开机音频 — an independent page-load sound under 03 动画. */
           const [bootAudio, setBootAudio] = R.useState(isBootAudioOn())
@@ -11357,6 +11883,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               setEnabled(isEnabled())
               setWmOn(isWatermarkOn())
               setWmPersist(isWatermarkPersistOn())
+              setVideoOn(isVideoBgOn())
+              setVideoSound(isVideoSoundOn())
               setLoaderOn(isLoaderOn())
               setBootAudio(isBootAudioOn())
               setContourOn(isContourOn())
@@ -11515,10 +12043,40 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               syncWatermarkVisibility()
             }
           }
+          /* 视频背景与等高线/水印互斥：谁被用户刚打开，谁就是当前方案。打开视频
+             会把另外两个关掉，打开等高线/水印也会关掉视频——比"打开后被拒绝"
+             更符合直觉，也让存储里的组合永远只剩一个为真。 */
+          const disableVideoForBackground = () => {
+            if (!isVideoBgOn()) return
+            prefsSet(VIDEO_KEY, '0')
+            setVideoOn(false)
+            syncVideo()
+          }
+          const toggleVideo = () => {
+            const next = !isVideoBgOn()
+            prefsSet(VIDEO_KEY, next ? '1' : '0')
+            setVideoOn(next)
+            if (next) {
+              prefsSet(CONTOUR_KEY, '0')
+              setContourOn(false)
+              prefsSet(WATERMARK_KEY, '0')
+              setWmOn(false)
+            }
+            syncContour()
+            syncWatermarkVisibility()
+            syncVideo()
+          }
+          const toggleVideoSound = () => {
+            const next = !isVideoSoundOn()
+            prefsSet(VIDEO_SOUND_KEY, next ? '1' : '0')
+            setVideoSound(next)
+            syncVideo()
+          }
           const toggleContour = () => {
             const next = !isContourOn()
             prefsSet(CONTOUR_KEY, next ? '1' : '0')
             setContourOn(next)
+            if (next) disableVideoForBackground()
             syncContour()
           }
           /* Palette switch. Everything visual is carried by the class flip inside
@@ -11604,9 +12162,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             prefsSet(SCROLL_ANIM_LEVEL_KEY, level)
             setScrollAnimLevel(level)
           }
-          const toggleWm = () => {            const next = !isWatermarkOn()
+          const toggleWm = () => {
+            const next = !isWatermarkOn()
             prefsSet(WATERMARK_KEY, next ? '1' : '0')
             setWmOn(next)
+            if (next) disableVideoForBackground()
             syncWatermarkVisibility()
           }
           const toggleWmPersist = () => {
@@ -12432,6 +12992,30 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                 }, t(wmPersist ? 'wmPersistOff' : 'wmPersistOn'))
               ]),
               ]),
+              /* 视频背景：第二种背景方案。与等高线/水印互斥，所以它不挂在任何一个
+                 子节里，而是作为 02 组的一条独立背景选择平铺出来。 */
+              row('video', false, [
+                R.createElement('span', { style: labelStyle },
+                  t('videoRow') + t('sep') + stateOf(videoOn),
+                  R.createElement('span', { style: hintStyle },
+                    t(videoOn ? 'videoHintOn' : 'videoHintOff')
+                  )
+                ),
+                R.createElement('button', { type: 'button', onClick: toggleVideo, style: btnStyleFor(videoOn) }, t(videoOn ? 'videoOff' : 'videoOn'))
+              ]),
+              row('video-sound', true, [
+                R.createElement('span', { style: labelStyle },
+                  t('videoSoundRow') + t('sep') + stateOf(videoSound),
+                  R.createElement('span', { style: hintStyle }, t('videoSoundHint'))
+                ),
+                R.createElement('button', {
+                  type: 'button',
+                  onClick: toggleVideoSound,
+                  style: btnStyleFor(videoSound, !videoOn),
+                  disabled: !videoOn,
+                  title: videoOn ? '' : t('videoSoundNeed'),
+                }, t(videoSound ? 'videoSoundOff' : 'videoSoundOn'))
+              ]),
             ]),
             /* --- 03 动画：输出滚动动画 + 启动加载动画 --- */
             R.createElement('div', { key: 'group-anim' }, [
@@ -12930,6 +13514,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                 row('tune-ink', false, tuneRow('ink', 'tuneInkRow', 'tuneInkHint', true)),
                 row('tune-paper', false, tuneRow('paper', 'tunePaperRow', 'tunePaperHint', true)),
                 row('tune-line', false, tuneRow('line', 'tuneLineRow', 'tuneLineHint', true)),
+                /* 视频蒙版：参数不与被遮的素材或主题共用——颜色默认取强调色、亮度
+                   默认对齐主题背景、不透明度默认 20%，三项都能单独改，且浅/深各一套。 */
+                row('tune-mask', false, tuneRow('mask', 'tuneMaskRow', 'tuneMaskHint', true)),
                 row('tune-decor', false, tuneRow('decor', 'tuneDecorRow', 'tuneDecorHint', false)),
                 row('tune-reset', true, [
                   R.createElement('span', { style: labelStyle },
@@ -13055,6 +13642,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       // Same reason: the capsule owns a 60s balance poll and a fixed DOM node,
       // both of which must go with the run.
       destroyBalanceCapsule()
+      videoDestroy()
       disposeSettings()
     })
   }

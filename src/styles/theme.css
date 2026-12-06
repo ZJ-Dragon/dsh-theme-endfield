@@ -676,6 +676,67 @@
       body[data-endfield-backdrop] [class*='_frame'] :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
         background: transparent !important;
       }
+      /* ================= video background（第二种背景） =================
+         The wrapper is mounted INSIDE the app frame — the same point as the
+         contour sheet — because the frame paints an opaque bg-base over anything
+         at body level. While a video layer is present the frame and every
+         descendant that paints an opaque fill are cleared, exactly like the
+         contour sheet; otherwise the footage is covered by the app itself.
+
+         IT MUST COVER, NEVER LETTERBOX: object-fit: cover crops the 1568x882 clip
+         to whatever the viewport is, so no aspect ratio can produce a black bar. */
+      [class*='_frame']:has(> [data-endfield-video]) {
+        background: transparent !important;
+      }
+      [class*='_frame']:has(> [data-endfield-video])::before {
+        background: transparent !important;
+      }
+      [class*='_frame']:has(> [data-endfield-video]) [class$='_centerCol'] [class$='_root'],
+      [class*='_frame']:has(> [data-endfield-video]) [class$='_rightbarCol'],
+      [class*='_frame']:has(> [data-endfield-video]) [class$='_sidebarCol'] {
+        background: transparent !important;
+      }
+      [class*='_frame']:has(> [data-endfield-video]) [class$='_sidebarCol'] [class$='_fade'] {
+        background: transparent !important;
+      }
+      [class*='_frame']:has(> [data-endfield-video]) :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
+        background: transparent !important;
+      }
+      /* Windows title-bar probe: the shell paints its own overlay above the page,
+         so the probe element has to report a transparent background for the
+         footage to reach the top edge (same mechanism as the contour sheet). */
+      html:has([data-endfield-video]) body > span[style*='--dsw-specific-sidebar-fill'] {
+        background-color: transparent !important;
+      }
+      [data-endfield-video] {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+        background: var(--edge-paper);
+      }
+      [data-endfield-video-clip] {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: none;
+        /* Hard cut between phases is the source player's own rule; no transition. */
+      }
+      [data-endfield-video-clip][data-endfield-video-on] {
+        display: block;
+      }
+      /* 视频蒙版: the veil that keeps DSH text readable over the footage. Its
+         colour/luminance/opacity are computed from the 06 调整 archive and written
+         to --edge-video-mask on body (see 17-tune.js). */
+      [data-endfield-video-mask] {
+        position: absolute;
+        inset: 0;
+        background: var(--edge-video-mask, transparent);
+        pointer-events: none;
+      }
       /* Optional bounded frost. No full-window blur, nested filters or animation. */
       body[data-endfield-glass] {
         --edge-glass-fill: 248 247 240;

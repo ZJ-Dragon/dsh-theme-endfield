@@ -38,6 +38,9 @@
           const [enabled, setEnabled] = R.useState(isEnabled())
           const [wmOn, setWmOn] = R.useState(isWatermarkOn())
           const [wmPersist, setWmPersist] = R.useState(isWatermarkPersistOn())
+          /* 视频背景（第二种背景，与等高线/水印互斥）+ 视频音频。 */
+          const [videoOn, setVideoOn] = R.useState(isVideoBgOn())
+          const [videoSound, setVideoSound] = R.useState(isVideoSoundOn())
           const [loaderOn, setLoaderOn] = R.useState(isLoaderOn())
           /* 开机音频 — an independent page-load sound under 03 动画. */
           const [bootAudio, setBootAudio] = R.useState(isBootAudioOn())
@@ -151,6 +154,8 @@
               setEnabled(isEnabled())
               setWmOn(isWatermarkOn())
               setWmPersist(isWatermarkPersistOn())
+              setVideoOn(isVideoBgOn())
+              setVideoSound(isVideoSoundOn())
               setLoaderOn(isLoaderOn())
               setBootAudio(isBootAudioOn())
               setContourOn(isContourOn())
@@ -309,10 +314,40 @@
               syncWatermarkVisibility()
             }
           }
+          /* 视频背景与等高线/水印互斥：谁被用户刚打开，谁就是当前方案。打开视频
+             会把另外两个关掉，打开等高线/水印也会关掉视频——比"打开后被拒绝"
+             更符合直觉，也让存储里的组合永远只剩一个为真。 */
+          const disableVideoForBackground = () => {
+            if (!isVideoBgOn()) return
+            prefsSet(VIDEO_KEY, '0')
+            setVideoOn(false)
+            syncVideo()
+          }
+          const toggleVideo = () => {
+            const next = !isVideoBgOn()
+            prefsSet(VIDEO_KEY, next ? '1' : '0')
+            setVideoOn(next)
+            if (next) {
+              prefsSet(CONTOUR_KEY, '0')
+              setContourOn(false)
+              prefsSet(WATERMARK_KEY, '0')
+              setWmOn(false)
+            }
+            syncContour()
+            syncWatermarkVisibility()
+            syncVideo()
+          }
+          const toggleVideoSound = () => {
+            const next = !isVideoSoundOn()
+            prefsSet(VIDEO_SOUND_KEY, next ? '1' : '0')
+            setVideoSound(next)
+            syncVideo()
+          }
           const toggleContour = () => {
             const next = !isContourOn()
             prefsSet(CONTOUR_KEY, next ? '1' : '0')
             setContourOn(next)
+            if (next) disableVideoForBackground()
             syncContour()
           }
           /* Palette switch. Everything visual is carried by the class flip inside
@@ -398,9 +433,11 @@
             prefsSet(SCROLL_ANIM_LEVEL_KEY, level)
             setScrollAnimLevel(level)
           }
-          const toggleWm = () => {            const next = !isWatermarkOn()
+          const toggleWm = () => {
+            const next = !isWatermarkOn()
             prefsSet(WATERMARK_KEY, next ? '1' : '0')
             setWmOn(next)
+            if (next) disableVideoForBackground()
             syncWatermarkVisibility()
           }
           const toggleWmPersist = () => {
@@ -1226,6 +1263,30 @@
                 }, t(wmPersist ? 'wmPersistOff' : 'wmPersistOn'))
               ]),
               ]),
+              /* 视频背景：第二种背景方案。与等高线/水印互斥，所以它不挂在任何一个
+                 子节里，而是作为 02 组的一条独立背景选择平铺出来。 */
+              row('video', false, [
+                R.createElement('span', { style: labelStyle },
+                  t('videoRow') + t('sep') + stateOf(videoOn),
+                  R.createElement('span', { style: hintStyle },
+                    t(videoOn ? 'videoHintOn' : 'videoHintOff')
+                  )
+                ),
+                R.createElement('button', { type: 'button', onClick: toggleVideo, style: btnStyleFor(videoOn) }, t(videoOn ? 'videoOff' : 'videoOn'))
+              ]),
+              row('video-sound', true, [
+                R.createElement('span', { style: labelStyle },
+                  t('videoSoundRow') + t('sep') + stateOf(videoSound),
+                  R.createElement('span', { style: hintStyle }, t('videoSoundHint'))
+                ),
+                R.createElement('button', {
+                  type: 'button',
+                  onClick: toggleVideoSound,
+                  style: btnStyleFor(videoSound, !videoOn),
+                  disabled: !videoOn,
+                  title: videoOn ? '' : t('videoSoundNeed'),
+                }, t(videoSound ? 'videoSoundOff' : 'videoSoundOn'))
+              ]),
             ]),
             /* --- 03 动画：输出滚动动画 + 启动加载动画 --- */
             R.createElement('div', { key: 'group-anim' }, [
@@ -1724,6 +1785,9 @@
                 row('tune-ink', false, tuneRow('ink', 'tuneInkRow', 'tuneInkHint', true)),
                 row('tune-paper', false, tuneRow('paper', 'tunePaperRow', 'tunePaperHint', true)),
                 row('tune-line', false, tuneRow('line', 'tuneLineRow', 'tuneLineHint', true)),
+                /* 视频蒙版：参数不与被遮的素材或主题共用——颜色默认取强调色、亮度
+                   默认对齐主题背景、不透明度默认 20%，三项都能单独改，且浅/深各一套。 */
+                row('tune-mask', false, tuneRow('mask', 'tuneMaskRow', 'tuneMaskHint', true)),
                 row('tune-decor', false, tuneRow('decor', 'tuneDecorRow', 'tuneDecorHint', false)),
                 row('tune-reset', true, [
                   R.createElement('span', { style: labelStyle },
@@ -1849,5 +1913,6 @@
       // Same reason: the capsule owns a 60s balance poll and a fixed DOM node,
       // both of which must go with the run.
       destroyBalanceCapsule()
+      videoDestroy()
       disposeSettings()
     })

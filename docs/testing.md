@@ -312,7 +312,7 @@ npm run test:scroll                   # node test/scroll-anim.test.js
 
 - **开机音频**：`login` 槽位解析到内置 `sounds/login.wav`；`slotEnabled('login')` 读 `bootAudio`；带 `ignoreMaster` 时在通知总开关关闭下仍可播放，第二次加载调用被防抖/未播完闸门拒绝；`login` 不可上传。
 
-设置侧的字段契约（41 字段 / 42 条映射 / fixture 对表，46 行 / 6 组 / 10 个折叠子节）由
+设置侧的字段契约（43 字段 / 44 条映射 / fixture 对表，50 行 / 6 组 / 10 个折叠子节）由
 `test/settings-namespace.test.js` 与 `test/settings-rows.test.js` 继续守着。
 
 ## 设置页
@@ -377,6 +377,7 @@ node test/settings-locale.test.js   # 跟随语言设置（zh/en 词典对齐 + 
 ```bash
 node test/loader-performance.test.js   # 启动窗口内的开销与几何
 node test/loader-late-prefs.test.js    # 设置节晚于 apply() 到达时，动画还播不播
+node test/video-background.test.js     # 视频背景：素材路由 / 铺满 / 相位机 / 互斥 / 蒙版
 ```
 
 **`loader-late-prefs.test.js`** 守的是「开关明明写着开，启动动画却再也不出现」。加载屏在 `apply()` 里**同步读一次** `loader` 就决定播不播，而真实页面上设置节是**走线上拉的**：`settingsScope` 快照此刻还是 `{ status:'loading', value: undefined }`（见 `dsh-client-ui-settings` 的 `SettingsScopeSnapshot` 契约），于是这次读落到 schema 默认值 `'0'`——默认关——加载屏永远不播；而 `reconcileFromPrefs` 又**刻意不重放**启动屏（它是「每次页面加载只播一次」的片子），所以它再没有第二次机会。

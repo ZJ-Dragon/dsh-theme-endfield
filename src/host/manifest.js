@@ -41,6 +41,9 @@ module.exports = [
   /* ---- 余额桥：GET /theme-endfield/balance --------------------------- */
   { file: '30-balance-bridge.js' },
 
+  /* ---- 视频背景素材：GET /theme-endfield/media/*（Range） ------------- */
+  { file: '40-media.js' },
+
   /* ---- apply()：把上面几块接到 ctx 上 -------------------------------- */
   { file: '90-apply.js' },
 

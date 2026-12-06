@@ -215,8 +215,11 @@
         && typeof document !== 'undefined'
         && watermarkEl.getAttribute('data-endfield-watermark') === 'persist'
         && isEnabled() && isWatermarkOn() && isWatermarkPersistOn()
+        && !isVideoBgOn()
         && document.querySelector('[class$="_root"][data-phase="hero"]') === null) return
-      const on = isEnabled() && isWatermarkOn()
+      /* 视频背景与背景水印互斥：视频开着时水印整体退场（设置层会互相关闭开关，
+         这里兜住手改配置/旧存档的组合）。 */
+      const on = isEnabled() && isWatermarkOn() && !isVideoBgOn()
       const target = on ? mountPointFor() : null
       // Off the hero page the mark only survives when the persist switch is on.
       // parent can be null during very early boot (no <body> yet) — never mount.
@@ -286,6 +289,9 @@
        later is in its temporal dead zone during apply() — and `typeof` does NOT
        protect against a TDZ ReferenceError the way it does for an undeclared name. */
     let contourSyncHook = () => {}
+    /* Same seam for the video background: it mounts into the same app frame and
+       needs the same late-attach channel. */
+    let videoSyncHook = () => {}
     /* Same seam for the output-scroll animator: it too has to attach to nodes the
        app renders asynchronously (the conversation scrollport), and the observer
        below is already the page's "something changed, re-attach" channel. Declared
@@ -326,6 +332,7 @@
         // so the hook's first act is an O(1) "still attached?" check.
         contourSyncHook()
         scrollAnimSyncHook()
+        videoSyncHook()
       })
       watermarkObserver.observe(document.body, { childList: true, subtree: true })
     }
@@ -335,6 +342,7 @@
       syncWatermarkVisibility()
       contourSyncHook()
       scrollAnimSyncHook()
+      videoSyncHook()
     }
     if (typeof document !== 'undefined' && document.body !== null) installWatermarkObserver()
     else if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {

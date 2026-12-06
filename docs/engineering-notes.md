@@ -1290,3 +1290,85 @@ LayoutDuration（2s）      16ms（原 41ms）；关水印 5ms（原 19ms）
 教训：**兜底定时器不能直接调用「会重新排程」的帧函数**。兜底的正确形态是「检查时间差，必要时补一帧」，
 而不是「再调一次 step」——后者把一个兜底变成了链式繁殖器。同类问题在这棵树里的其他地方也值得搜一遍：
 凡是 `requestAnimationFrame(step)` 写在 step 内部、同时又存在 interval 调用 step 的地方，都有同样的隐患。
+
+## 视频背景：把 EndFieldLOGIN 的点击状态机改写成页面相位机（2026-12-06）
+
+需求是把 `Perses/EndFieldLOGIN` 的登录实拍做成 DSH 的第二种背景，并**复用它的分镜/音频/转场/中断逻辑**。
+源项目是一个点击驱动的播放器（描边与视频两套栈，状态机相同），这里记录改编时做的每个决定。
+
+### 源逻辑（读码结论）
+
+```text
+A 蹲着挠头（14.4s 循环） --点击--> B 起身（2.87s，一次） --> C 走路（一次，尾段 -log 减速停住）
+C --点击--> B_rev（B 的倒放） --> A        ← 环状闭合；B/B_rev 播放期间点击被忽略
+```
+
+- 分镜素材：`output/video/{A,B,C,B_rev}.mp4`，1568×882/30fps，已做去饱和 + 去按钮裁切。
+- 音频：`music_loop.flac` = 源曲 [0, **27.540833s)**（`find_loop_point.py` 用 MFCC+DTW/NCC 找到的循环接缝），
+  A 阶段循环；`music_rest.flac` = 源曲 [**30.1s**, end)，B 起播、C 续播；B_rev 时**硬切**回 A 段并从头播；
+  音乐放完保持静音。分镜切换全是硬切，无 crossfade。
+- 中断语义：转场（B / B_rev）期间的点击不是排队、不是中断，而是**直接忽略**；C 播完停末帧等点击。
+
+### 改成 DSH 页面相位机
+
+| 源 | DSH |
+| --- | --- |
+| 点击 | 页面状态变化（hero 新会话页 / active 会话页） |
+| A 循环 | 新会话页 → A 循环 |
+| 点击 → B → C | 进入会话（hero→active）→ B（一次）→ C（一次，停末帧） |
+| 点击 → B_rev → A | 回到新会话（active→hero）→ C → B_rev → A（“CBA 回环”） |
+| B/B_rev 期间点击被忽略 | 转场期间页面切换先记 `videoPending`，落地到 A/C 时补播 → 不丢事件也不中途跳段 |
+| 冷启动 / 深链 | 冷启动进会话直接 C；冷启动在 hero 直接 A（不重放进场） |
+
+两个必须记住的取舍：
+
+1. **C 不循环**。源素材尾段按 -log 曲线减速停住，保持末帧是设计的一部分；把 C 改成 `loop` 会毁掉
+   “走进来、站定”的叙事节奏。
+2. **音频不在 Host 侧播**。通知音频走 `lib/audio.js` 的子进程播放器，但那套无法与视频相位逐拍对齐
+   （B 段必须从源曲 30.1s 起、B_rev 必须硬切回 A 段）。所以背景音乐用页面 `<audio>`，
+   代价是浏览器自动播放策略：视频静音所以总能自动播；音乐先试播，被拦截就在第一次
+   `pointerdown`/`keydown` 恢复（与源播放器同一策略）。
+
+### 铺满、不留黑边
+
+`object-fit: cover` + 图层挂在外框内部（与外框同尺寸，`inset:0`），任何宽高比都只裁切。
+**不能挂 `<body>`**：外框自己画着不透明底色，body 级图层会被整块盖住——等高线当年踩过同一个坑，
+所以这里直接复用它的挂载点与外框/列/侧栏/输入区遮罩的透明化规则（`:has(> [data-endfield-video])`）。
+
+### 互斥
+
+视频背景与等高线、水印是**同层互斥**的三种背景方案。设置层实现为“谁刚被打开谁生效”：
+打开视频会写 `contour='0'`、`watermark='0'`；打开等高线或水印会写 `video='0'`。
+运行时再兜一层：`syncContour` / `syncWatermarkVisibility` 在 `isVideoBgOn()` 时直接让位，
+所以即使有人手改存档成同时为真，画面上也只会有视频。
+
+### 可调蒙版
+
+蒙版是 06 调整里的第八个角色 `mask`，默认值刻意是**关系型**的，而不是三个常数：
+
+- 颜色：`hex=''` → 跟随当前模式的强调色（读 `--edge-accent-rgb`，含用户微调后的强调色）；
+- 亮度：`bright=100` → 蒙版颜色的亮度对齐“当前模式主题背景的亮度”（读 `--dsw-alias-bg-base` 算 WCAG 亮度，
+  用同一色相/饱和度反解 HSL 明度）；
+- 不透明度：默认 **20%**（`TUNE_ROLE_DEFAULTS.mask.alpha`；通用默认是 100，所以这个角色级默认必须存在，
+  否则每次重置都会把蒙版变成完全不透明）。
+
+这样换配色、切深浅，蒙版自动跟着走；用户仍可把三项各自拖走（写进 `tintProfiles` 的当前模式，另一侧预测）。
+计算放在 `syncTune`（挂载/改设置/切模式时各一次），不参与逐帧。
+
+### 素材重编码
+
+原始 `A/B/C/B_rev.mp4` 分别是 30/5.6/66/5.5 MB（15–17 Mbps），两段 FLAC 约 82 MB。直接塞进包里
+不现实，用 ffmpeg 重编码（保留 1568×882/30fps 与画面内容）：
+
+```bash
+ffmpeg -i A.mp4 -an -c:v libx264 -preset slow -crf 25 -pix_fmt yuv420p -g 60 -movflags +faststart media/video/A.mp4
+ffmpeg -i B.mp4 -an -c:v libx264 -preset slow -crf 24 ... media/video/B.mp4
+ffmpeg -i B_rev.mp4 -an -c:v libx264 -preset slow -crf 24 ... media/video/B_rev.mp4
+ffmpeg -i C.mp4 -an -c:v libx264 -preset slow -crf 26 ... media/video/C.mp4
+ffmpeg -i music_loop.flac -vn -c:a aac -b:a 160k -ar 48000 -ac 2 -movflags +faststart media/audio/loop.m4a
+ffmpeg -i music_rest.flac -vn -c:a aac -b:a 160k -ar 48000 -ac 2 -movflags +faststart media/audio/rest.m4a
+```
+
+结果约 14 MB（A 2.3 / B 0.73 / B_rev 0.72 / C 5.1 MB；音乐 0.57 + 3.8 MB）。这些素材由 Host 的
+`/theme-endfield/media/*` 路由按字节区间提供——白名单六个文件、支持 Range（`<video>` 的循环
+与 seek 依赖 206，否则 A 段循环会被整段重下）。素材是游戏画面/音乐，不属于 MIT，见 README 素材归属。

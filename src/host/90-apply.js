@@ -29,6 +29,9 @@ function apply(ctx, config) {
   // The balance capsule route mounts unconditionally: the page polls it only
   // when its own switch is on, so the route itself costs nothing at rest.
   try { registerBalanceBridge(ctx); } catch (e) { /* never load-bearing */ }
+  /* 视频背景的素材路由：同样无条件挂载——只有在开关打开、页面真的去拉视频时才会
+     读出文件；路由本身不持有状态。 */
+  try { registerMediaBridge(ctx); } catch (e) { /* never load-bearing */ }
 
   let audioInstalled = false;
   const startAudio = (settingsScope) => {

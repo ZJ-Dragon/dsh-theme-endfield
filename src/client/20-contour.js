@@ -1667,7 +1667,8 @@
         contourWorkerFailed = false
         contourBackendChoice = choice
       }
-      const on = isEnabled() && isContourOn()
+      /* 视频背景与等高线互斥：视频是第二种背景方案，开着时等高线不挂载。 */
+      const on = isEnabled() && isContourOn() && !isVideoBgOn()
       if (!on) {
         if (contourWrap !== null) contourTeardown()
         contourSwitchSig = ''

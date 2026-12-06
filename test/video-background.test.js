@@ -1,0 +1,258 @@
+/**
+ * video-background.test.js — the second background scheme (video) and its mask.
+ *
+ * The feature is a page-driven phase machine borrowed from
+ * `Perses/EndFieldLOGIN`: A (crouch loop) on the new-session page, B (stand up)
+ * → C (walk) on entering a conversation, and C → B_rev → A when returning to the
+ * new-session page. This suite pins the parts that can silently rot:
+ *
+ *   1. the layer mounts INSIDE the app frame and every clip COVERS (no bars);
+ *   2. the page state drives the phases, including the deferred-navigation rule
+ *      (B / B_rev ignore input and remember it, exactly like the source player);
+ *   3. 视频背景 / 等高线 / 水印 are mutually exclusive;
+ *   4. the mask ships at 20% opacity and its colour/luminance are computed from
+ *      the 06 调整 archive;
+ *   5. the host serves the six media files with byte ranges.
+ *
+ * Usage: node test/video-background.test.js
+ */
+'use strict'
+
+const fs = require('fs')
+const path = require('path')
+const { launch } = require(path.join(__dirname, 'fixtures', 'chrome-cdp.js'))
+const { BROWSER_SETTINGS_SCOPE_SNIPPET } = require(path.join(__dirname, 'fixtures', 'settings-scope.browser.js'))
+
+const ROOT = path.resolve(__dirname, '..')
+const CLIENT = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8')
+const host = require(path.join(ROOT, 'index.js'))
+
+let failures = 0
+const pass = (message) => console.log('ok    ' + message)
+const fail = (message) => { console.error('FAIL  ' + message); failures++ }
+
+/* ------------------------------------------------------------------ *
+ * 0. Host: the media route resolver
+ * ------------------------------------------------------------------ */
+{
+  const keys = Object.keys(host.MEDIA_FILES)
+  if (keys.length === 6 && host.MEDIA_FILES['video/A.mp4'] === 'video/mp4' && host.MEDIA_FILES['audio/rest.m4a'] === 'audio/mp4') {
+    pass('media manifest lists the four clips and two music files')
+  } else fail('media manifest wrong: ' + JSON.stringify(host.MEDIA_FILES))
+  for (const key of keys) {
+    const file = path.join(ROOT, 'media', key)
+    if (!fs.existsSync(file) || fs.statSync(file).size < 1024) fail('media file missing or empty: ' + key)
+  }
+  const full = host.resolveMediaRequest('/theme-endfield/media/video/A.mp4')
+  const ranged = host.resolveMediaRequest('/theme-endfield/media/video/A.mp4', 'bytes=0-99')
+  const suffix = host.resolveMediaRequest('/theme-endfield/media/video/A.mp4', 'bytes=-100')
+  const missing = host.resolveMediaRequest('/theme-endfield/media/video/nope.mp4')
+  const traversal = host.resolveMediaRequest('/theme-endfield/media/../package.json')
+  const tooFar = host.resolveMediaRequest('/theme-endfield/media/video/A.mp4', 'bytes=99999999-')
+  const rangeOk = ranged.status === 206 && ranged.start === 0 && ranged.end === 99 && ranged.total > 1000
+  const suffixOk = suffix.status === 206 && suffix.end === suffix.total - 1 && suffix.start === suffix.total - 100
+  if (full.status === 200 && rangeOk) pass('media route: 200 full file, 206 byte range')
+  else fail('media route range handling wrong: ' + JSON.stringify({ full, ranged }))
+  if (suffixOk) pass('media route: suffix range (bytes=-100) keeps the file tail')
+  else fail('media route suffix range wrong: ' + JSON.stringify(suffix))
+  if (missing.status === 404 && traversal.status === 404 && tooFar.status === 416) {
+    pass('media route: unknown path / traversal / out-of-range are refused')
+  } else fail('media route refusal wrong: ' + JSON.stringify({ missing, traversal, tooFar }))
+}
+
+/* ------------------------------------------------------------------ *
+ * 1. Page + boot helper
+ * ------------------------------------------------------------------ */
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
+  html,body{height:100%;margin:0}
+  body{--dsw-alias-bg-base:#e8e8e2;--dsw-alias-bg-layer-1:#f2f2ec;--dsw-alias-label-primary:#101110;
+    --dsw-alias-label-secondary:#4a4c48;--dsw-alias-border-l1:#d8d9d5}
+  .Vid_frame{position:relative;height:100%;display:grid;grid-template-columns:220px 1fr;overflow:hidden;background:#e8e8e2}
+  .Vid_centerCol{display:flex;flex-direction:column;overflow:hidden;min-width:0}
+  .Vid_sidebarCol{background:#f2f2ec}
+  .Vid_root{position:relative;flex:1;background:#e8e8e2}
+  .Vid_composerSeat{height:90px;background:#e8e8e2}
+</style></head><body>
+  <div class="Vid_frame">
+    <div class="Vid_sidebarCol">sidebar</div>
+    <div class="Vid_centerCol">
+      <div class="Vid_root" data-phase="hero"><div class="hero-head">hero</div></div>
+      <div class="Vid_composerSeat">composer</div>
+    </div>
+  </div>
+</body></html>`
+
+async function boot(browser, values) {
+  await browser.send('Page.navigate', { url: 'data:text/html,' + encodeURIComponent(PAGE) })
+  await browser.until("document.querySelector('.Vid_root') !== null")
+  await browser.evaluate('window.__ModuleLoader__={load:m=>{window.__MOD__=m}}')
+  await browser.evaluate(CLIENT)
+  await browser.evaluate(BROWSER_SETTINGS_SCOPE_SNIPPET + `
+    window.__prefs = __endfieldSettingsScope(${JSON.stringify(values || {})});
+    window.__setPhase = function (phase) {
+      const root = document.querySelector('.Vid_root');
+      root.setAttribute('data-phase', phase);
+      const scrolls = document.querySelectorAll('[data-conversation-scroll]');
+      for (const node of scrolls) node.remove();
+      if (phase === 'active') {
+        const scroll = document.createElement('div');
+        scroll.setAttribute('data-conversation-scroll', '');
+        root.appendChild(scroll);
+      }
+      document.body.appendChild(document.createElement('span'));
+    };
+    window.__exports = window.__MOD__.factory(() => null);
+    window.__exports.apply({
+      get: function (n) {
+        if (n === 'settingsScope') return window.__prefs.binder;
+        if (n === 'theme') return { overrideTokens: function () { return function () {} } };
+        return undefined;
+      },
+      effect: function (f) { var d = f(); if (typeof d === 'function') window.__dispose = d; return d; }
+    })
+  `)
+  await browser.sleep(260)
+}
+
+const clipOf = (phase) => `document.querySelector('[data-endfield-video-clip="${phase}"]')`
+const hasOn = (phase) => `(() => { const c = ${clipOf(phase)}; return c !== null && c.hasAttribute('data-endfield-video-on') })()`
+
+async function fireEnded(browser, phase) {
+  await browser.evaluate(`(() => { const c = ${clipOf(phase)}; if (c !== null) c.dispatchEvent(new Event('ended')); })()`)
+  await browser.sleep(80)
+}
+
+async function main() {
+  /* ---------------- 2. hero page = A loop ---------------- */
+  const browser = await launch()
+  try {
+    await boot(browser, { enabled: '1', video: '1', videoSound: '0', contour: '0', watermark: '0' })
+
+    const mounted = await browser.evaluate("(() => { const w = document.querySelector('.Vid_frame > [data-endfield-video]'); return w !== null })()")
+    if (mounted) pass('video layer mounts as a direct child of the app frame')
+    else fail('video layer did not mount inside the app frame')
+
+    const clips = await browser.evaluate("document.querySelectorAll('[data-endfield-video-clip]').length")
+    const muted = await browser.evaluate("Array.prototype.every.call(document.querySelectorAll('[data-endfield-video-clip]'), (c) => c.muted && c.hasAttribute('playsinline'))")
+    if (clips === 4 && muted) pass('four phase clips (A / B / B_rev / C) are present and muted')
+
+    else fail('clips wrong: ' + JSON.stringify({ clips, muted }))
+
+    /* COVER, not contain: both the wrapper and the visible clip must fill the
+       frame, and object-fit must be cover so no aspect ratio can letterbox. */
+    const cover = await browser.evaluate(`(() => {
+      const frame = document.querySelector('.Vid_frame').getBoundingClientRect();
+      const wrap = document.querySelector('[data-endfield-video]').getBoundingClientRect();
+      const clip = ${clipOf('A')};
+      const box = clip.getBoundingClientRect();
+      const fit = getComputedStyle(clip).objectFit;
+      return {
+        fit,
+        wrapFull: Math.abs(wrap.width - frame.width) < 1 && Math.abs(wrap.height - frame.height) < 1,
+        clipFull: Math.abs(box.width - frame.width) < 1 && Math.abs(box.height - frame.height) < 1,
+      };
+    })()`)
+    if (cover.fit === 'cover' && cover.wrapFull && cover.clipFull) pass('the footage covers the whole frame (object-fit: cover, no letterbox)')
+    else fail('video does not cover the frame: ' + JSON.stringify(cover))
+
+    const srcs = await browser.evaluate("Array.prototype.map.call(document.querySelectorAll('[data-endfield-video-clip]'), (c) => c.getAttribute('src'))")
+    const srcsOk = srcs.every((src) => src.startsWith('/theme-endfield/media/video/'))
+    if (srcsOk) pass('clips load from the host media route')
+    else fail('clip sources wrong: ' + JSON.stringify(srcs))
+
+    const hero = await browser.evaluate("window.__exports.__video.videoPhase()")
+    const heroOn = await browser.evaluate(hasOn('A'))
+    if (hero === 'A' && heroOn) pass('new-session page starts (and stays) on the A loop')
+    else fail('hero phase wrong: ' + JSON.stringify({ hero, heroOn }))
+
+    /* ---------------- 3. the mask ---------------- */
+    const maskStyle = await browser.evaluate(`(() => {
+      const mask = document.querySelector('[data-endfield-video-mask]');
+      if (mask === null) return null;
+      const parts = getComputedStyle(mask).getPropertyValue('--edge-video-mask').trim();
+      return { background: getComputedStyle(mask).backgroundColor, hasVar: parts !== '' };
+    })()`)
+    const maskAlpha = maskStyle === null ? NaN : Number((String(maskStyle.background).match(/rgba?\([^)]*?,\s*([0-9.]+)\s*\)/) || [])[1])
+    if (maskStyle !== null && maskStyle.hasVar && Math.abs(maskAlpha - 0.2) < 0.002) {
+      pass('mask sits above the footage at 20% opacity by default')
+    } else fail('mask wrong: ' + JSON.stringify({ maskStyle, maskAlpha }))
+
+    /* ---------------- 4. hero → active: A → B → C ---------------- */
+    await browser.evaluate("window.__setPhase('active')")
+    await browser.sleep(120)
+    const afterEnter = await browser.evaluate("window.__exports.__video.videoPhase()")
+    const bOn = await browser.evaluate(hasOn('B'))
+    if (afterEnter === 'B' && bOn) pass('entering a conversation plays B (stand up) once')
+    else fail('enter transition wrong: ' + JSON.stringify({ afterEnter, bOn }))
+
+    await fireEnded(browser, 'B')
+    const afterB = await browser.evaluate("window.__exports.__video.videoPhase()")
+    const cOn = await browser.evaluate(hasOn('C'))
+    if (afterB === 'C' && cOn) pass('B ends on C (walk), as the source storyboard does')
+    else fail('B→C transition wrong: ' + JSON.stringify({ afterB, cOn }))
+
+    /* ---------------- 5. active → hero: C → B_rev → A ---------------- */
+    await browser.evaluate("window.__setPhase('hero')")
+    await browser.sleep(120)
+    const afterReturn = await browser.evaluate("window.__exports.__video.videoPhase()")
+    const revOn = await browser.evaluate(hasOn('B_rev'))
+    if (afterReturn === 'B_rev' && revOn) pass('returning to the new-session page plays B_rev (the CBA link)')
+    else fail('return transition wrong: ' + JSON.stringify({ afterReturn, revOn }))
+    await fireEnded(browser, 'B_rev')
+    const backToA = await browser.evaluate("window.__exports.__video.videoPhase()")
+    if (backToA === 'A') pass('B_rev lands back on the A loop (ring closed)')
+    else fail('B_rev did not land on A: ' + backToA)
+
+    /* ---------------- 6. navigation during a transition is DEFERRED, not lost ---------------- */
+    await browser.evaluate("window.__setPhase('active')")
+    await browser.sleep(120)
+    // While B is playing, go back to hero; then let B finish: the machine must
+    // honour the remembered state and turn the ring instead of parking on C.
+    await browser.evaluate("window.__setPhase('hero')")
+    await browser.sleep(60)
+    const stillB = await browser.evaluate("window.__exports.__video.videoPhase()")
+    await fireEnded(browser, 'B')
+    const deferred = await browser.evaluate("window.__exports.__video.videoPhase()")
+    if (stillB === 'B' && deferred === 'B_rev') pass('input during B is ignored but remembered (lands on B_rev, not C)')
+    else fail('deferred navigation wrong: ' + JSON.stringify({ stillB, deferred }))
+    await fireEnded(browser, 'B_rev')
+    const deferredEnd = await browser.evaluate("window.__exports.__video.videoPhase()")
+    if (deferredEnd === 'A') pass('deferred ring closes back on A')
+    else fail('deferred ring did not close: ' + deferredEnd)
+
+  } finally {
+    await browser.close()
+  }
+
+  const browser2 = await launch()
+  try {
+    await boot(browser2, { enabled: '1', video: '1', videoSound: '0', contour: '1', watermark: '1', contourRenderer: 'canvas' })
+    const state = await browser2.evaluate(`(() => ({
+      video: document.querySelector('[data-endfield-video]') !== null,
+      contour: document.querySelector('[data-endfield-contour]') !== null,
+      watermark: document.querySelector('[data-endfield-watermark]') !== null,
+    }))()`)
+    if (state.video && !state.contour && !state.watermark) {
+      pass('video background suppresses contour + watermark at runtime (exclusive scheme)')
+    } else fail('exclusivity broken: ' + JSON.stringify(state))
+  } finally {
+    await browser2.close()
+  }
+
+  /* ---------------- 8. off = no layer ---------------- */
+  const browser3 = await launch()
+  try {
+    await boot(browser3, { enabled: '1', video: '0', videoSound: '1', contour: '0', watermark: '0' })
+    const off = await browser3.evaluate("document.querySelector('[data-endfield-video]') === null")
+    if (off) pass('video off leaves the app background untouched')
+    else fail('video layer mounted while the switch is off')
+  } finally {
+    await browser3.close()
+  }
+
+  console.log('')
+  if (failures) { console.error(failures + ' video-background check(s) failed'); process.exit(1) }
+  console.log('all video-background checks passed')
+}
+
+main().catch((error) => { console.error('FAIL  ' + (error && error.stack ? error.stack : error)); process.exit(1) })

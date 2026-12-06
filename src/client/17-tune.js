@@ -57,7 +57,7 @@
     const APPROVAL_NATIVE_KEY = 'dsh-theme-endfield-approval-native'
     const TUNE_SCHEMES = ['light', 'dark']
     /* Playback / render order, also the row order of the 06 group. */
-    const TUNE_ROLES = ['backdrop', 'accent', 'caret', 'focus', 'ink', 'paper', 'line']
+    const TUNE_ROLES = ['backdrop', 'accent', 'caret', 'focus', 'ink', 'paper', 'line', 'mask']
     /* Which knobs a role actually has. A caret has no "brightness" because it is
        a 1px stroke: scaling it would only change its contrast by accident. */
     const TUNE_ROLE_DIMS = {
@@ -68,6 +68,23 @@
       ink: ['hex', 'bright', 'alpha'],
       paper: ['hex', 'bright', 'alpha'],
       line: ['hex', 'bright', 'alpha'],
+      /* 视频蒙版: the veil over the background video. Its defaults are NOT the
+         generic "no opinion" literals: opacity ships at 20% (the value that keeps
+         DSH text readable over the footage), while colour ('' = follow the accent)
+         and brightness (100 = match the theme background's luminance) are
+         relational. See TUNE_ROLE_DEFAULTS. */
+      mask: ['hex', 'bright', 'alpha'],
+    }
+    /* Per-role defaults, so the mask can ship at 20% opacity while every other
+       role keeps the '' / 100 / 100 "no opinion" shape. Read by tuneSlot and by
+       every reset path, so a reset cannot leave the mask at the generic 100%. */
+    const TUNE_ROLE_DEFAULTS = {
+      mask: { alpha: 20 },
+    }
+    const tuneRoleDefault = (role, part, fallback) => {
+      const defaults = TUNE_ROLE_DEFAULTS[role]
+      if (defaults !== undefined && defaults[part] !== undefined) return defaults[part]
+      return fallback
     }
     const TUNE_HEX = /^#[0-9a-f]{6}$/i
     /* The watermark strengths the stylesheet ships (theme.css: --edge-wm-alpha).
@@ -82,6 +99,7 @@
     const TUNE_VARS = [
       '--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper',
       '--edge-caret', '--edge-focus-ring', '--edge-wm-alpha', '--edge-backdrop',
+      '--edge-video-mask',
     ]
     const tuneIsDark = () => {
       if (typeof document === 'undefined' || document.body === null) return false
@@ -148,6 +166,23 @@
       const m = hsl.l - c / 2
       return tuneHexOf({ r: (rgb[0] + m) * 255, g: (rgb[1] + m) * 255, b: (rgb[2] + m) * 255 })
     }
+    /** The same hue/saturation, at the lightness whose luminance equals the target. */
+    const tuneColourAtLuminance = (hex, target) => {
+      const hsl = tuneToHsl(hex)
+      let low = 0
+      let high = 1
+      let best = hex
+      for (let i = 0; i < 24; i++) {
+        const mid = (low + high) / 2
+        const candidate = tuneFromHsl({ h: hsl.h, s: hsl.s, l: mid })
+        const luminance = tuneLuminance(candidate)
+        best = candidate
+        if (Math.abs(luminance - target) < 0.0015) return candidate
+        if (luminance < target) low = mid
+        else high = mid
+      }
+      return best
+    }
     const tuneLuminance = (hex) => {
       const channel = (v) => {
         v /= 255
@@ -165,7 +200,12 @@
     /* ---------------- the archive (per-scheme slots) ---------------- */
     const tuneSlot = (role, raw) => {
       const dims = TUNE_ROLE_DIMS[role]
-      const out = { hex: '', bright: 100, alpha: 100, src: 'auto' }
+      const out = {
+        hex: '',
+        bright: tuneRoleDefault(role, 'bright', 100),
+        alpha: tuneRoleDefault(role, 'alpha', 100),
+        src: 'auto',
+      }
       if (raw === null || typeof raw !== 'object') return out
       if (dims.includes('hex')) {
         const hex = typeof raw.hex === 'string' ? raw.hex.trim() : ''
@@ -173,11 +213,11 @@
       }
       if (dims.includes('bright')) {
         const bright = Number.parseInt(raw.bright, 10)
-        out.bright = Number.isFinite(bright) ? Math.min(140, Math.max(60, bright)) : 100
+        out.bright = Number.isFinite(bright) ? Math.min(140, Math.max(60, bright)) : tuneRoleDefault(role, 'bright', 100)
       }
       if (dims.includes('alpha')) {
         const alpha = Number.parseInt(raw.alpha, 10)
-        out.alpha = Number.isFinite(alpha) ? Math.min(100, Math.max(0, alpha)) : 100
+        out.alpha = Number.isFinite(alpha) ? Math.min(100, Math.max(0, alpha)) : tuneRoleDefault(role, 'alpha', 100)
       }
       out.src = raw.src === 'user' ? 'user' : 'auto'
       return out
@@ -215,7 +255,11 @@
       const model = tuneEmptyModel()
       let found = false
       for (const role of TUNE_ROLES) {
-        const [hexKey, brightKey, alphaKey] = TUNE_LEGACY_FIELDS[role]
+        const legacyKeys = TUNE_LEGACY_FIELDS[role]
+        /* A role added after the flat-field era (视频蒙版) has no legacy key; it
+           simply has nothing to migrate. */
+        if (legacyKeys === undefined) continue
+        const [hexKey, brightKey, alphaKey] = legacyKeys
         const hex = typeof raw[hexKey] === 'string' ? raw[hexKey] : ''
         if (!TUNE_HEX.test(hex)) continue
         const slot = tuneSlot(role, {
@@ -308,7 +352,7 @@
      */
     const tunePredictColour = (role, hex, target, paperHex) => {
       const hsl = tuneToHsl(hex)
-      if (role === 'accent' || role === 'caret' || role === 'focus') {
+      if (role === 'accent' || role === 'caret' || role === 'focus' || role === 'mask') {
         const neutral = hsl.s < 0.15
         const shifted = target === 'dark'
           ? Math.min(0.96, Math.max(0.45, hsl.l + 0.3))
@@ -600,6 +644,35 @@
       }
       tuneVar(style, '--edge-caret', active.caret.hex === '' ? null : tuneWithAlpha(active.caret.hex, active.caret.alpha))
       tuneVar(style, '--edge-focus-ring', active.focus.hex === '' ? null : tuneWithAlpha(active.focus.hex, active.focus.alpha))
+      /* 视频蒙版（06 调整）：a veil above the background video and below the app.
+         Defaults are relational, not literals: colour follows the accent, its
+         LUMINANCE matches the theme background's (brightness 100), and it ships at
+         20% opacity. The luminance match needs the CURRENT accent and paper, so it
+         is computed here rather than in CSS; this runs on mount / pref change /
+         scheme flip, never per frame. */
+      const mask = active.mask
+      let maskBase = mask.hex
+      if (maskBase === '') {
+        let channels = ''
+        try { channels = getComputedStyle(document.body).getPropertyValue('--edge-accent-rgb').trim() } catch (e) { channels = '' }
+        const parsed = /^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})$/.exec(channels)
+        maskBase = parsed !== null
+          ? tuneHexOf({ r: Number(parsed[1]), g: Number(parsed[2]), b: Number(parsed[3]) })
+          : TUNE_BASE_PAPER[tuneIsDark() ? 'dark' : 'light']
+      }
+      const backgroundHex = (() => {
+        try {
+          const raw = getComputedStyle(document.body).getPropertyValue('--dsw-alias-bg-base').trim()
+          const hex = /^#([0-9a-f]{6})$/i.exec(raw)
+          if (hex !== null) return '#' + hex[1]
+          const rgb = /^rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(raw)
+          if (rgb !== null) return tuneHexOf({ r: Number(rgb[1]), g: Number(rgb[2]), b: Number(rgb[3]) })
+        } catch (e) { /* fall through to the scheme base */ }
+        return TUNE_BASE_PAPER[tuneIsDark() ? 'dark' : 'light']
+      })()
+      const maskLuminance = Math.min(0.98, Math.max(0.004, tuneLuminance(backgroundHex) * (mask.bright / 100)))
+      tuneVar(style, '--edge-video-mask', tuneWithAlpha(tuneColourAtLuminance(maskBase, maskLuminance), mask.alpha))
+
       if (tune.decor >= 100) {
         tuneVar(style, '--edge-wm-alpha', null)
       } else {
