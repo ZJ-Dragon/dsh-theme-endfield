@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-06-video-dark-invert — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-06-composer-borderless — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -841,6 +841,16 @@
       }
       /* The composer card never gets a backdrop-filter in any tier or media state
          (fixed-descendant containing block — see the WHY comment above). */
+      /* ---------- 输入框：取消描边 ----------
+         DSH draws the composer's 1px input stroke as an elevation hairline:
+         .card sets --dsw-elevation-stroke-color: var(--dsw-alias-border-l2) and
+         paints it through --dsw-elevation-soft. The theme cancels that stroke
+         outright (the fill and the soft shadow stay), including the glass tier,
+         which otherwise re-colours the stroke. Anchored on the app's semantic
+         [data-composer-card] attribute, not a hashed CSS-module class. */
+      [data-composer-card] {
+        --dsw-elevation-stroke-color: transparent !important;
+      }
       ::selection {
         color: #000;
         background: var(--edge-signal, var(--edge-accent));

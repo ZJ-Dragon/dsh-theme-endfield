@@ -33,6 +33,8 @@ dsh plugin --profile web rm @zenux/dsh-theme-endfield
 
 `dsh-hmr` 的 watch 默认忽略 `**/node_modules`，软链安装的仓库文件不在其观察范围内；只刷新页面时，运行的仍是启动时那份 Host 代码。
 
+发版（GitHub + npm）的固定步骤见 [docs/release.md](docs/release.md)。
+
 ## 功能
 
 开关集中在 **设置 › 终末地主题设置**（七组：主题／背景／开机／动画／娱乐／音频／调整）：
