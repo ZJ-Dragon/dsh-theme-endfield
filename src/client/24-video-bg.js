@@ -165,8 +165,18 @@
       }
     }
     /* One place that maps a phase to the music transport, so video and sound can
-       never disagree. Hard cuts, no crossfade — the source's own rule. */
-    const videoSyncMusic = () => {
+       never disagree. Hard cuts, no crossfade — the source's own rule.
+
+       IDEMPOTENT ON PURPOSE. syncVideo() runs on every preference reconcile AND
+       on every page mutation (the page-wide observer fans out to videoSyncHook),
+       so a transport that seeks/replays unconditionally is re-triggered dozens of
+       times per second during streaming. That is exactly what made the A→B
+       transition stutter: B's branch reset rest.currentTime = 0 on every call.
+       The transport now only (re)starts when the PHASE changed, the sound switch
+       was (re)enabled, or the element is actually paused (autoplay unlock / tab
+       resume) — otherwise it just re-applies the volume. */
+    let videoMusicPhase = null
+    const videoSyncMusic = (force) => {
       const audio = videoEnsureAudio()
       if (audio === null) return
       videoApplyVolume()
@@ -175,22 +185,29 @@
         audio.rest.pause()
         return
       }
-      if (videoPhase === 'B') {
+      const phase = videoPhase
+      const switched = force === true || videoMusicPhase !== phase
+      if (phase === 'B') {
         audio.loop.pause()
-        try { audio.rest.currentTime = 0 } catch (e) { /* not seekable yet */ }
-        videoTryPlay(audio.rest)
-      } else if (videoPhase === 'C') {
+        if (switched) {
+          try { audio.rest.currentTime = 0 } catch (e) { /* not seekable yet */ }
+        }
+        if (!videoAudioBlocked && (switched || audio.rest.paused)) videoTryPlay(audio.rest)
+      } else if (phase === 'C') {
         audio.loop.pause()
-        if (!audio.rest.ended) videoTryPlay(audio.rest)
+        if (!videoAudioBlocked && !audio.rest.ended && (switched || audio.rest.paused)) videoTryPlay(audio.rest)
         videoStartFadeWatch()
-      } else if (videoPhase === 'B_rev') {
+      } else if (phase === 'B_rev') {
         audio.rest.pause()
-        try { audio.loop.currentTime = 0 } catch (e) { /* not seekable yet */ }
-        videoTryPlay(audio.loop)
-      } else if (videoPhase === 'A') {
+        if (switched) {
+          try { audio.loop.currentTime = 0 } catch (e) { /* not seekable yet */ }
+        }
+        if (!videoAudioBlocked && (switched || audio.loop.paused)) videoTryPlay(audio.loop)
+      } else if (phase === 'A') {
         audio.rest.pause()
-        videoTryPlay(audio.loop)
+        if (!videoAudioBlocked && (switched || audio.loop.paused)) videoTryPlay(audio.loop)
       }
+      videoMusicPhase = phase
     }
     const videoUnlock = () => {
       videoUnbindUnlock()
@@ -376,6 +393,7 @@
       videoEls = null
       videoMaskEl = null
       videoPhase = 'idle'
+      videoMusicPhase = null
       videoDesired = null
       videoPending = null
       videoAudioBlocked = false

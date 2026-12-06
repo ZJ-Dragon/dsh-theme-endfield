@@ -1378,3 +1378,11 @@ ffmpeg -i music_rest.flac -vn -c:a aac -b:a 160k -ar 48000 -ac 2 -movflags +fast
 - **蒙版不可见**：蒙版是普通 `div`，DOM 顺序在 `<video>` 之后，软件渲染下测试全绿；真实 GPU 上播放中的 `<video>` 被提升为合成层/硬件叠加层，绘制顺序不再服从普通 DOM——蒙版被视频覆盖。修法：视频外壳 `isolation: isolate`，片段 `z-index: 0`、蒙版 `z-index: 2` 并 `translateZ(0)` 提层。教训：**任何叠在 `<video>` 上的普通元素都必须显式提层**，headless（软件光栅）测试永远抓不到这类问题，只能靠结构断言（测试里就断言了 isolation / z-index / transform）。
 - **滑条完全没作用**：`tuneWrite()` 查 `TUNE_WRITE[role]` 白名单，新增 `mask` 角色时漏了表项 → `tuneWrite` 静默 return，滑条拖动只回弹。这类「新角色加入但写表忘加」的 bug 不会报错；现在 `tune-colors` 专门断言 `tuneWrite('mask','alpha',80)` 落盘为 `user/80`，以及重置回到 20%。
 - **音乐比画面长**：`rest.m4a` 184s，而 B+C ≈ 38s。C 最后 2.5s 按剩余时间线性降到 0，C 的 `ended` 暂停音轨；纯函数 `videoFadeFor(currentTime, duration)` 单独可测。
+
+## 视频背景修正 #2（v1.2.20）：A→B 音乐反复重启、视频层盖住应用图标
+
+1. **A→B 音乐卡顿/反复启动**：`syncVideo()` 会被**每一次偏好 reconcile 和每一次页面 DOM mutation** 调用（16-watermark 的页面观察器把每批 mutation 都分发给 `videoSyncHook`），而音乐传输函数当时无条件执行「`rest.currentTime = 0` + play」。于是 B 段一开始，流式输出还在改 DOM，音乐就被反复拉回 0 秒——听起来就是卡顿/重启。
+   修法：音乐传输**幂等化**。只在「相位变了 / 声音开关重新打开 / 元素确实处于暂停（自动播放解锁、标签页恢复）」时启动或 seek；其余调用只重算音量。自动播放被拦截时也不在每次 mutation 里重试 `play()`，等第一次手势统一解锁。
+2. **视频层盖住左上角 DSH 图标**：左上角图标是应用**自己的内联 SVG**（官方 `FishLogo`，`fill: currentColor`，颜色继承侧栏的 `--dsw-alias-label-primary` 文字色），不是背景的一部分、也没有独立配色——所以按「跟随主背景就不管」的规则，主题不改它的颜色。它此前「只在默认背景下可见」，原因是视频层是普通正叠层：静态的侧栏品牌行没有自己的合成层，真实 GPU 上播放中的 `<video>` 会盖住它（和 v1.2.19 蒙版被盖是同一类问题）。
+   修法：把视频层从 `z-index: 0` 改成 **`z-index: -1`**，并让应用外框在挂载视频时 `isolation: isolate`。外框底色已被清成透明，所以负层视频画在外框底色之上、**所有应用内容（文字、侧栏、左上角图标、蒙版之上的 UI）之下**——层次从此不再依赖 DOM 顺序或合成器提升。蒙版仍在外壳内部、视频之上。
+

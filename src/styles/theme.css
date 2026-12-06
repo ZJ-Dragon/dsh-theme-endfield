@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-06-video-mask-stacking — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-06-video-underlay — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -708,19 +708,26 @@
       html:has([data-endfield-video]) body > span[style*='--dsw-specific-sidebar-fill'] {
         background-color: transparent !important;
       }
+      /* The frame is the stacking context the video lives in. Its opaque fills are
+         cleared below, so a NEGATIVE z-index child paints above the frame's own
+         background but below every piece of app content — text, sidebar, and the
+         top-left DSH mark included. That is the layering a background wants.
+
+         This is also the second half of the mask fix: a positive z-index wrapper
+         (0) only sits below non-positioned content by DOM order, and real-GPU
+         compositing can reorder that. Negative z-index + isolation makes the
+         order explicit and untouchable by compositor promotion. */
+      [class*='_frame']:has(> [data-endfield-video]) {
+        isolation: isolate;
+      }
       [data-endfield-video] {
         position: absolute;
         inset: 0;
-        z-index: 0;
+        z-index: -1;
         overflow: hidden;
         pointer-events: none;
         background: var(--edge-paper);
-        /* The wrapper is its own stacking context so the z-order inside it is
-           deterministic even when the <video> is promoted to a hardware overlay /
-           composited layer. Without this, a playing video can paint ABOVE a plain
-           sibling overlay — which is exactly how the first mask shipped invisible:
-           every software-rendered headless test passed while real GPU compositing
-           covered the veil. */
+        /* Own stacking context for the clip/mask pair inside it. */
         isolation: isolate;
       }
       [data-endfield-video-clip] {

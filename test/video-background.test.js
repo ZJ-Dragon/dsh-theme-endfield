@@ -89,6 +89,7 @@ async function boot(browser, values) {
   await browser.evaluate(`(() => {
     window.__audios = [];
     window.__vols = [];
+    window.__seeks = [];
     var OrigAudio = window.Audio;
     window.Audio = function (src) {
       var a = new OrigAudio(src);
@@ -103,6 +104,11 @@ async function boot(browser, values) {
         configurable: true,
         get: function () { return this.__vol === undefined ? 1 : this.__vol; },
         set: function (v) { this.__vol = v; window.__vols.push(Number(Number(v).toFixed(3))); },
+      });
+      Object.defineProperty(a, 'currentTime', {
+        configurable: true,
+        get: function () { return this.__t === undefined ? 0 : this.__t; },
+        set: function (v) { this.__t = v; window.__seeks.push({ src: a.__src.split('/').pop(), value: v }); },
       });
       window.__audios.push(a);
       return a;
@@ -180,19 +186,23 @@ async function main() {
 
     const stacking = await browser.evaluate(`(() => {
       const wrap = document.querySelector('[data-endfield-video]');
+      const frame = document.querySelector('.Vid_frame');
       const clip = document.querySelector('[data-endfield-video-clip][data-endfield-video-on]');
       const mask = document.querySelector('[data-endfield-video-mask]');
       const wrapCs = getComputedStyle(wrap);
       return {
-        isolation: wrapCs.isolation,
+        frameIsolation: getComputedStyle(frame).isolation,
+        wrapIsolation: wrapCs.isolation,
+        wrapZ: wrapCs.zIndex,
         clipZ: getComputedStyle(clip).zIndex,
         maskZ: mask === null ? null : getComputedStyle(mask).zIndex,
         maskTransform: mask === null ? null : getComputedStyle(mask).transform,
       };
     })()`)
-    if (stacking.isolation === 'isolate' && stacking.clipZ === '0' && stacking.maskZ === '2' && stacking.maskTransform !== 'none') {
-      pass('mask paints above the clip in an isolated stacking context (composited veil)')
-    } else fail('mask stacking is not explicit: ' + JSON.stringify(stacking))
+    if (stacking.frameIsolation === 'isolate' && stacking.wrapZ === '-1' && stacking.wrapIsolation === 'isolate'
+      && stacking.clipZ === '0' && stacking.maskZ === '2' && stacking.maskTransform !== 'none') {
+      pass('video paints below ALL app content (frame stacking context + z-index -1) and the mask above the clip')
+    } else fail('video stacking is not explicit: ' + JSON.stringify(stacking))
 
     const srcs = await browser.evaluate("Array.prototype.map.call(document.querySelectorAll('[data-endfield-video-clip]'), (c) => c.getAttribute('src'))")
     const srcsOk = srcs.every((src) => src.startsWith('/theme-endfield/media/video/'))
@@ -340,6 +350,47 @@ async function main() {
       } else fail('C ended did not silence the music: ' + JSON.stringify(endedState))
     } finally {
       await browserAudio.close()
+    }
+  }
+
+  /* ---------------- 10. A→B: page mutations must not restart the music ---------------- */
+  {
+    const browserSwap = await launch()
+    try {
+      await boot(browserSwap, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' })
+      await browserSwap.evaluate("window.__setPhase('active')")
+      await browserSwap.sleep(180)
+      const phase = await browserSwap.evaluate("window.__exports.__video.videoPhase()")
+      const read = `(() => {
+        const rest = window.__audios.filter((a) => a.__src.indexOf('rest.m4a') >= 0)[0];
+        return { seeks: window.__seeks.length, plays: rest ? rest.__plays : -1 };
+      })()`
+      const before = await browserSwap.evaluate(read)
+      /* Streaming mutates the DOM constantly, and the page-wide observer fans
+         every batch out to videoSyncHook → syncVideo → the music transport. The
+         old transport reset rest.currentTime = 0 there, which is the stutter. */
+      await browserSwap.evaluate("for (let i = 0; i < 12; i++) document.body.appendChild(document.createElement('span'))")
+      await browserSwap.sleep(260)
+      const after = await browserSwap.evaluate(read)
+      if (phase === 'B' && before.seeks === 1 && after.seeks === before.seeks) {
+        pass('A→B: page mutations do not re-seek the music (no restart/stutter)')
+      } else fail('music transport is not idempotent: ' + JSON.stringify({ phase, before, after }))
+      if (after.plays === before.plays) pass('A→B: the rest track is not replayed on every reconcile')
+      else fail('rest track replayed during A→B: ' + JSON.stringify({ before, after }))
+
+      // Returning to the hero page DURING B is deferred (source rule); end B and
+      // the ring must land on B_rev with exactly one hard cut back to the loop.
+      await browserSwap.evaluate("window.__setPhase('hero')")
+      await browserSwap.sleep(140)
+      const stillB = await browserSwap.evaluate("window.__exports.__video.videoPhase()")
+      await fireEnded(browserSwap, 'B')
+      const back = await browserSwap.evaluate("window.__exports.__video.videoPhase()")
+      const seeksOnReturn = await browserSwap.evaluate("window.__seeks.filter((x) => x.src === 'loop.m4a').length")
+      if (stillB === 'B' && back === 'B_rev' && seeksOnReturn === 1) {
+        pass('the deferred ring lands on B_rev and hard-cuts the loop back exactly once')
+      } else fail('deferred ring after the idempotent transport is wrong: ' + JSON.stringify({ stillB, back, seeksOnReturn }))
+    } finally {
+      await browserSwap.close()
     }
   }
 
