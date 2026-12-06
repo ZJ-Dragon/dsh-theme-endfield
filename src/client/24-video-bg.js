@@ -76,13 +76,64 @@
       }
       return videoAudio
     }
+    /* ---- music alignment: fade out with the walk ----
+       The music is NOT the same length as the footage: rest.m4a runs 184 s while
+       B + C is ~38 s. Without a tail the track would keep singing under C's frozen
+       last frame. The source storyboard ends C by slowing to a stop, so the audio
+       gets the equivalent: a 2.5 s fade that lands exactly on C's final frame. */
+    const VIDEO_MUSIC_FADE_SECONDS = 2.5
+    let videoMusicFade = 1
+    let videoFadeRaf = null
+    /** Volume multiplier for the music at one C position: 1 until the last 2.5 s. */
+    const videoFadeFor = (currentTime, duration) => {
+      const total = Number(duration)
+      if (!(total > 0)) return 1
+      const time = Number(currentTime)
+      const remaining = total - (Number.isFinite(time) ? Math.max(0, time) : 0)
+      if (remaining <= 0) return 0
+      return Math.min(1, remaining / VIDEO_MUSIC_FADE_SECONDS)
+    }
+    /** One volume write for both tracks, already carrying the fade multiplier. */
     const videoApplyVolume = () => {
       if (videoAudio === null) return
-      const volume = Math.min(1, Math.max(0, readAudioVolume() / 100))
+      const base = Math.min(1, Math.max(0, readAudioVolume() / 100)) * videoMusicFade
+      const volume = Math.min(1, Math.max(0, base))
       try {
         videoAudio.loop.volume = volume
         videoAudio.rest.volume = volume
       } catch (e) { /* older engines: volume write is harmless to skip */ }
+    }
+    const videoResetFade = () => {
+      if (videoFadeRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(videoFadeRaf)
+      videoFadeRaf = null
+      videoMusicFade = 1
+    }
+    const videoSyncFade = () => {
+      videoFadeRaf = null
+      if (videoEls === null || videoPhase !== 'C') return
+      const clip = videoEls.C
+      const fade = videoFadeFor(clip.currentTime, clip.duration)
+      if (fade !== videoMusicFade) {
+        videoMusicFade = fade
+        videoApplyVolume()
+      }
+      if (fade <= 0) {
+        /* The video is at its final frame: the music must be silent, not merely
+           quiet. pause() also keeps a throttled background tab from resuming it. */
+        if (videoAudio !== null) {
+          try { videoAudio.rest.pause() } catch (e) { /* already gone */ }
+        }
+        return
+      }
+      videoStartFadeWatch()
+    }
+    /** Start watching C's position; no-op until the clip's duration is known. */
+    const videoStartFadeWatch = () => {
+      if (videoFadeRaf !== null) return
+      if (videoEls === null || videoPhase !== 'C') return
+      if (typeof requestAnimationFrame !== 'function') return
+      if (!(Number(videoEls.C.duration) > 0)) return
+      videoFadeRaf = requestAnimationFrame(videoSyncFade)
     }
     const videoBindUnlock = () => {
       if (videoUnlockBound) return
@@ -131,6 +182,7 @@
       } else if (videoPhase === 'C') {
         audio.loop.pause()
         if (!audio.rest.ended) videoTryPlay(audio.rest)
+        videoStartFadeWatch()
       } else if (videoPhase === 'B_rev') {
         audio.rest.pause()
         try { audio.loop.currentTime = 0 } catch (e) { /* not seekable yet */ }
@@ -168,6 +220,13 @@
         clip.loop = false
         clip.src = VIDEO_CLIPS[phase]
         clip.addEventListener('ended', () => { videoOnClipEnded(phase) })
+        if (phase === 'C') {
+          /* duration is NaN until metadata arrives; the fade needs it, so start
+             watching the moment it does. */
+          clip.addEventListener('durationchange', () => {
+            if (videoPhase === 'C') videoStartFadeWatch()
+          })
+        }
         wrap.appendChild(clip)
         els[phase] = clip
       }
@@ -189,12 +248,23 @@
     }
     const videoOnClipEnded = (phase) => {
       if (videoPhase !== phase) return
-      if (phase === 'B') videoStart('C')
-      else if (phase === 'B_rev') videoStart('A')
+      if (phase === 'B') { videoStart('C'); return }
+      if (phase === 'B_rev') { videoStart('A'); return }
+      if (phase === 'C') {
+        /* C ends in a held frame; the music has been fading to 0 over its last
+           2.5 s. Make the end explicit anyway: a throttled tab could have missed
+           the last fade frame, and a paused element cannot restart itself. */
+        if (videoAudio !== null) {
+          try { videoAudio.rest.pause() } catch (e) { /* already gone */ }
+        }
+        videoResetFade()
+        videoApplyVolume()
+      }
     }
     const videoStart = (phase) => {
       if (videoEls === null || videoPhase === phase) return
       videoPhase = phase
+      videoResetFade()
       for (const key of VIDEO_PHASES) {
         const clip = videoEls[key]
         if (key === phase) clip.setAttribute('data-endfield-video-on', '')
@@ -213,6 +283,7 @@
         if (played && typeof played.catch === 'function') played.catch(() => { /* autoplay-muted is allowed; ignore */ })
       } catch (e) { /* ignore */ }
       videoSyncMusic()
+      if (phase === 'C') videoStartFadeWatch()
       /* Resolve a navigation that arrived mid-transition: B or B_rev now landed on
          its settled phase, so honour the remembered page state. */
       if (phase === 'A' || phase === 'C') {
@@ -282,6 +353,7 @@
       }
       if (videoRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(videoRaf)
       videoRaf = null
+      videoResetFade()
       videoUnbindUnlock()
       if (videoEls !== null) {
         for (const phase of VIDEO_PHASES) {
@@ -343,6 +415,9 @@
       videoDestroy,
       videoPageState,
       videoPhase: () => videoPhase,
+      videoFadeFor,
+      videoMusicFade: () => videoMusicFade,
+      videoStartFadeWatch,
       isVideoBgOn,
       isVideoSoundOn,
     }

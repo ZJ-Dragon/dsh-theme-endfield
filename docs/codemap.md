@@ -483,6 +483,8 @@ prefsSet(key, value)
   100%＝对齐主题背景亮度（`syncTune` 里按当前 `--edge-accent-rgb` 与 `--dsw-alias-bg-base` 计算），
   不透明度默认 20%（`TUNE_ROLE_DEFAULTS.mask.alpha`，所有重置路径都回到 20 而不是 100）。
   结果写成 body 上的 `--edge-video-mask`，蒙版 div 直接用它。
+- 蒙版必须显式画在视频之上：外壳 `isolation: isolate`、片段 `z-index:0`、蒙版 `z-index:2` 且 `translateZ(0)` 提层——真实 GPU 的 `<video>` 是合成层/硬件叠加，普通兄弟节点会被它盖住（headless 软件渲染测不出来）。
+- 音乐与画面同时结束：C 最后 2.5s 按剩余时间线性淡出（`videoFadeFor`），C 的 `ended` 暂停音轨；`rest.m4a` 184s 远长于 B+C≈38s，不做这件事音乐会盖过停住的末帧。
 - 页面观察：自己的 `MutationObserver`（childList/subtree + `data-phase`），用 rAF 合并成
   **每帧最多一次**的 `videoPageState()`（只查 `querySelector` 的存在性，不做 rect 读取）；
   外框晚出现时由 `videoSyncHook`（16 的页面观察器）补挂。
@@ -639,6 +641,8 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | 改 profile 文件的那一刻，正在跑的会话被杀掉 | profile 的 patch 是运行时文件：改写触发热重载，Host 重启会终止当前会话 | 改 profile 前先确认不在关键会话里；或改完立刻重启一次，不要边跑边改 |
 | 视频背景只有一条黑边 / 视频被应用底色盖住 | 图层挂在 `<body>` 或用了 `object-fit: contain` | 与外框内挂载的等高线同一挂载点，`inset:0` + `cover`，并把外框/列/侧栏/输入区遮罩清成透明（`:has(> [data-endfield-video])`） |
 | 转场期间切页面后相位机卡住 | 把 B/B_rev 期间的导航直接丢掉 | 记进 `videoPending`，落地时再补播（15 的 16 条 deferred-navigation 断言就是守这个） |
+| 蒙版「没启动」且滑条无效 | 两层原因：① 蒙版是普通 div，被播放中的 `<video>` 合成层/硬件叠加层盖住（软件渲染测试全绿）；② 新增 `mask` 角色时漏了 `TUNE_WRITE` 表项，`tuneWrite()` 静默 return，滑条是空操作 | 外壳 `isolation:isolate` + 片段 `z-index:0` + 蒙版 `z-index:2` + `translateZ(0)`（结构断言）；`TUNE_WRITE.mask` 必须有表项（tune-colors 断言写入 80/user 与重置 20） |
+| 视频停住后音乐还在响 | `rest.m4a` 184s，B+C 只有 38s | C 最后 2.5s 线性淡出，`ended` 暂停音轨 |
 | 视频蒙版重置后不透明度变成 100% | 只给了通用默认（100），没有角色级默认 | `TUNE_ROLE_DEFAULTS.mask.alpha = 20`，tuneSlot/重置/预测三条路径都读它 |
 | 开屏动画「一卡一卡」| 兜底 interval 直接调用了会重新排 rAF 的 `step()`，每个 tick 多开一条链：实测 626 次/秒、3,589 次强制布局/1.9s、单帧 216ms；且每帧在写样式后读 rect（写→读→写→读） | 兜底改成「看时间差补一帧」的看门狗，一帧只有一条链；动画只动 transform（scaleY / translateY / scaleX），高度与仪表位置用挂载时缓存值 + ResizeObserver，帧内零 rect |
 | 写「没有容器时」的回退规则却完全不生效 | `:has()` 嵌套在另一个 `:has()` 里是**非法选择器**，整条规则被丢弃且无报错 | 用后代选择器表达「在容器里」，用单层 `:has()` 表达「存在容器」 |

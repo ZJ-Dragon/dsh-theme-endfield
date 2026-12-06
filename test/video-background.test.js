@@ -86,6 +86,29 @@ async function boot(browser, values) {
   await browser.send('Page.navigate', { url: 'data:text/html,' + encodeURIComponent(PAGE) })
   await browser.until("document.querySelector('.Vid_root') !== null")
   await browser.evaluate('window.__ModuleLoader__={load:m=>{window.__MOD__=m}}')
+  await browser.evaluate(`(() => {
+    window.__audios = [];
+    window.__vols = [];
+    var OrigAudio = window.Audio;
+    window.Audio = function (src) {
+      var a = new OrigAudio(src);
+      a.__src = String(src);
+      a.__plays = 0;
+      a.__pauses = 0;
+      var p = a.play.bind(a);
+      var q = a.pause.bind(a);
+      a.play = function () { a.__plays++; return p(); };
+      a.pause = function () { a.__pauses++; return q(); };
+      Object.defineProperty(a, 'volume', {
+        configurable: true,
+        get: function () { return this.__vol === undefined ? 1 : this.__vol; },
+        set: function (v) { this.__vol = v; window.__vols.push(Number(Number(v).toFixed(3))); },
+      });
+      window.__audios.push(a);
+      return a;
+    };
+    window.Audio.prototype = OrigAudio.prototype;
+  })()`)
   await browser.evaluate(CLIENT)
   await browser.evaluate(BROWSER_SETTINGS_SCOPE_SNIPPET + `
     window.__prefs = __endfieldSettingsScope(${JSON.stringify(values || {})});
@@ -154,6 +177,22 @@ async function main() {
     })()`)
     if (cover.fit === 'cover' && cover.wrapFull && cover.clipFull) pass('the footage covers the whole frame (object-fit: cover, no letterbox)')
     else fail('video does not cover the frame: ' + JSON.stringify(cover))
+
+    const stacking = await browser.evaluate(`(() => {
+      const wrap = document.querySelector('[data-endfield-video]');
+      const clip = document.querySelector('[data-endfield-video-clip][data-endfield-video-on]');
+      const mask = document.querySelector('[data-endfield-video-mask]');
+      const wrapCs = getComputedStyle(wrap);
+      return {
+        isolation: wrapCs.isolation,
+        clipZ: getComputedStyle(clip).zIndex,
+        maskZ: mask === null ? null : getComputedStyle(mask).zIndex,
+        maskTransform: mask === null ? null : getComputedStyle(mask).transform,
+      };
+    })()`)
+    if (stacking.isolation === 'isolate' && stacking.clipZ === '0' && stacking.maskZ === '2' && stacking.maskTransform !== 'none') {
+      pass('mask paints above the clip in an isolated stacking context (composited veil)')
+    } else fail('mask stacking is not explicit: ' + JSON.stringify(stacking))
 
     const srcs = await browser.evaluate("Array.prototype.map.call(document.querySelectorAll('[data-endfield-video-clip]'), (c) => c.getAttribute('src'))")
     const srcsOk = srcs.every((src) => src.startsWith('/theme-endfield/media/video/'))
@@ -237,6 +276,71 @@ async function main() {
     } else fail('exclusivity broken: ' + JSON.stringify(state))
   } finally {
     await browser2.close()
+  }
+
+
+  /* ---------------- 9. music fade-out aligned to C's end ---------------- */
+  {
+    const browserAudio = await launch()
+    try {
+      await boot(browserAudio, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' })
+      const fadePure = await browserAudio.evaluate(`({
+        start: window.__exports.__video.videoFadeFor(0, 35.2),
+        fadeStart: window.__exports.__video.videoFadeFor(33.2, 35.2),
+        nearEnd: window.__exports.__video.videoFadeFor(34.7, 35.2),
+        atEnd: window.__exports.__video.videoFadeFor(35.2, 35.2),
+        unknownDuration: window.__exports.__video.videoFadeFor(3, NaN),
+      })`)
+      const pureOk = fadePure.start === 1 && Math.abs(fadePure.fadeStart - 0.8) < 0.01
+        && Math.abs(fadePure.nearEnd - 0.2) < 0.01 && fadePure.atEnd === 0 && fadePure.unknownDuration === 1
+      if (pureOk) pass('fade curve: full volume until the last 2.5s, 0 on the final frame')
+      else fail('fade curve wrong: ' + JSON.stringify(fadePure))
+
+      // Walk into C, then give the clip the timing metadata the real file has.
+      await browserAudio.evaluate("window.__setPhase('active')")
+      await browserAudio.sleep(120)
+      await fireEnded(browserAudio, 'B')
+      const inC = await browserAudio.evaluate("window.__exports.__video.videoPhase()")
+      await browserAudio.evaluate(`(() => {
+        const clip = document.querySelector('[data-endfield-video-clip="C"]');
+        Object.defineProperty(clip, 'duration', { configurable: true, value: 35.2 });
+        Object.defineProperty(clip, 'currentTime', { configurable: true, writable: true, value: 33.2 });
+        clip.dispatchEvent(new Event('durationchange'));
+        return true;
+      })()`)
+      await browserAudio.sleep(160)
+      const midFade = await browserAudio.evaluate("window.__vols.slice(-6)")
+      if (inC === 'C' && midFade.some((v) => Math.abs(v - 0.8) < 0.02)) {
+        pass('C at 2s-from-end: music volume is already ramping down (0.8x)')
+      } else fail('fade did not start mid-C: ' + JSON.stringify({ inC, midFade }))
+
+      await browserAudio.evaluate(`(() => {
+        const clip = document.querySelector('[data-endfield-video-clip="C"]');
+        clip.currentTime = 35.2;
+        return true;
+      })()`)
+      await browserAudio.sleep(200)
+      const atEnd = await browserAudio.evaluate(`(() => {
+        const rest = window.__audios.filter((a) => a.__src.indexOf('rest.m4a') >= 0)[0];
+        return { vols: window.__vols.slice(-6), restPauses: rest ? rest.__pauses : -1 };
+      })()`)
+      const lastVol = atEnd.vols.length ? atEnd.vols[atEnd.vols.length - 1] : -1
+      if (lastVol === 0 && atEnd.restPauses >= 1) {
+        pass('C reaches its final frame: music volume hits 0 and the track is paused')
+      } else fail('music did not fade out at C end: ' + JSON.stringify(atEnd))
+
+      // The video's `ended` is the authoritative stop; it must also silence the track.
+      await fireEnded(browserAudio, 'C')
+      const endedState = await browserAudio.evaluate(`(() => {
+        const rest = window.__audios.filter((a) => a.__src.indexOf('rest.m4a') >= 0)[0];
+        return { pauses: rest ? rest.__pauses : -1, phase: window.__exports.__video.videoPhase() };
+      })()`)
+      if (endedState.pauses >= atEnd.restPauses + 1 && endedState.phase === 'C') {
+        pass('C ended pauses the music and holds the final frame')
+      } else fail('C ended did not silence the music: ' + JSON.stringify(endedState))
+    } finally {
+      await browserAudio.close()
+    }
   }
 
   /* ---------------- 8. off = no layer ---------------- */

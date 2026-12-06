@@ -414,6 +414,16 @@ async function main() {
       pass('视频蒙版默认亮度与主题背景对齐（差 ' + Math.abs(maskParsed.maskLum - maskParsed.bgLum).toFixed(3) + '）')
     } else fail('video mask luminance should match the theme background: ' + JSON.stringify(maskParsed))
   } finally {
+    /* ---- 视频蒙版可写、可重置（角色级默认 20%） ---- */
+    const maskWritten = await browser.evaluate("(() => { window.__exports.__tune.tuneWrite('mask','alpha',80); return window.__exports.__tune.readTune().roles.mask })()")
+    if (maskWritten.alpha === 80 && maskWritten.src === 'user') {
+      pass('视频蒙版滑条写入当前模式（alpha 80, src user）')
+    } else fail('video mask write wrong: ' + JSON.stringify(maskWritten))
+    const maskReset = await browser.evaluate("(() => { window.__exports.__tune.tuneResetRole('mask'); return window.__exports.__tune.readTune().roles.mask })()")
+    if (maskReset.hex === '' && maskReset.alpha === 20) {
+      pass('重置视频蒙版回到角色默认（跟随强调色、20% 不透明度），不是 100%')
+    } else fail('video mask reset wrong: ' + JSON.stringify(maskReset))
+
     await browser.close()
   }
   console.log('')

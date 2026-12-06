@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-05-loader-transform — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-06-video-mask-stacking — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -715,6 +715,13 @@
         overflow: hidden;
         pointer-events: none;
         background: var(--edge-paper);
+        /* The wrapper is its own stacking context so the z-order inside it is
+           deterministic even when the <video> is promoted to a hardware overlay /
+           composited layer. Without this, a playing video can paint ABOVE a plain
+           sibling overlay — which is exactly how the first mask shipped invisible:
+           every software-rendered headless test passed while real GPU compositing
+           covered the veil. */
+        isolation: isolate;
       }
       [data-endfield-video-clip] {
         position: absolute;
@@ -723,6 +730,7 @@
         height: 100%;
         object-fit: cover;
         display: none;
+        z-index: 0;
         /* Hard cut between phases is the source player's own rule; no transition. */
       }
       [data-endfield-video-clip][data-endfield-video-on] {
@@ -730,12 +738,21 @@
       }
       /* 视频蒙版: the veil that keeps DSH text readable over the footage. Its
          colour/luminance/opacity are computed from the 06 调整 archive and written
-         to --edge-video-mask on body (see 17-tune.js). */
+         to --edge-video-mask on body (see 17-tune.js).
+
+         PAINT ORDER MATTERS HERE. The mask is a promoted composited layer (own
+         transform) sitting on z-index 2 above the z-index 0 <video>: a hardware
+         video overlay ignores plain DOM order, so a non-composited div would be
+         covered by the footage no matter where it sits in the markup. This is the
+         same class of bug as a video painted over its own subtitle overlay. */
       [data-endfield-video-mask] {
         position: absolute;
         inset: 0;
+        z-index: 2;
         background: var(--edge-video-mask, transparent);
         pointer-events: none;
+        transform: translateZ(0);
+        will-change: transform;
       }
       /* Optional bounded frost. No full-window blur, nested filters or animation. */
       body[data-endfield-glass] {

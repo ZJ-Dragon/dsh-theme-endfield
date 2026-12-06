@@ -597,7 +597,11 @@
             syncTune()
           }
           const resetTuneRole = (role) => {
-            const defaults = role === 'decor' ? { alpha: 100 } : { hex: '', bright: 100, alpha: 100 }
+            /* 视频蒙版 has a role-level default of 20% opacity; a generic 100 here
+               would make「重置」turn it fully opaque. */
+            const defaults = role === 'decor'
+              ? { alpha: 100 }
+              : { hex: '', bright: tuneRoleDefault(role, 'bright', 100), alpha: tuneRoleDefault(role, 'alpha', 100) }
             for (const part of Object.keys(TUNE_WRITE[role] || {})) tuneWrite(role, part, defaults[part])
             setTune(readTune())
             syncTune()

@@ -409,6 +409,9 @@
       ink: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
       paper: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
       line: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
+      /* 视频蒙版 lives in the same archive as the other roles; without this entry the
+         06 调整 sliders would render but tuneWrite() returns early — a silent no-op. */
+      mask: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
       decor: { alpha: TUNE_DECOR_KEY },
     }
     /** Write the archive back. One key, so the two schemes can never drift apart. */
@@ -422,10 +425,10 @@
         slot.hex = TUNE_HEX.test(hex) ? hex.toLowerCase() : ''
       } else if (part === 'bright') {
         const parsed = Number.parseInt(value, 10)
-        slot.bright = Number.isFinite(parsed) ? Math.min(140, Math.max(60, parsed)) : 100
+        slot.bright = Number.isFinite(parsed) ? Math.min(140, Math.max(60, parsed)) : tuneRoleDefault(role, 'bright', 100)
       } else if (part === 'alpha') {
         const parsed = Number.parseInt(value, 10)
-        slot.alpha = Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 100
+        slot.alpha = Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : tuneRoleDefault(role, 'alpha', 100)
       }
       slot.src = 'user'
     }

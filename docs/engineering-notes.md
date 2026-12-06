@@ -1372,3 +1372,9 @@ ffmpeg -i music_rest.flac -vn -c:a aac -b:a 160k -ar 48000 -ac 2 -movflags +fast
 结果约 14 MB（A 2.3 / B 0.73 / B_rev 0.72 / C 5.1 MB；音乐 0.57 + 3.8 MB）。这些素材由 Host 的
 `/theme-endfield/media/*` 路由按字节区间提供——白名单六个文件、支持 Range（`<video>` 的循环
 与 seek 依赖 206，否则 A 段循环会被整段重下）。素材是游戏画面/音乐，不属于 MIT，见 README 素材归属。
+
+### 真实 GPU 上的两个修正（v1.2.19）
+
+- **蒙版不可见**：蒙版是普通 `div`，DOM 顺序在 `<video>` 之后，软件渲染下测试全绿；真实 GPU 上播放中的 `<video>` 被提升为合成层/硬件叠加层，绘制顺序不再服从普通 DOM——蒙版被视频覆盖。修法：视频外壳 `isolation: isolate`，片段 `z-index: 0`、蒙版 `z-index: 2` 并 `translateZ(0)` 提层。教训：**任何叠在 `<video>` 上的普通元素都必须显式提层**，headless（软件光栅）测试永远抓不到这类问题，只能靠结构断言（测试里就断言了 isolation / z-index / transform）。
+- **滑条完全没作用**：`tuneWrite()` 查 `TUNE_WRITE[role]` 白名单，新增 `mask` 角色时漏了表项 → `tuneWrite` 静默 return，滑条拖动只回弹。这类「新角色加入但写表忘加」的 bug 不会报错；现在 `tune-colors` 专门断言 `tuneWrite('mask','alpha',80)` 落盘为 `user/80`，以及重置回到 20%。
+- **音乐比画面长**：`rest.m4a` 184s，而 B+C ≈ 38s。C 最后 2.5s 按剩余时间线性降到 0，C 的 `ended` 暂停音轨；纯函数 `videoFadeFor(currentTime, duration)` 单独可测。
