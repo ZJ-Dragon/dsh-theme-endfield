@@ -687,11 +687,12 @@ async function main() {
        (balanceSidebarHide + balanceHoverHide, inserted right after
        balancePosition), and then the 开机音频 pair (bootAudio + its preview note,
        inserted right after loaderOn), and then the 视频背景 pair (videoOn +
-       videoSound, inserted right after watermarkPersist), so palette sits in the
-       25th slot — the index tracks the panel's hook order, and this assertion is
+       videoSound, inserted right after watermarkPersist), and then the 开机音量
+       hook (bootVolume, inserted right after bootAudio), so palette sits in the
+       26th slot — the index tracks the panel's hook order, and this assertion is
        exactly why a silent reorder must not pass. The announcement footer
        deliberately has no hook: it is fixed decoration, not a field. */
-    const paletteSlot = hooks[24]
+    const paletteSlot = hooks[25]
     if (paletteSlot === 'wuling') {
       pass('panel hook state adopted the served palette (slot moved off its default)')
     } else {

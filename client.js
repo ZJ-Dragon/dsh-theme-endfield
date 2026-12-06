@@ -187,6 +187,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       loader: '0',
       /* 开机音频 —— 03 动画组的独立开关，默认关。 */
       bootAudio: '0',
+      /* 开机音频的独立音量（0–100），只作用于 login 槽位。 */
+      bootVolume: '100',
       thunder: '0',
       thunderAnim: '0',
       /* 播报词。空串 = 沿用内置文案（「任务开始」/「任务完成」），这样升级本身
@@ -303,6 +305,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       'dsh-theme-endfield-video-sound': 'videoSound',
       'dsh-theme-endfield-loader': 'loader',
       'dsh-theme-endfield-boot-audio': 'bootAudio',
+      'dsh-theme-endfield-boot-volume': 'bootVolume',
       'dsh-theme-endfield-thunder': 'thunder',
       'dsh-theme-endfield-thunder-anim': 'thunderAnim',
       'dsh-theme-endfield-thunder-start-text': 'thunderStartText',
@@ -394,6 +397,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     /* 开机音频（03 动画）：its own host route, its own switch, and independent of
        the notification master — see the route in src/host/20-audio.js. */
     const BOOT_AUDIO_KEY = 'bootAudio'
+    const BOOT_VOLUME_KEY = 'bootVolume'
     const BOOT_AUDIO_URL = '/theme-endfield/audio/boot'
     const AUDIO_UPLOAD_URL = '/theme-endfield/audio/upload'
     const AUDIO_UPLOAD_LIMIT = 8 * 1024 * 1024
@@ -466,6 +470,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     }
     const readAudioSoundDir = () => prefsGet(AUDIO_SOUND_DIR_KEY) || ''
     const isBootAudioOn = () => prefsGet(BOOT_AUDIO_KEY) === '1'
+    /** The boot voice's own volume (0–100); it never reads the notification volume. */
+    const readBootVolume = () => {
+      const parsed = Number.parseInt(prefsGet(BOOT_VOLUME_KEY), 10)
+      return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 100
+    }
     /* Page-load semantics: the boot voice is attempted at most ONCE per load, and
        only after the first authoritative settings section. A later toggle-on must
        not fire it mid-session (that is why the flag is set even when the switch is
@@ -11373,6 +11382,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       bootAudioOn: '开启',
       bootAudioOff: '关闭',
       bootAudioNeed: '请先开启开机音频',
+      bootVolumeRow: '开机音量',
+      bootVolumeHint: '只作用于开机登录语音；与音频通知音量、视频音量互相独立',
       loaderRow: '启动加载动画',
       loaderOn: '开启动画',
       loaderOff: '关闭动画',
@@ -11665,6 +11676,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       bootAudioOn: 'On',
       bootAudioOff: 'Off',
       bootAudioNeed: 'Turn boot audio on first',
+      bootVolumeRow: 'Boot voice volume',
+      bootVolumeHint: 'Applies to the login voice only; independent of the notification volume and the video volume',
       loaderRow: 'Boot animation',
       loaderOn: 'Turn on',
       loaderOff: 'Turn off',
@@ -11913,6 +11926,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
           /* 开机音频 — an independent page-load sound under 03 动画. */
           const [bootAudio, setBootAudio] = R.useState(isBootAudioOn())
           const [bootAudioNote, setBootAudioNote] = R.useState('')
+          /* 开机音量（独立于通知音量与视频音量）。 */
+          const [bootVolume, setBootVolume] = R.useState(readBootVolume())
           const [contourOn, setContourOn] = R.useState(isContourOn())
           const [contourAnim, setContourAnim] = R.useState(isContourAnimOn())
           const [contourTrailOn, setContourTrailOn] = R.useState(isContourTrailOn())
@@ -12026,6 +12041,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               setVideoSound(isVideoSoundOn())
               setLoaderOn(isLoaderOn())
               setBootAudio(isBootAudioOn())
+              setBootVolume(readBootVolume())
               setContourOn(isContourOn())
               setContourAnim(isContourAnimOn())
               setContourTrailOn(isContourTrailOn())
@@ -12327,6 +12343,14 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               if (result && result.played === false) setBootAudioNote(String(result.why || ''))
               else setBootAudioNote('')
             })
+          }
+          /* 开机音量: the host reads this field for the login slot only; the shared
+             notification volume is untouched. Preview on release so the slider
+             lets the user hear what they just set. */
+          const setBootVolumeValue = (next) => {
+            const clamped = Math.min(100, Math.max(0, Math.round(next)))
+            prefsSet(BOOT_VOLUME_KEY, String(clamped))
+            setBootVolume(clamped)
           }
           const toggleLoader = () => {
             const next = !isLoaderOn()
@@ -13166,7 +13190,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                自己的开关与宿主路由；音量仍沿用 06 音频的音量设置。 */
             R.createElement('div', { key: 'group-boot' }, [
               groupTitle('03', 'groupBoot', false),
-              row('boot-audio', true, [
+              row('boot-audio', false, [
                 R.createElement('span', { style: labelStyle },
                   t('bootAudioRow') + t('sep') + stateOf(bootAudio),
                   R.createElement('span', { style: hintStyle },
@@ -13181,6 +13205,26 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                     title: bootAudio ? '' : t('bootAudioNeed'),
                   }, t('preview')),
                   R.createElement('button', { type: 'button', onClick: toggleBootAudio, style: btnStyleFor(bootAudio) }, t(bootAudio ? 'bootAudioOff' : 'bootAudioOn'))
+                )
+              ]),
+              /* 开机音量：只给 login 槽位用，与 06 音频的音量互不影响；试听在松手时
+                 走同一条宿主路由，听到的就是改完之后的效果。 */
+              row('boot-volume', true, [
+                R.createElement('span', { style: labelStyle },
+                  t('bootVolumeRow') + t('sep') + String(bootVolume) + '%',
+                  R.createElement('span', { style: hintStyle }, t('bootVolumeHint'))
+                ),
+                R.createElement('span', { style: { display: 'flex', alignItems: 'center', gap: '8px', flex: '0 0 auto' } },
+                  R.createElement('input', {
+                    type: 'range', min: 0, max: 100, step: 5,
+                    'aria-label': t('bootVolumeRow'),
+                    value: bootVolume,
+                    disabled: !bootAudio,
+                    onChange: (event) => setBootVolumeValue(Number(event.target.value)),
+                    onMouseUp: () => previewBootAudio(),
+                    style: { width: '140px', accentColor: enabled ? 'var(--edge-accent)' : undefined },
+                  }),
+                  R.createElement('span', { style: { ...labelStyle, minWidth: '38px', textAlign: 'right' } }, String(bootVolume) + '%')
                 )
               ]),
             ]),

@@ -131,7 +131,7 @@ lib/slots.js + lib/tone.js ─► build-sounds.js ──► sounds/*.wav (5 个)
 | 片段 | 职责 | 关键点 |
 | --- | --- | --- |
 | `00-shell-head.js` | 模块头、两个顶层 `require`（`lib/audio.js`、`lib/slots.js`） | 必须保持普通 CommonJS |
-| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 43 个字段的默认值与极性都在这一处 |
+| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 44 个字段的默认值与极性都在这一处 |
 | `11-schema-specs.js` | 两个 schemastery 拼写、`SCHEMA_SOURCE`/`SCHEMA_MODE` 诊断位 | — |
 | `12-schema-resolution.js` | 候选根扫描（`resolutionRoots` / `processSeeds` / `pushLayout`）、`hasVolatile`、`hasVolatileMarker`、`selectBuilder` 所需的候选表 | 约 80 ms 的**求值期**成本会放大启动竞态，故有 fast-path + 进程级 Symbol 缓存 |
 | `13-schema-build.js` | `selectBuilder` / `loadSchemastery` / `buildSchemaWith` / `buildSchema` / `const Config = buildSchema(true)` | **`Config` 必须在模块求值期就存在** |
@@ -215,7 +215,7 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 | # | 片段 | 装了什么 / 声明了什么 |
 | --- | --- | --- |
 | 1 | `00-shell-head.js` | 模块壳、`SHEET_MARKER`、`insertCss`、幂等闸门、`apply()` 开场、取 `theme` |
-| 2 | `10-prefs-store.js` | 偏好命名空间常量、**43 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
+| 2 | `10-prefs-store.js` | 偏好命名空间常量、**44 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
 | 3 | `11-prefs-fields.js` | 音频/余额相关的 key、URL、阈值、读取器、`previewSlot` |
 | 4 | `12-attention.js` | 三个注意力锚点、`reportAttention`、**偏好运行时状态**（`prefsLocal`、`prefsDirty`、`prefsScope`…） |
 | 5 | `13-transport.js` | 双 transport 选择、`prefsGet` / `prefsSubscribe` / `prefsEmit` / `prefsMarkSettled` |
@@ -285,7 +285,7 @@ Client 侧 `acquisition` 先找 `configForms`（0.1.7 上 legacy 服务根本不
 ### 6.2 值模型与两张表
 
 - 所有字段都是**字符串**：默认开的存 `'1'`、读 `!== '0'`；默认关的存 `'0'`、读 `=== '1'`；枚举字段存固定字面量。
-- `PREFS_KEY_TO_FIELD`（44 条映射，覆盖 43 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
+- `PREFS_KEY_TO_FIELD`（45 条映射，覆盖 44 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
 - `PREFS_FIELD_TO_LEGACY_KEY` 是它的反推（只对真有旧拼写的复合字段），用于**修复已被写坏的老存档**。
 
 ### 6.3 读路径
@@ -429,7 +429,7 @@ prefsSet(key, value)
 
 ### 8.8 音频通知（Host `20-audio*.js` + `lib/audio.js`；Client `12/32` + 设置页）
 总开关 `audioEnabled='0'`（**opt-in**，升级不会自己出声），每槽位开关默认 `'1'`，`audioVolume='100'`、`audioDebounceMs='2500'`、`audioSoundDir=''`、`audioHumanOnly='1'`、`audioDiag='0'`。
-5 个合成槽位：`boot`、`turn-start`、`turn-done`、`attention` 已接线；`turn-fail` **刻意不接线**。另有文件槽位 `login`（03 开机的开机音频，`PLAY_SLOT_IDS` 的一员）：它有自己的开关 `bootAudio`，`play(..., { ignoreMaster: true })` 绕过通知总开关，宿主路由 `POST /theme-endfield/audio/boot`，页面在首个权威 section 后调用一次（无人工决策的错误保持静音）。
+5 个合成槽位：`boot`、`turn-start`、`turn-done`、`attention` 已接线；`turn-fail` **刻意不接线**。另有文件槽位 `login`（03 开机的开机音频，`PLAY_SLOT_IDS` 的一员）：它有自己的开关 `bootAudio` 与独立音量 `bootVolume`（`play()` 对 `login` 槽位读 `bootVolume`，其余槽位读 `audioVolume`），`play(..., { ignoreMaster: true })` 绕过通知总开关，宿主路由 `POST /theme-endfield/audio/boot`，页面在首个权威 section 后调用一次（无人工决策的错误保持静音）。
 `attention` 之所以要页面观察：某些组合里 `ask_user_question` 在 profile 之外提供，`user-questions/request` 永不触发（实测计数为 0）。页面只负责「屏幕上出现了确认框」，声音的开关/音量/防抖归 Host；页面侧用 `data-approval-key` / `data-plan-review-key` / `data-question-key` 三个语义锚点（类名锚点曾误报 15+8 个组件）。
 上传：槽位白名单、PCM wav 校验、≤2.5 s、8 MB 上限、临时文件 + 原子 rename、只写插件自己的目录（「恢复内置」才安全）。
 
@@ -700,7 +700,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 6. `contour-perf` 的 8.3 ms 预算在虚拟化 runner 上会假失败，故非阻塞。
 7. `SECURITY.md` 的扫描记录早于音频特性，行号会漂移。
 8. **视频背景**：`test/video-background.test.js` 覆盖 Host 素材路由（200/206/416/404/穿越）、图层与外框同级且 `cover` 铺满、hero→B→C→B_rev→A 相位、转场期间导航的 deferred 语义、与等高线/水印的互斥、蒙版 20% 不透明度与亮度对齐；`tune-colors` 另断言蒙版关系型默认与跨模式预测。
-9. **文档漂移（重要）**：README 仍说 `test:ci` 是「减去三项」，实际只减两项；`engineering-notes.md` 里若干历史小节的字段数与分组数是当时的快照（现为 **43 字段 / 7 组 10 子节**，以 `FIELD_DEFAULTS` 与设置页实现为准）。§10.5 另有完整清单。
+9. **文档漂移（重要）**：README 仍说 `test:ci` 是「减去三项」，实际只减两项；`engineering-notes.md` 里若干历史小节的字段数与分组数是当时的快照（现为 **44 字段 / 7 组 10 子节**，以 `FIELD_DEFAULTS` 与设置页实现为准）。§10.5 另有完整清单。
 9. 在本仓库直接 `require('./index.js')` 时 `Config === undefined`（仓库里没有 node_modules，schemastery 不可达）——这是**预期**的降级路径，不是 bug；真实安装环境里它由宿主的 schemastery 构建。
 10. 少量注释带旧函数名：`src/client/15-palette.js` 末尾仍写着 `syncPalette()`，实际机制已改为 `20-contour.js` 在 `body` 上的属性 MutationObserver + `contourRefresh(false)`——读注释时不要去找不存在的函数。
 11. **profile 的 `cordis.patch.yml` 不是仓库文件**：它在运行时被 DSH 读取并热重载，改它等于重启 Host、会杀掉正在跑的会话；而格式错误会让 Host 启动即 fatal（DSH 会把坏文件隔离成 `cordis.patch.yml.bak-*` 再写一份最小的）。改这种文件前先本地解析校验。
@@ -749,7 +749,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | **预测 / predict** | 从当前模式的档案推另一模式的同一角色；只写 auto 槽，翻转模式时读缓存 |
 | **预设 / preset** | `tintPresets` 里的一条命名快照：两套档案 + 装饰强度；套用即写回档案 |
 | **活动预设** | 当前档案与某预设逐值相等时推导出的名字；手调后立即变「自定义」 |
-| **开机音频 / login** | 03 开机的独立开关（独立分组，平行于背景）：页面加载后播放一次 `sounds/login.wav`；不随通知总开关、与任何背景方案无关，页面加载最多一次 |
+| **开机音频 / login** | 03 开机的独立开关（独立分组，平行于背景）：页面加载后播放一次 `sounds/login.wav`（已 +15 dB）；自带开关、独立音量 `bootVolume` 与试听；不随通知总开关、与任何背景方案无关，页面加载最多一次 |
 | **背景底色 / backdrop** | `body[data-endfield-backdrop]`：页面最底层的纯色；与等高线层、纸底令牌各自独立，挡住它的不透明填充会被清掉 |
 | **原生形态 / native approval** | `body[data-endfield-approval='native']`：审批弹窗回到 DSH 自己的形状，颜色仍归主题 |
 | **落款** | 雷霆大字下方那行萨卡兹字形 |

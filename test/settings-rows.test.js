@@ -147,6 +147,32 @@ try { tree = rendered() } catch (e) { fail('settings render threw: ' + e.message
 pass('settings panel rendered without throwing')
 
 const nodes = walk(tree)
+/* --- 开机音量滑块：独立字段、0–100、只写 bootVolume ---
+   The slider is the only user-facing control for the login voice level, and its
+   whole point is that it does NOT share the notification volume. */
+const bootVolumeRow = nodes.find((n) => n.props && n.props.key === 'boot-volume')
+if (!bootVolumeRow) {
+  fail('boot-volume row is missing from the panel')
+} else {
+  const range = walk(bootVolumeRow).find((n) => n.type === 'input' && n.props && n.props.type === 'range')
+  if (!range) fail('boot-volume row has no range slider')
+  else if (range.props.min !== 0 || range.props.max !== 100 || range.props.value !== 100) {
+    fail('boot-volume slider props wrong: ' + JSON.stringify({ min: range.props.min, max: range.props.max, value: range.props.value }))
+  } else {
+    pass('开机音量 slider: 0–100, seeded from bootVolume (100%)')
+    const disabledWhenOff = range.props.disabled === true
+    if (disabledWhenOff) pass('开机音量 slider is disabled while the boot voice switch is off')
+    else fail('boot-volume slider should be disabled while bootAudio is off')
+    const audioVolumeBefore = prefStore.get('audioVolume')
+    range.props.onChange({ target: { value: '70' } })
+    if (prefStore.get('bootVolume') === '70' && prefStore.get('audioVolume') === audioVolumeBefore) {
+      pass('开机音量 slider writes bootVolume only (the notification volume is untouched)')
+    } else {
+      fail('bootVolume write wrong: ' + JSON.stringify({ bootVolume: prefStore.get('bootVolume'), audioVolume: prefStore.get('audioVolume') }))
+    }
+  }
+}
+
 const buttons = nodes.filter((n) => n.type === 'button')
 /* The rows live inside seven group containers (主题 / 背景 / 开机 / 动画 / 娱乐 / 音频 / 调整), so
    "all rows" means every div whose key is one of the thirty-four setting rows,
@@ -164,12 +190,12 @@ const buttons = nodes.filter((n) => n.type === 'button')
    credit readout) and the 11 audio rows. The count is asserted below against the
    rendered tree as well, so a row that exists in the page but not in this list
    still fails. */
-const ROW_KEYS = ['theme', 'palette', 'glass', 'radius', 'approval', 'contour', 'contour-anim', 'contour-trail', 'contour-renderer', 'contour-fps', 'contour-speed', 'contour-scroll-pause', 'scroll-anim', 'scroll-anim-level', 'watermark', 'watermark-persist', 'video', 'video-sound', 'loader', 'boot-audio', 'thunder', 'thunder-anim', 'thunder-text', 'balance-capsule', 'balance-capsule-position', 'balance-capsule-sidebar-hide', 'balance-capsule-hover-hide', 'credit-display', 'audio', 'audio-boot', 'audio-start', 'audio-done', 'audio-volume', 'audio-attention', 'audio-fail', 'audio-source', 'audio-dir', 'audio-human', 'audio-diag', 'tune-preset', 'tune-backdrop', 'tune-accent', 'tune-caret', 'tune-focus', 'tune-ink', 'tune-paper', 'tune-line', 'tune-mask', 'tune-decor', 'tune-reset']
+const ROW_KEYS = ['theme', 'palette', 'glass', 'radius', 'approval', 'contour', 'contour-anim', 'contour-trail', 'contour-renderer', 'contour-fps', 'contour-speed', 'contour-scroll-pause', 'scroll-anim', 'scroll-anim-level', 'watermark', 'watermark-persist', 'video', 'video-sound', 'loader', 'boot-audio', 'boot-volume', 'thunder', 'thunder-anim', 'thunder-text', 'balance-capsule', 'balance-capsule-position', 'balance-capsule-sidebar-hide', 'balance-capsule-hover-hide', 'credit-display', 'audio', 'audio-boot', 'audio-start', 'audio-done', 'audio-volume', 'audio-attention', 'audio-fail', 'audio-source', 'audio-dir', 'audio-human', 'audio-diag', 'tune-preset', 'tune-backdrop', 'tune-accent', 'tune-caret', 'tune-focus', 'tune-ink', 'tune-paper', 'tune-line', 'tune-mask', 'tune-decor', 'tune-reset']
 const rows = nodes.filter((n) => n.type === 'div' && n.props && ROW_KEYS.includes(n.props.key))
 const groups = (tree.children || []).filter((c) => c && c.type === 'div' && c.props && /^group-/.test(c.props.key))
 
-if (rows.length === 50) pass('panel has all 50 setting rows')
-else fail('expected 50 rows, found ' + rows.length)
+if (rows.length === 51) pass('panel has all 51 setting rows')
+else fail('expected 51 rows, found ' + rows.length)
 
 /* Count the rows the way the PAGE defines them. Since the folding subsections
    landed, a row is no longer a DIRECT child of its group container — it sits

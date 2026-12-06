@@ -54,6 +54,8 @@ const FIELD_DEFAULTS = {
   scrollAnimLevel: 'standard', // 动画强度 —— soft / standard / snappy
   watermark: '1',           // 背景水印 —— default on
   watermarkPersist: '0',    // 水印保持显示 —— default off
+  // 开机音频的独立音量（0–100）：只作用于 login 槽位，与音频通知音量互不影响。
+  bootVolume: '100',
   // 视频背景（第二种背景方案，与等高线/水印互斥）：素材由 Host 的
   // /theme-endfield/media 路由提供，页面负责 A/B/C/B_rev 的相位编排。
   video: '0',

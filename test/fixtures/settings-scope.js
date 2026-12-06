@@ -70,6 +70,7 @@ const FIELD_DEFAULTS = {
   videoSound: '1',
   loader: '0',
   bootAudio: '0',
+  bootVolume: '100',
   thunder: '0',
   thunderAnim: '0',
   /* 播报词 — blank means "use the shipped words", so the projection carries
@@ -127,6 +128,7 @@ const KEY_TO_FIELD = {
   'dsh-theme-endfield-video-sound': 'videoSound',
   'dsh-theme-endfield-loader': 'loader',
   'dsh-theme-endfield-boot-audio': 'bootAudio',
+  'dsh-theme-endfield-boot-volume': 'bootVolume',
   'dsh-theme-endfield-thunder': 'thunder',
   'dsh-theme-endfield-thunder-anim': 'thunderAnim',
   'dsh-theme-endfield-thunder-start-text': 'thunderStartText',

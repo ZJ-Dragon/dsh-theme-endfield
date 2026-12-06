@@ -696,6 +696,23 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
     const upload = runtime.saveUpload('login', fs.readFileSync(path.join(ROOT, 'sounds', 'login.wav')));
     check(upload.ok === false,
       'login is not an uploadable slot (the whitelist stays on the synthesised five)');
+    /* 独立音量：login 读 bootVolume，绝不动通知音量；通知槽位继续读音频音量。 */
+    const quiet = makeHost({ audioEnabled: '1', audioVolume: '0', bootAudio: '1', bootVolume: '100' });
+    const quietRuntime = new AudioRuntime(quiet.ctx);
+    quietRuntime.setValues(quiet.scope.get());
+    const loudLogin = quietRuntime.play('login', { force: true, ignoreMaster: true });
+    check(loudLogin.played === true,
+      'the login voice ignores a muted NOTIFICATION volume (it has its own bootVolume)');
+    const muted = makeHost({ audioEnabled: '1', audioVolume: '100', bootAudio: '1', bootVolume: '0' });
+    const mutedRuntime = new AudioRuntime(muted.ctx);
+    mutedRuntime.setValues(muted.scope.get());
+    const silentLogin = mutedRuntime.play('login', { force: true, ignoreMaster: true });
+    check(silentLogin.played === false && /volume is 0/.test(String(silentLogin.why || '')),
+      'bootVolume 0 silences the login voice even with the notification volume up');
+    const notif = mutedRuntime.play('turn-done', { force: true });
+    check(notif.played === true,
+      'notification slots keep using the shared audio volume (bootVolume does not leak)');
+
     const off = makeHost({ audioEnabled: '0', bootAudio: '0' });
     const offRuntime = new AudioRuntime(off.ctx);
     offRuntime.setValues(off.scope.get());

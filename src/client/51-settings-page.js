@@ -45,6 +45,8 @@
           /* 开机音频 — an independent page-load sound under 03 动画. */
           const [bootAudio, setBootAudio] = R.useState(isBootAudioOn())
           const [bootAudioNote, setBootAudioNote] = R.useState('')
+          /* 开机音量（独立于通知音量与视频音量）。 */
+          const [bootVolume, setBootVolume] = R.useState(readBootVolume())
           const [contourOn, setContourOn] = R.useState(isContourOn())
           const [contourAnim, setContourAnim] = R.useState(isContourAnimOn())
           const [contourTrailOn, setContourTrailOn] = R.useState(isContourTrailOn())
@@ -158,6 +160,7 @@
               setVideoSound(isVideoSoundOn())
               setLoaderOn(isLoaderOn())
               setBootAudio(isBootAudioOn())
+              setBootVolume(readBootVolume())
               setContourOn(isContourOn())
               setContourAnim(isContourAnimOn())
               setContourTrailOn(isContourTrailOn())
@@ -459,6 +462,14 @@
               if (result && result.played === false) setBootAudioNote(String(result.why || ''))
               else setBootAudioNote('')
             })
+          }
+          /* 开机音量: the host reads this field for the login slot only; the shared
+             notification volume is untouched. Preview on release so the slider
+             lets the user hear what they just set. */
+          const setBootVolumeValue = (next) => {
+            const clamped = Math.min(100, Math.max(0, Math.round(next)))
+            prefsSet(BOOT_VOLUME_KEY, String(clamped))
+            setBootVolume(clamped)
           }
           const toggleLoader = () => {
             const next = !isLoaderOn()
@@ -1298,7 +1309,7 @@
                自己的开关与宿主路由；音量仍沿用 06 音频的音量设置。 */
             R.createElement('div', { key: 'group-boot' }, [
               groupTitle('03', 'groupBoot', false),
-              row('boot-audio', true, [
+              row('boot-audio', false, [
                 R.createElement('span', { style: labelStyle },
                   t('bootAudioRow') + t('sep') + stateOf(bootAudio),
                   R.createElement('span', { style: hintStyle },
@@ -1313,6 +1324,26 @@
                     title: bootAudio ? '' : t('bootAudioNeed'),
                   }, t('preview')),
                   R.createElement('button', { type: 'button', onClick: toggleBootAudio, style: btnStyleFor(bootAudio) }, t(bootAudio ? 'bootAudioOff' : 'bootAudioOn'))
+                )
+              ]),
+              /* 开机音量：只给 login 槽位用，与 06 音频的音量互不影响；试听在松手时
+                 走同一条宿主路由，听到的就是改完之后的效果。 */
+              row('boot-volume', true, [
+                R.createElement('span', { style: labelStyle },
+                  t('bootVolumeRow') + t('sep') + String(bootVolume) + '%',
+                  R.createElement('span', { style: hintStyle }, t('bootVolumeHint'))
+                ),
+                R.createElement('span', { style: { display: 'flex', alignItems: 'center', gap: '8px', flex: '0 0 auto' } },
+                  R.createElement('input', {
+                    type: 'range', min: 0, max: 100, step: 5,
+                    'aria-label': t('bootVolumeRow'),
+                    value: bootVolume,
+                    disabled: !bootAudio,
+                    onChange: (event) => setBootVolumeValue(Number(event.target.value)),
+                    onMouseUp: () => previewBootAudio(),
+                    style: { width: '140px', accentColor: enabled ? 'var(--edge-accent)' : undefined },
+                  }),
+                  R.createElement('span', { style: { ...labelStyle, minWidth: '38px', textAlign: 'right' } }, String(bootVolume) + '%')
                 )
               ]),
             ]),

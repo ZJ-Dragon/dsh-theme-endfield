@@ -22,6 +22,7 @@
     /* 开机音频（03 动画）：its own host route, its own switch, and independent of
        the notification master — see the route in src/host/20-audio.js. */
     const BOOT_AUDIO_KEY = 'bootAudio'
+    const BOOT_VOLUME_KEY = 'bootVolume'
     const BOOT_AUDIO_URL = '/theme-endfield/audio/boot'
     const AUDIO_UPLOAD_URL = '/theme-endfield/audio/upload'
     const AUDIO_UPLOAD_LIMIT = 8 * 1024 * 1024
@@ -94,6 +95,11 @@
     }
     const readAudioSoundDir = () => prefsGet(AUDIO_SOUND_DIR_KEY) || ''
     const isBootAudioOn = () => prefsGet(BOOT_AUDIO_KEY) === '1'
+    /** The boot voice's own volume (0–100); it never reads the notification volume. */
+    const readBootVolume = () => {
+      const parsed = Number.parseInt(prefsGet(BOOT_VOLUME_KEY), 10)
+      return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 100
+    }
     /* Page-load semantics: the boot voice is attempted at most ONCE per load, and
        only after the first authoritative settings section. A later toggle-on must
        not fire it mid-session (that is why the flag is set even when the switch is

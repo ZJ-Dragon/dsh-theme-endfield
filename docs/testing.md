@@ -312,7 +312,7 @@ npm run test:scroll                   # node test/scroll-anim.test.js
 
 - **开机音频**：`login` 槽位解析到内置 `sounds/login.wav`；`slotEnabled('login')` 读 `bootAudio`；带 `ignoreMaster` 时在通知总开关关闭下仍可播放，第二次加载调用被防抖/未播完闸门拒绝；`login` 不可上传。
 
-设置侧的字段契约（43 字段 / 44 条映射 / fixture 对表，50 行 / 7 组 / 10 个折叠子节）由
+设置侧的字段契约（44 字段 / 45 条映射 / fixture 对表，51 行 / 7 组 / 10 个折叠子节）由
 `test/settings-namespace.test.js` 与 `test/settings-rows.test.js` 继续守着。
 
 ## 设置页
