@@ -234,6 +234,30 @@ async function main() {
       pass('mask sits above the footage at 20% opacity by default')
     } else fail('mask wrong: ' + JSON.stringify({ maskStyle, maskAlpha }))
 
+    /* ---------------- 3b. dark scheme = inverted footage only ---------------- */
+    const invert = await browser.evaluate(`(() => {
+      const clip = document.querySelector('[data-endfield-video-clip][data-endfield-video-on]');
+      const mask = document.querySelector('[data-endfield-video-mask]');
+      const ui = document.querySelector('.hero-head');
+      const read = () => ({
+        clip: getComputedStyle(clip).filter,
+        mask: mask === null ? null : getComputedStyle(mask).filter,
+        ui: ui === null ? null : getComputedStyle(ui).filter,
+      });
+      const light = read();
+      document.body.setAttribute('data-ds-dark-theme', '');
+      const dark = read();
+      document.body.removeAttribute('data-ds-dark-theme');
+      const back = read();
+      return { light, dark, back };
+    })()`)
+    if (invert.light.clip === 'none' && invert.dark.clip === 'invert(1)' && invert.back.clip === 'none') {
+      pass('dark scheme inverts the footage and light restores it (no reload, no playback sync)')
+    } else fail('footage does not follow the color scheme: ' + JSON.stringify(invert))
+    if (invert.dark.mask === 'none' && invert.light.mask === 'none' && invert.dark.ui === 'none') {
+      pass('the mask and the app UI are NOT inverted with the footage')
+    } else fail('inversion leaked outside the footage: ' + JSON.stringify(invert))
+
     /* ---------------- 4. hero → active: A → B → C ---------------- */
     await browser.evaluate("window.__setPhase('active')")
     await browser.sleep(120)

@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-06-video-center-col — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-06-video-dark-invert — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -770,6 +770,13 @@
         pointer-events: none;
         transform: translateZ(0);
         will-change: transform;
+      }
+      /* 深色模式 = 整帧黑白反色，和源项目一致（EndFieldLOGIN 的深色主题就是
+         #frame { filter: invert(1) }，切换时不同步播放进度）。这里只反「视频片段」：
+         应用 UI 不反、蒙版不反——蒙版本来就按当前深浅档案各自算色，再反会把
+         20% 的纱变成另一种色。filter 作用在 <video> 上，不影响外面的任何东西。 */
+      body[data-ds-dark-theme] [data-endfield-video-clip] {
+        filter: invert(1);
       }
       /* Optional bounded frost. No full-window blur, nested filters or animation. */
       body[data-endfield-glass] {
