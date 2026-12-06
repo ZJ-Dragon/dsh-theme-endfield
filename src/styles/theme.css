@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-06-video-underlay — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-06-video-center-col — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -689,6 +689,16 @@
         background: transparent !important;
       }
       [class*='_frame']:has(> [data-endfield-video])::before {
+        background: transparent !important;
+      }
+      /* 0.2.x does not only paint the frame: the layout CSS puts
+         background:bg-base ON _centerCol itself (and on the frame's bottom row).
+         With the video at z-index:-1 those fills sit ABOVE the footage, which is
+         exactly the regression where the video showed only in the sidebar.
+         Clearing them is the same contract the contour sheet relies on, made
+         explicit here because a background film must be under every surface. */
+      [class*='_frame']:has(> [data-endfield-video]) [class$='_centerCol'],
+      [class*='_frame']:has(> [data-endfield-video]) [class$='_bottomRow'] {
         background: transparent !important;
       }
       [class*='_frame']:has(> [data-endfield-video]) [class$='_centerCol'] [class$='_root'],

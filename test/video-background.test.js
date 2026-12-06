@@ -68,7 +68,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
   body{--dsw-alias-bg-base:#e8e8e2;--dsw-alias-bg-layer-1:#f2f2ec;--dsw-alias-label-primary:#101110;
     --dsw-alias-label-secondary:#4a4c48;--dsw-alias-border-l1:#d8d9d5}
   .Vid_frame{position:relative;height:100%;display:grid;grid-template-columns:220px 1fr;overflow:hidden;background:#e8e8e2}
-  .Vid_centerCol{display:flex;flex-direction:column;overflow:hidden;min-width:0}
+  .Vid_centerCol{display:flex;flex-direction:column;overflow:hidden;min-width:0;background:#e8e8e2}
   .Vid_sidebarCol{background:#f2f2ec}
   .Vid_root{position:relative;flex:1;background:#e8e8e2}
   .Vid_composerSeat{height:90px;background:#e8e8e2}
@@ -203,6 +203,14 @@ async function main() {
       && stacking.clipZ === '0' && stacking.maskZ === '2' && stacking.maskTransform !== 'none') {
       pass('video paints below ALL app content (frame stacking context + z-index -1) and the mask above the clip')
     } else fail('video stacking is not explicit: ' + JSON.stringify(stacking))
+
+    const surface = await browser.evaluate(`(() => {
+      const center = document.querySelector('.Vid_centerCol');
+      return { background: getComputedStyle(center).backgroundColor };
+    })()`)
+    if (surface.background === 'rgba(0, 0, 0, 0)' || surface.background === 'transparent') {
+      pass('the conversation column surface is cleared so the footage shows in sessions')
+    } else fail('conversation column still paints an opaque surface over the video: ' + JSON.stringify(surface))
 
     const srcs = await browser.evaluate("Array.prototype.map.call(document.querySelectorAll('[data-endfield-video-clip]'), (c) => c.getAttribute('src'))")
     const srcsOk = srcs.every((src) => src.startsWith('/theme-endfield/media/video/'))
