@@ -259,6 +259,16 @@ for (const [label, title] of [['01 主题', 'THEME'], ['02 背景', 'BACKGROUND'
 }
 if (src.includes('.endfield-settings-group-title')) pass('group-title stylesheet rule is defined')
 else fail('client.js never defines .endfield-settings-group-title — headers will use default text colour')
+/* 微调预设条：保存之外还要有「刷新预设」（用当前微调覆盖同名预设）。 */
+const presetRow = nodes.find((n) => n.props && n.props.key === 'tune-preset')
+const presetButtons = presetRow ? walk(presetRow).filter((n) => n.type === 'button') : []
+const refreshButton = presetButtons.find((b) => textOf(b).includes('刷新预设'))
+if (refreshButton) {
+  pass('tune panel offers 「刷新预设」 next to 保存微调')
+  if (refreshButton.props.disabled === true) pass('刷新预设 starts disabled until a preset is selected')
+  else fail('刷新预设 should start disabled when no preset is picked')
+} else fail('tune panel is missing the 刷新预设 button')
+
 /* Rows that must exist. 光点移动 is deliberately NOT in this list: it is described
    in the README and was asserted here, but it has never existed in client.js (git
    log -S finds no commit adding it), so the assertion tested the test rather than

@@ -87,6 +87,9 @@
           const [presetError, setPresetError] = R.useState('')
           const [presetNote, setPresetNote] = R.useState('')
           const [presetDeleteArmed, setPresetDeleteArmed] = R.useState('')
+          /* The preset the user last applied/saved. Kept after manual edits so
+             「刷新预设」 knows which name to overwrite. */
+          const [presetPicked, setPresetPicked] = R.useState('')
 
           /* 音频通知 is a HOST feature: the browser only owns its switches and
              the preview buttons. `hostState` mirrors what the host half reports
@@ -650,6 +653,7 @@
               return
             }
             setPresets(tuneReadPresets())
+            setPresetPicked(result.name)
             setPresetDialogOpen(false)
             setPresetName('')
             setPresetError('')
@@ -662,6 +666,7 @@
             setTune(readTune())
             syncTune()
             setPresets(tuneReadPresets())
+            setPresetPicked(name)
             setPresetDeleteArmed('')
             setPresetNote(t('tunePresetApplied') + t('sep') + name)
           }
@@ -673,6 +678,27 @@
             tuneDeletePreset(name)
             setPresetDeleteArmed('')
             setPresets(tuneReadPresets())
+            if (presetPicked === name) setPresetPicked('')
+          }
+          /* 刷新预设: overwrite the last-selected preset with the current archive,
+             keeping its name — apply, tweak, refresh, instead of delete + save. */
+          const presetRefreshTarget = () => (presetPicked !== '' ? presetPicked : tuneActivePreset())
+          const refreshPreset = () => {
+            const target = presetRefreshTarget()
+            if (target === '') return
+            const result = tuneRefreshPreset(target)
+            if (!result.ok) {
+              setPresets(tuneReadPresets())
+              setPresetPicked('')
+              setPresetNote(t('tunePresetRefreshMissing'))
+              return
+            }
+            setTune(readTune())
+            syncTune()
+            setPresets(tuneReadPresets())
+            setPresetPicked(result.name)
+            setPresetDeleteArmed('')
+            setPresetNote(t('tunePresetRefreshed') + t('sep') + result.name)
           }
           const presetOverlayStyle = {
             position: 'fixed', inset: 0, zIndex: 5000, display: 'flex',
@@ -1806,6 +1832,13 @@
                         tuneActivePreset() === '' ? t('tunePresetCustom') : t('tunePresetPick')),
                     ].concat(presets.map((preset) => R.createElement('option', { key: preset.name, value: preset.name }, preset.name)))),
                     R.createElement('button', { type: 'button', onClick: openPresetDialog, style: ghostBtnStyle }, t('tunePresetSave')),
+                    R.createElement('button', {
+                      type: 'button',
+                      onClick: refreshPreset,
+                      style: ghostBtnStyle,
+                      disabled: presetRefreshTarget() === '',
+                      title: presetRefreshTarget() === '' ? t('tunePresetRefreshNeed') : t('tunePresetRefreshTitle'),
+                    }, t('tunePresetRefresh')),
                     tuneActivePreset() !== ''
                       ? R.createElement('button', {
                         type: 'button',

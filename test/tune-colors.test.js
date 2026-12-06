@@ -363,6 +363,32 @@ async function main() {
     if ((await browser.evaluate("window.__exports.__tune.tuneActivePreset()")) === '') pass('套用后再手调，活动预设回到「自定义」')
     else fail('manual edit after apply should clear the active preset')
 
+    /* ---- 刷新预设：用当前微调覆盖同名预设 ---- */
+    const warmBeforeRefresh = await browser.evaluate(
+      "JSON.stringify(window.__exports.__tune.tuneReadPresets().find((p) => p.name === 'Warm'))")
+    const refresh = JSON.parse(await browser.evaluate(
+      "JSON.stringify(window.__exports.__tune.tuneRefreshPreset('暖夜'))"))
+    await browser.sleep(40)
+    const presetsAfterRefresh = JSON.parse(await browser.evaluate(
+      "JSON.stringify(window.__exports.__tune.tuneReadPresets())"))
+    const refreshed = presetsAfterRefresh.find((p) => p.name === '暖夜')
+    const warmAfterRefresh = await browser.evaluate(
+      "JSON.stringify(window.__exports.__tune.tuneReadPresets().find((p) => p.name === 'Warm'))")
+    const activeAfterRefresh = await browser.evaluate("window.__exports.__tune.tuneActivePreset()")
+    if (refresh.ok === true && refresh.name === '暖夜'
+        && refreshed !== undefined && refreshed.profiles.light.accent.hex === '#00ff00'
+        && activeAfterRefresh === '暖夜') {
+      pass('刷新预设：当前微调写回同名预设，活动预设重新识别为「暖夜」')
+    } else {
+      fail('refresh preset failed: ' + JSON.stringify({ refresh, light: refreshed && refreshed.profiles.light.accent, activeAfterRefresh }))
+    }
+    if (warmAfterRefresh === warmBeforeRefresh) pass('刷新预设不影响其它预设')
+    else fail('refresh touched another preset: ' + JSON.stringify({ before: warmBeforeRefresh, after: warmAfterRefresh }))
+    const refreshMissing = JSON.parse(await browser.evaluate(
+      "JSON.stringify(window.__exports.__tune.tuneRefreshPreset('不存在'))"))
+    if (refreshMissing.ok === false && refreshMissing.code === 'missing') pass('刷新的预设不存在时返回 missing')
+    else fail('refresh missing preset should be refused: ' + JSON.stringify(refreshMissing))
+
     const del = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.tuneDeletePreset('暖夜'))"))
     const remaining = await browser.evaluate("window.__exports.__tune.tuneReadPresets().length")
     const applyDeleted = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.tuneApplyPreset('暖夜'))"))

@@ -2405,6 +2405,28 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       prefsSet(TUNE_DECOR_KEY, String(preset.decor))
       return { ok: true, name }
     }
+    /**
+     * Overwrite the NAMED preset with the CURRENT archive/decor, keeping its name.
+     *
+     * This is the 「刷新预设」 action: apply a preset, tweak a few knobs, then write
+     * the result back under the same name instead of deleting and re-saving it.
+     * Matching is case-insensitive (preset names are unique that way), and the
+     * stored spelling of the name is preserved.
+     *
+     * @returns `{ ok: true, name }` or `{ ok: false, code: 'missing' }`.
+     */
+    const tuneRefreshPreset = (rawName) => {
+      const name = typeof rawName === 'string' ? rawName.trim() : ''
+      if (name === '') return { ok: false, code: 'missing' }
+      const list = tuneReadPresets()
+      const lower = name.toLowerCase()
+      const index = list.findIndex((entry) => entry.name.toLowerCase() === lower)
+      if (index < 0) return { ok: false, code: 'missing' }
+      const target = list[index]
+      list[index] = { name: target.name, profiles: tuneReadModel(), decor: tuneReadDecor() }
+      tunePersistPresets(list)
+      return { ok: true, name: target.name }
+    }
     const tuneDeletePreset = (name) => {
       const list = tuneReadPresets()
       const next = list.filter((entry) => entry.name !== name)
@@ -2581,7 +2603,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tuneShade, tuneWithAlpha, tuneChannels, tuneToHsl, tuneFromHsl, tuneContrast,
       tuneWrite, tuneReset, tuneResetRole, syncTune, TUNE_WRITE, TUNE_ROLES, TUNE_SCHEMES,
       TUNE_PROFILES_KEY, TUNE_DECOR_KEY, TUNE_PRESETS_KEY,
-      tuneReadPresets, tuneSavePreset, tuneApplyPreset, tuneDeletePreset, tuneActivePreset,
+      tuneReadPresets, tuneSavePreset, tuneApplyPreset, tuneDeletePreset, tuneRefreshPreset, tuneActivePreset,
       TUNE_PRESET_LIMIT, TUNE_PRESET_NAME_LIMIT,
     }
 
@@ -11531,6 +11553,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tunePresetCustom: '自定义（未保存）',
       tunePresetPick: '选择预设',
       tunePresetSave: '保存微调',
+      tunePresetRefresh: '刷新预设',
+      tunePresetRefreshed: '已刷新预设',
+      tunePresetRefreshNeed: '请先选择一个预设',
+      tunePresetRefreshTitle: '用当前微调覆盖同名预设',
+      tunePresetRefreshMissing: '预设不存在（可能已被删除）',
       tunePresetDelete: '删除',
       tunePresetDeleteConfirm: '确认删除',
       tunePresetEmpty: '还没有保存的预设',
@@ -11823,6 +11850,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tunePresetCustom: 'Custom (unsaved)',
       tunePresetPick: 'Choose a preset',
       tunePresetSave: 'Save tuning',
+      tunePresetRefresh: 'Refresh preset',
+      tunePresetRefreshed: 'Preset refreshed',
+      tunePresetRefreshNeed: 'Pick a preset first',
+      tunePresetRefreshTitle: 'Overwrite this preset with the current tuning',
+      tunePresetRefreshMissing: 'Preset no longer exists',
       tunePresetDelete: 'Delete',
       tunePresetDeleteConfirm: 'Confirm delete',
       tunePresetEmpty: 'No presets saved yet',
@@ -11968,6 +12000,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
           const [presetError, setPresetError] = R.useState('')
           const [presetNote, setPresetNote] = R.useState('')
           const [presetDeleteArmed, setPresetDeleteArmed] = R.useState('')
+          /* The preset the user last applied/saved. Kept after manual edits so
+             「刷新预设」 knows which name to overwrite. */
+          const [presetPicked, setPresetPicked] = R.useState('')
 
           /* 音频通知 is a HOST feature: the browser only owns its switches and
              the preview buttons. `hostState` mirrors what the host half reports
@@ -12531,6 +12566,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               return
             }
             setPresets(tuneReadPresets())
+            setPresetPicked(result.name)
             setPresetDialogOpen(false)
             setPresetName('')
             setPresetError('')
@@ -12543,6 +12579,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             setTune(readTune())
             syncTune()
             setPresets(tuneReadPresets())
+            setPresetPicked(name)
             setPresetDeleteArmed('')
             setPresetNote(t('tunePresetApplied') + t('sep') + name)
           }
@@ -12554,6 +12591,27 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             tuneDeletePreset(name)
             setPresetDeleteArmed('')
             setPresets(tuneReadPresets())
+            if (presetPicked === name) setPresetPicked('')
+          }
+          /* 刷新预设: overwrite the last-selected preset with the current archive,
+             keeping its name — apply, tweak, refresh, instead of delete + save. */
+          const presetRefreshTarget = () => (presetPicked !== '' ? presetPicked : tuneActivePreset())
+          const refreshPreset = () => {
+            const target = presetRefreshTarget()
+            if (target === '') return
+            const result = tuneRefreshPreset(target)
+            if (!result.ok) {
+              setPresets(tuneReadPresets())
+              setPresetPicked('')
+              setPresetNote(t('tunePresetRefreshMissing'))
+              return
+            }
+            setTune(readTune())
+            syncTune()
+            setPresets(tuneReadPresets())
+            setPresetPicked(result.name)
+            setPresetDeleteArmed('')
+            setPresetNote(t('tunePresetRefreshed') + t('sep') + result.name)
           }
           const presetOverlayStyle = {
             position: 'fixed', inset: 0, zIndex: 5000, display: 'flex',
@@ -13687,6 +13745,13 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                         tuneActivePreset() === '' ? t('tunePresetCustom') : t('tunePresetPick')),
                     ].concat(presets.map((preset) => R.createElement('option', { key: preset.name, value: preset.name }, preset.name)))),
                     R.createElement('button', { type: 'button', onClick: openPresetDialog, style: ghostBtnStyle }, t('tunePresetSave')),
+                    R.createElement('button', {
+                      type: 'button',
+                      onClick: refreshPreset,
+                      style: ghostBtnStyle,
+                      disabled: presetRefreshTarget() === '',
+                      title: presetRefreshTarget() === '' ? t('tunePresetRefreshNeed') : t('tunePresetRefreshTitle'),
+                    }, t('tunePresetRefresh')),
                     tuneActivePreset() !== ''
                       ? R.createElement('button', {
                         type: 'button',

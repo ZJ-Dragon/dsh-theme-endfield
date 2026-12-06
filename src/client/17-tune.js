@@ -568,6 +568,28 @@
       prefsSet(TUNE_DECOR_KEY, String(preset.decor))
       return { ok: true, name }
     }
+    /**
+     * Overwrite the NAMED preset with the CURRENT archive/decor, keeping its name.
+     *
+     * This is the 「刷新预设」 action: apply a preset, tweak a few knobs, then write
+     * the result back under the same name instead of deleting and re-saving it.
+     * Matching is case-insensitive (preset names are unique that way), and the
+     * stored spelling of the name is preserved.
+     *
+     * @returns `{ ok: true, name }` or `{ ok: false, code: 'missing' }`.
+     */
+    const tuneRefreshPreset = (rawName) => {
+      const name = typeof rawName === 'string' ? rawName.trim() : ''
+      if (name === '') return { ok: false, code: 'missing' }
+      const list = tuneReadPresets()
+      const lower = name.toLowerCase()
+      const index = list.findIndex((entry) => entry.name.toLowerCase() === lower)
+      if (index < 0) return { ok: false, code: 'missing' }
+      const target = list[index]
+      list[index] = { name: target.name, profiles: tuneReadModel(), decor: tuneReadDecor() }
+      tunePersistPresets(list)
+      return { ok: true, name: target.name }
+    }
     const tuneDeletePreset = (name) => {
       const list = tuneReadPresets()
       const next = list.filter((entry) => entry.name !== name)
@@ -744,6 +766,6 @@
       tuneShade, tuneWithAlpha, tuneChannels, tuneToHsl, tuneFromHsl, tuneContrast,
       tuneWrite, tuneReset, tuneResetRole, syncTune, TUNE_WRITE, TUNE_ROLES, TUNE_SCHEMES,
       TUNE_PROFILES_KEY, TUNE_DECOR_KEY, TUNE_PRESETS_KEY,
-      tuneReadPresets, tuneSavePreset, tuneApplyPreset, tuneDeletePreset, tuneActivePreset,
+      tuneReadPresets, tuneSavePreset, tuneApplyPreset, tuneDeletePreset, tuneRefreshPreset, tuneActivePreset,
       TUNE_PRESET_LIMIT, TUNE_PRESET_NAME_LIMIT,
     }

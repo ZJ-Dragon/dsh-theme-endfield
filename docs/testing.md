@@ -308,7 +308,7 @@ npm run test:scroll                   # node test/scroll-anim.test.js
 - **「搜索模型」描边**：环在圆角容器上、input 自身无 outline；直角 0px / 圆角 8px。
 
 - **预设**：保存返回 ok 且落进 `tintPresets`；快照同时含深浅两套（深色为自动预测值）；重名（含首尾空格、大小写不同）返回 `conflict`；
-  空名 `empty`、超长 `too-long`；套用后活动预设识别正确且界面同步；套用后手调立刻回到「自定义」；删除后套用返回 `missing`。
+  空名 `empty`、超长 `too-long`；套用后活动预设识别正确且界面同步；套用后手调立刻回到「自定义」；**刷新预设**用当前档案覆盖同名预设且不影响其它预设、名字不存在返回 `missing`；删除后套用返回 `missing`。
 
 - **开机音频**：`login` 槽位解析到内置 `sounds/login.wav`；`slotEnabled('login')` 读 `bootAudio`；带 `ignoreMaster` 时在通知总开关关闭下仍可播放，第二次加载调用被防抖/未播完闸门拒绝；`login` 不可上传。
 

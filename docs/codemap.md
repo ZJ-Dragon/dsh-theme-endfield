@@ -441,7 +441,7 @@ prefsSet(key, value)
 7 组：`01 主题`、`02 背景`、`03 开机`、`04 动画`、`05 娱乐`、`06 音频`、`07 调整`；10 个二级折叠子节：`contour / watermark / scroll / loader / thunder / balance / slots / sound / reserved / tune`。
 `locale` **只在服务存在时才声明**：声明了 namespace 却没有 locale face 会让 `ui-renderer` 抛 `SlotAssemblyError`——一个没有 locale 插件的组合会从「设置页是中文」变成「设置页崩溃」。没有 locale 服务时 `t` 回落 zh 字典，再回落 key 本身（宁可显示 key，也不显示空白行）。
 
-### 8.11 颜色微调（深浅双档案）与审批弹窗形态（`17-tune.js` + `41-mount-tokens.js` + 设置页 07 组）
+### 8.11 颜色微调（深浅双档案）与审批弹窗形态（预设另含「保存 / 刷新 / 套用 / 删除」四个动作：刷新 = 用当前档案覆盖同名预设，名字与顺序不变）（`17-tune.js` + `41-mount-tokens.js` + 设置页 07 组）
 开关：**一个** `tintProfiles`（JSON，两套模式各存一套角色值，`src` 记录 user/auto）+ `tintDecor` + `tintPresets`（命名快照数组）+ `approvalNative`。
 默认全是「没有意见」（空串 / `'100'` / `'100'`），升级本身不改任何像素。
 档案形状（每个角色每个模式）：
