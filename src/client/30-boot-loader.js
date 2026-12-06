@@ -403,10 +403,10 @@
            below merely pins the same intent at this call site instead of leaning
            on the overlay's internals. The plain 预览 button needs neither guard:
            runLoader() sets loaderDone the instant it starts. */
-    onPrefsSettled = () => {
+    onPrefsSettled(() => {
       if (loaderDone || loaderEl !== null) return
       if (prefsEdited.has('loader')) return
       if (!isEnabled()) return
       if (!isLoaderOn()) return
       runLoader()
-    }
+    })

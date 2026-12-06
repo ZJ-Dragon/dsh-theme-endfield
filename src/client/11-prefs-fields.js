@@ -19,6 +19,10 @@
     /* One slot at a time, raw wav body. The host caps the body at the same
        number, so this check only saves a doomed round trip; the authoritative
        limits (wav format, 2.5 s duration) live in lib/audio.js. */
+    /* 开机音频（03 动画）：its own host route, its own switch, and independent of
+       the notification master — see the route in src/host/20-audio.js. */
+    const BOOT_AUDIO_KEY = 'bootAudio'
+    const BOOT_AUDIO_URL = '/theme-endfield/audio/boot'
     const AUDIO_UPLOAD_URL = '/theme-endfield/audio/upload'
     const AUDIO_UPLOAD_LIMIT = 8 * 1024 * 1024
     /* ---------- 顶部余额胶囊 (host half owns the balance query) ----------
@@ -89,6 +93,27 @@
       return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 100
     }
     const readAudioSoundDir = () => prefsGet(AUDIO_SOUND_DIR_KEY) || ''
+    const isBootAudioOn = () => prefsGet(BOOT_AUDIO_KEY) === '1'
+    /* Page-load semantics: the boot voice is attempted at most ONCE per load, and
+       only after the first authoritative settings section. A later toggle-on must
+       not fire it mid-session (that is why the flag is set even when the switch is
+       off at that moment). Previews bypass both rules. */
+    let bootAudioTried = false
+    const playBootAudio = (preview) => {
+      if (preview !== true) {
+        if (bootAudioTried) return Promise.resolve({ played: false, why: 'already attempted this page load' })
+        bootAudioTried = true
+      }
+      if (typeof fetch !== 'function') return Promise.resolve({ played: false, why: 'no fetch' })
+      return fetch(BOOT_AUDIO_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(preview === true ? { preview: true } : {}),
+      }).then(
+        (res) => res.json().catch(() => ({ played: false, why: 'bad response' })),
+        (error) => ({ played: false, why: String(error && error.message ? error.message : error) }),
+      )
+    }
     /** Ask the host to play one slot through the real notification path. */
     const previewSlot = (slot) => {
       if (typeof fetch !== 'function') return Promise.resolve({ played: false, why: 'no fetch' })

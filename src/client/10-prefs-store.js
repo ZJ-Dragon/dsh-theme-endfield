@@ -89,6 +89,8 @@
       watermark: '1',
       watermarkPersist: '0',
       loader: '0',
+      /* 开机音频 —— 03 动画组的独立开关，默认关。 */
+      bootAudio: '0',
       thunder: '0',
       thunderAnim: '0',
       /* 播报词。空串 = 沿用内置文案（「任务开始」/「任务完成」），这样升级本身
@@ -202,6 +204,7 @@
       'dsh-theme-endfield-watermark': 'watermark',
       'dsh-theme-endfield-watermark-persist': 'watermarkPersist',
       'dsh-theme-endfield-loader': 'loader',
+      'dsh-theme-endfield-boot-audio': 'bootAudio',
       'dsh-theme-endfield-thunder': 'thunder',
       'dsh-theme-endfield-thunder-anim': 'thunderAnim',
       'dsh-theme-endfield-thunder-start-text': 'thunderStartText',

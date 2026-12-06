@@ -39,7 +39,7 @@ dsh plugin --profile web rm @zj-dragon/dsh-theme-endfield
 
 - **主题**：总开关、谷地黄／武陵青／重燃赤／浸蓝／基石蓝配色（下拉选择）、直角／圆角模式。
 - **背景**：等高线背景（默认关闭）及动态开关、`24 / 60 / 120 FPS`、速度 `1x / 2x / 4x`；可选鼠标轨迹（鼠标附近的等高线局部变形并逐渐恢复，默认关闭）；背景水印及持续显示。
-- **动画**：输出滚动动画（默认开启，强度分 `柔和 / 标准 / 轻快`）——把模型流式输出的「整段跳一大格」摊成逐帧滑动，不改动应用自己的滚动位置，因此跟随不会中断，向上滚动、读者手势与系统「减少动态效果」下都保持瞬时；启动加载动画。
+- **动画**：开机音频（默认关闭，页面加载后播放一次内置登录语音，独立于音频通知总开关）、输出滚动动画（默认开启，强度分 `柔和 / 标准 / 轻快`）——把模型流式输出的「整段跳一大格」摊成逐帧滑动，不改动应用自己的滚动位置，因此跟随不会中断，向上滚动、读者手势与系统「减少动态效果」下都保持瞬时；启动加载动画。
 - **娱乐**：雷霆大字及入场动画（播报词可改；大字下方那行萨卡兹字母跟着该句走——拉丁词显示它自己的字形，中文词用内置落款）；顶部余额胶囊（默认关闭）。
 - **音频**：启动音、任务开始／结束音、需要回应时提示，音量可调，每个槽位都能「上传 wav」直接替换并「恢复内置」；也支持自定义音效目录（默认关闭）。
 - **调整**：颜色微调——背景底色／强调色／光标／焦点环／文字墨色／纸底色／描边七个角色，各有颜色、亮度（60–140%）、不透明度三个维度，另有一个装饰强度控制水印与等高线描边；全部默认「跟随主题」，重置即交还配色。**微调按深/浅色分别存档**：在一侧调整时会自动预测另一侧并缓存，切换系统深色模式直接套用，不再重算。整套微调可以命名保存为预设（重名会被拒绝），之后在同一行的下拉里一键切换。审批弹窗可一键回到 DSH 默认样式（颜色仍跟主题）。
@@ -60,7 +60,7 @@ dsh plugin --profile web rm @zj-dragon/dsh-theme-endfield
 | 0.1.7 – 0.1.x | 同一套 Config／configForms 接缝 | 无需改动 |
 | ≤ 0.1.5 | `ctx.settings.register` + `ctx.settingsScope` | 自动回落，无需配置 |
 
-- **0.2.x / 0.1.7+**：Host `index.js` 导出一份 40 个字段全部 `.volatile()` 的 schemastery `Config`（命名空间 = 本插件 profile entry id `theme-endfield`），浏览器 `client.js` 通过 `ctx.configForms` 读写并订阅，值随 `<profile>/cordis.patch.yml` 落盘。
+- **0.2.x / 0.1.7+**：Host `index.js` 导出一份 41 个字段全部 `.volatile()` 的 schemastery `Config`（命名空间 = 本插件 profile entry id `theme-endfield`），浏览器 `client.js` 通过 `ctx.configForms` 读写并订阅，值随 `<profile>/cordis.patch.yml` 落盘。
 - **≤ 0.1.5**：回落到 `ctx.settings.register('dsh-theme-endfield', schema)` + `ctx.settingsScope`（`<dshHome>/settings.yaml`）。
 - 0.1.7 升级后旧设置需要在设置页重设一次（`settings.yaml` 已被 DSH 废弃，见 [engineering-notes.md § DSH 0.1.7-rc.1 换掉了整套 settings API](docs/engineering-notes.md#dsh-017-rc1-换掉了整套-settings-api-v110-已跟进)）。
 
@@ -160,6 +160,7 @@ screenshots.json   界面截图清单（对应 assets/ 下的 webp）
 
 - 《明日方舟：终末地》（Arknights: Endfield）的游戏名称、标识、商标、官网视觉与设计语言及相关美术素材，版权归**鹰角网络（上海鹰角网络科技有限公司，Hypergryph Network Technology）**所有。
 - 本仓库中的**部分素材**（如 `assets/` 下的界面截图，以及主题中还原的 `ENDFIELD` 字标、信号黄配色与工业编辑风版式）源自或参考上述作品及其官网，仅用于**学习、展示与非商业用途**；其权利仍归鹰角网络所有，**不在本项目的 MIT 许可证覆盖范围内**。
+- **开机音频 `sounds/login.wav`** 来自项目使用者提供的《明日方舟：终末地》登录语音素材，**不属于 MIT 覆盖范围**，也未随本项目对外授权；若你要分发或商用，请先替换或移除它。
 - **萨卡兹字形**使用社区字体 `EndfieldByButan`（作者**罗醭坦**，[lhclbt/Endfield_Font](https://github.com/lhclbt/Endfield_Font)），以 **CC BY-NC 4.0** 发布：可自由使用与二创、**不得商用**、须署名。字体随 `client.js` 内嵌分发，来源与许可见 [assets/fonts/README.md](assets/fonts/README.md)。若你要把本项目用于商业用途，请先移除该字体。
 - 本项目的原创代码（`client.js`、`index.js`、`src/`、`scripts/`、`test/` 等）以 MIT 许可证发布。
 - 若权利方认为本仓库中的任何素材使用不当，请通过 Issue 联系，我们会立即删除或替换相关内容。

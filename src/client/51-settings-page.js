@@ -39,6 +39,9 @@
           const [wmOn, setWmOn] = R.useState(isWatermarkOn())
           const [wmPersist, setWmPersist] = R.useState(isWatermarkPersistOn())
           const [loaderOn, setLoaderOn] = R.useState(isLoaderOn())
+          /* 开机音频 — an independent page-load sound under 03 动画. */
+          const [bootAudio, setBootAudio] = R.useState(isBootAudioOn())
+          const [bootAudioNote, setBootAudioNote] = R.useState('')
           const [contourOn, setContourOn] = R.useState(isContourOn())
           const [contourAnim, setContourAnim] = R.useState(isContourAnimOn())
           const [contourTrailOn, setContourTrailOn] = R.useState(isContourTrailOn())
@@ -149,6 +152,7 @@
               setWmOn(isWatermarkOn())
               setWmPersist(isWatermarkPersistOn())
               setLoaderOn(isLoaderOn())
+              setBootAudio(isBootAudioOn())
               setContourOn(isContourOn())
               setContourAnim(isContourAnimOn())
               setContourTrailOn(isContourTrailOn())
@@ -404,6 +408,20 @@
             prefsSet(WATERMARK_PERSIST_KEY, next ? '1' : '0')
             setWmPersist(next)
             syncWatermarkVisibility()
+          }
+          /* 开机音频: the switch and its 试听 button both end at the host route;
+             the preview is the same call the page makes on load, forced past the
+             debounce, so what you hear while testing is the real thing. */
+          const toggleBootAudio = () => {
+            const next = !isBootAudioOn()
+            prefsSet(BOOT_AUDIO_KEY, next ? '1' : '0')
+            setBootAudio(next)
+          }
+          const previewBootAudio = () => {
+            playBootAudio(true).then((result) => {
+              if (result && result.played === false) setBootAudioNote(String(result.why || ''))
+              else setBootAudioNote('')
+            })
           }
           const toggleLoader = () => {
             const next = !isLoaderOn()
@@ -1275,6 +1293,28 @@
                   R.createElement('button', { type: 'button', onClick: toggleLoader, style: btnStyleFor(loaderOn) }, t(loaderOn ? 'loaderOff' : 'loaderOn'))
                 )
               ]),
+              ]),
+              /* 开机音频 is a page-load sound, so it sits flat in 03 动画 rather than
+                 inside the 启动加载动画 subsection: the two are independent (the
+                 plate can be off while the login voice plays, and the voice does
+                 not need the plate). Its own switch, its own host route; the
+                 volume stays the shared audio volume. */
+              row('boot-audio', true, [
+                R.createElement('span', { style: labelStyle },
+                  t('bootAudioRow') + t('sep') + stateOf(bootAudio),
+                  R.createElement('span', { style: hintStyle },
+                    bootAudioNote !== '' ? bootAudioNote : t('bootAudioHint'))
+                ),
+                R.createElement('span', { style: { display: 'flex', gap: '8px', flex: '0 0 auto' } },
+                  R.createElement('button', {
+                    type: 'button',
+                    onClick: previewBootAudio,
+                    style: btnStyleFor(false, !bootAudio),
+                    disabled: !bootAudio,
+                    title: bootAudio ? '' : t('bootAudioNeed'),
+                  }, t('preview')),
+                  R.createElement('button', { type: 'button', onClick: toggleBootAudio, style: btnStyleFor(bootAudio) }, t(bootAudio ? 'bootAudioOff' : 'bootAudioOn'))
+                )
               ]),
             ]),
             /* --- 04 娱乐：雷霆大字（主开关 + 入场动画子开关） --- */

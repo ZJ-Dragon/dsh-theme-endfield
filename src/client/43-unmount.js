@@ -89,6 +89,16 @@
       // 顶部余额胶囊: mounts only while its own switch is on, and polls the
       // host-side balance route only while mounted.
       syncBalanceCapsule()
+      /* 开机音频（03 动画）: a page-load sound. It waits for the first
+         authoritative settings section — before that the stored switch is
+         unknown and the shipped default is OFF — and fires at most once per page
+         load. If the section settled before this mount (fast host / test seam),
+         fire on this same tick instead of never. */
+      const fireBootAudio = () => {
+        if (isEnabled() && isBootAudioOn()) playBootAudio(false)
+      }
+      onPrefsSettled(fireBootAudio)
+      if (prefsSettled()) fireBootAudio()
     }
 
     /* Live preference reconciler. The namespace scope subscription in the store

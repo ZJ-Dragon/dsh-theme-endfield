@@ -310,7 +310,9 @@ npm run test:scroll                   # node test/scroll-anim.test.js
 - **预设**：保存返回 ok 且落进 `tintPresets`；快照同时含深浅两套（深色为自动预测值）；重名（含首尾空格、大小写不同）返回 `conflict`；
   空名 `empty`、超长 `too-long`；套用后活动预设识别正确且界面同步；套用后手调立刻回到「自定义」；删除后套用返回 `missing`。
 
-设置侧的字段契约（40 字段 / 41 条映射 / fixture 对表，46 行 / 6 组 / 10 个折叠子节）由
+- **开机音频**：`login` 槽位解析到内置 `sounds/login.wav`；`slotEnabled('login')` 读 `bootAudio`；带 `ignoreMaster` 时在通知总开关关闭下仍可播放，第二次加载调用被防抖/未播完闸门拒绝；`login` 不可上传。
+
+设置侧的字段契约（41 字段 / 42 条映射 / fixture 对表，46 行 / 6 组 / 10 个折叠子节）由
 `test/settings-namespace.test.js` 与 `test/settings-rows.test.js` 继续守着。
 
 ## 设置页

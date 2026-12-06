@@ -192,6 +192,10 @@
     const prefsMarkSettled = () => {
       if (prefsSettledOnce) return
       prefsSettledOnce = true
-      if (onPrefsSettled) try { onPrefsSettled() } catch (e) { /* keep going */ }
+      for (const hook of prefsSettledHooks) {
+        try { hook() } catch (e) { /* one bad hook must not starve the others */ }
+      }
     }
+    /** Whether the one-shot settle already happened (a hook registered later still fires once). */
+    const prefsSettled = () => prefsSettledOnce
     const dbg = (...a) => { try { if (typeof console !== 'undefined' && console.warn) console.warn('[dsh-theme-endfield:prefs]', ...a) } catch (e) { /* noop */ } }

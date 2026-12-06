@@ -107,6 +107,14 @@ node scripts/build-sounds.js          # 重新生成 sounds/*.wav
 node scripts/build-sounds.js --check  # 校验生成物与定义一致
 ```
 
+## 5.2 开机音频（`login` 槽位）
+
+03 动画组里的 `bootAudio` 是**独立功能**，不属于通知槽位：
+
+- 内置文件是 `sounds/login.wav`（不是合成音，因此不在 `SLOT_IDS` 里，而属于 `PLAY_SLOT_IDS`）；上传白名单仍只有五个合成槽位。
+- 只有自己的开关：`play('login', { ignoreMaster: true })` 绕过通知总开关，但音量、防抖、"上一声未播完" 三道闸门照常生效。
+- 触发时机：页面在**首个权威 section** 落定后调用一次 `POST /theme-endfield/audio/boot`；每次页面加载最多一次，`{preview:true}` 为设置页试听。
+
 ## 6. 桥接路由（宿主提供，页面调用）
 
 | 方法 | 路径 | 作用 |

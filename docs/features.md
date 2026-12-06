@@ -8,7 +8,7 @@
 
 历史内存风格：这些开关最初存浏览器 `localStorage`。由于浏览器存储按「协议 + 主机 + 端口」的 origin 隔离，而 DSH Desktop 每次启动都在 127.0.0.1 绑定一个**随机临时端口**，端口一变 origin 就变，上次保存的设置永远读不到，表现为「重启后恢复默认」。已改用 DSH 官方的用户设置命名空间：
 
-- **DSH 0.2.0-rc.2 / 0.1.7-rc.1 及以后（当前）**：**Host 端（index.js）** 导出 schemastery `Config`，40 个字段全部 `.volatile()`——这两代都只把 volatile 字段投影成可编辑表单；命名空间就是本插件在 `cordis.patch.yml` 里那一行的 profile entry id（`theme-endfield`）。**浏览器端（client.js）** 用 `ctx.configForms.get('theme-endfield')` 读/写/订阅，值由 DSH 的设置服务写进 profile patch `<profile>/cordis.patch.yml`。另外 Host 会调用 `ctx.settings.configure({ auto: false }, ctx.fiber)` 告诉 DSH 本插件自带设置页，不要再自动生成一份。0.2 的这套接缝与 0.1.7 完全相同，本插件侧不需要改动；0.2 真正改掉的是三个**应用侧**细节（回合状态标签的类名与着色机制、右侧栏列名、插件卡片文案来源），见 [engineering-notes.md § DSH 0.2.0-rc.2](engineering-notes.md#dsh-020-rc2-上失效的三处应用侧钩子v116-已跟进)。
+- **DSH 0.2.0-rc.2 / 0.1.7-rc.1 及以后（当前）**：**Host 端（index.js）** 导出 schemastery `Config`，41 个字段全部 `.volatile()`——这两代都只把 volatile 字段投影成可编辑表单；命名空间就是本插件在 `cordis.patch.yml` 里那一行的 profile entry id（`theme-endfield`）。**浏览器端（client.js）** 用 `ctx.configForms.get('theme-endfield')` 读/写/订阅，值由 DSH 的设置服务写进 profile patch `<profile>/cordis.patch.yml`。另外 Host 会调用 `ctx.settings.configure({ auto: false }, ctx.fiber)` 告诉 DSH 本插件自带设置页，不要再自动生成一份。0.2 的这套接缝与 0.1.7 完全相同，本插件侧不需要改动；0.2 真正改掉的是三个**应用侧**细节（回合状态标签的类名与着色机制、右侧栏列名、插件卡片文案来源），见 [engineering-notes.md § DSH 0.2.0-rc.2](engineering-notes.md#dsh-020-rc2-上失效的三处应用侧钩子v116-已跟进)。
 - **≤ 0.1.5-rc.2（旧宿主，仍兼容）**：Host 通过 `ctx.settings.register('dsh-theme-endfield', schema)` 声明命名空间，由 `@deepseek-ai/dsh-settings-file` 落到 `<dshHome>/settings.yaml`；浏览器端用 `ctx.settingsScope` 的 `bind({ namespace, decode })` 读写。client 在找不到 `configForms` 时自动回落到这条路径。
 
 两代的落盘位置都由 DSH 决定（`$DSH_HOME` 或 `~/.dsh/...`），与浏览器 origin/端口无关，因此在 **dsh web（浏览器、固定/默认端口）** 和 **DSH Desktop（随机临时端口）** 两种运行方式下设置都能正确持久化——它们跑的都是 127.0.0.1 loopback 页面，DSH 会把连接解析为 `host` 持久化模式。
@@ -38,6 +38,7 @@
 | | 背景水印 | 开 | `watermark` |
 | | 水印保持显示 | 关 | `watermarkPersist` |
 | 03 动画 | 输出滚动动画 | 开 | `scrollAnim` |
+| | 开机音频 | 关 | `bootAudio` |
 | | 动画强度 | 标准 | `scrollAnimLevel` |
 | | 启动加载动画 | 关 | `loader` |
 | 04 娱乐 | 雷霆大字 | 关 | `thunder` |
@@ -195,6 +196,15 @@
 **关闭即零开销**：关掉时不留监听、不留逐帧循环，位移立即释放。
 
 回归测试见 [testing.md § 输出滚动动画](testing.md#输出滚动动画)。
+
+### 开机音频（默认关闭）
+
+页面加载完成后播放一段登录语音（内置 `sounds/login.wav`，来自用户的素材，见 README 素材归属）。
+
+- **独立开关**：在 **03 动画**组里，`bootAudio` 默认关；**不受「音频通知」总开关约束**——只想要登录语音的人不必为此打开任务通知。
+- 页面在**首个权威设置 section 到达后**请求宿主播放一次（此前开关值未知，出厂默认是关）；**每次页面加载最多一次**，之后即使再打开开关也不会中途出声。设置行的「试听」走同一条宿主路由、只是跳过防抖。
+- 音量沿用音频设置里的音量；宿主侧仍然有防抖与「上一声未播完」闸门，重复触发不会叠音。
+- 宿主路由 `POST /theme-endfield/audio/boot`（`{preview:true}` 为试听）；没有音频通知的 5 个槽位其一——`login` 是**只播音、不上传**的文件槽位，上传白名单仍是那五个合成槽位。
 
 ### 启动加载动画（默认关闭）
 

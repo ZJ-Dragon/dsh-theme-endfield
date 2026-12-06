@@ -685,11 +685,12 @@ async function main() {
        after contourScrollPause), and then the balancePosition select (inserted
        right after balanceCapsule), and then the two 防遮挡 toggle hooks
        (balanceSidebarHide + balanceHoverHide, inserted right after
-       balancePosition), so palette sits in the 21st slot — the index tracks the
-       panel's hook order, and this assertion is exactly why a silent reorder
-       must not pass. The announcement footer deliberately has no hook: it is
-       fixed decoration, not a field. */
-    const paletteSlot = hooks[20]
+       balancePosition), and then the 开机音频 pair (bootAudio + its preview note,
+       inserted right after loaderOn), so palette sits in the 23rd slot — the index
+       tracks the panel's hook order, and this assertion is exactly why a silent
+       reorder must not pass. The announcement footer deliberately has no hook: it
+       is fixed decoration, not a field. */
+    const paletteSlot = hooks[22]
     if (paletteSlot === 'wuling') {
       pass('panel hook state adopted the served palette (slot moved off its default)')
     } else {

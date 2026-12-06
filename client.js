@@ -182,6 +182,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       watermark: '1',
       watermarkPersist: '0',
       loader: '0',
+      /* 开机音频 —— 03 动画组的独立开关，默认关。 */
+      bootAudio: '0',
       thunder: '0',
       thunderAnim: '0',
       /* 播报词。空串 = 沿用内置文案（「任务开始」/「任务完成」），这样升级本身
@@ -295,6 +297,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       'dsh-theme-endfield-watermark': 'watermark',
       'dsh-theme-endfield-watermark-persist': 'watermarkPersist',
       'dsh-theme-endfield-loader': 'loader',
+      'dsh-theme-endfield-boot-audio': 'bootAudio',
       'dsh-theme-endfield-thunder': 'thunder',
       'dsh-theme-endfield-thunder-anim': 'thunderAnim',
       'dsh-theme-endfield-thunder-start-text': 'thunderStartText',
@@ -383,6 +386,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     /* One slot at a time, raw wav body. The host caps the body at the same
        number, so this check only saves a doomed round trip; the authoritative
        limits (wav format, 2.5 s duration) live in lib/audio.js. */
+    /* 开机音频（03 动画）：its own host route, its own switch, and independent of
+       the notification master — see the route in src/host/20-audio.js. */
+    const BOOT_AUDIO_KEY = 'bootAudio'
+    const BOOT_AUDIO_URL = '/theme-endfield/audio/boot'
     const AUDIO_UPLOAD_URL = '/theme-endfield/audio/upload'
     const AUDIO_UPLOAD_LIMIT = 8 * 1024 * 1024
     /* ---------- 顶部余额胶囊 (host half owns the balance query) ----------
@@ -453,6 +460,27 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 100
     }
     const readAudioSoundDir = () => prefsGet(AUDIO_SOUND_DIR_KEY) || ''
+    const isBootAudioOn = () => prefsGet(BOOT_AUDIO_KEY) === '1'
+    /* Page-load semantics: the boot voice is attempted at most ONCE per load, and
+       only after the first authoritative settings section. A later toggle-on must
+       not fire it mid-session (that is why the flag is set even when the switch is
+       off at that moment). Previews bypass both rules. */
+    let bootAudioTried = false
+    const playBootAudio = (preview) => {
+      if (preview !== true) {
+        if (bootAudioTried) return Promise.resolve({ played: false, why: 'already attempted this page load' })
+        bootAudioTried = true
+      }
+      if (typeof fetch !== 'function') return Promise.resolve({ played: false, why: 'no fetch' })
+      return fetch(BOOT_AUDIO_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(preview === true ? { preview: true } : {}),
+      }).then(
+        (res) => res.json().catch(() => ({ played: false, why: 'bad response' })),
+        (error) => ({ played: false, why: String(error && error.message ? error.message : error) }),
+      )
+    }
     /** Ask the host to play one slot through the real notification path. */
     const previewSlot = (slot) => {
       if (typeof fetch !== 'function') return Promise.resolve({ played: false, why: 'no fetch' })
@@ -578,7 +606,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
        page load, plus the one-shot hook the startup surfaces that depend on such a
        section install below. See prefsMarkSettled. */
     let prefsSettledOnce = false
-    let onPrefsSettled = null
+    /* One-shot page-load hooks, fired by prefsMarkSettled below. A LIST because
+       two independent features need that moment (the boot plate and the 开机音频),
+       and the old single slot would have made the second one silently win. */
+    const prefsSettledHooks = []
+    const onPrefsSettled = (hook) => { if (typeof hook === 'function') prefsSettledHooks.push(hook) }
     /* Whether the settings page has rendered its body, for the boot report: a
        report from a page whose settings page was never opened is expected to
        show nothing, and must not be mistaken for a failure. */
@@ -777,8 +809,12 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     const prefsMarkSettled = () => {
       if (prefsSettledOnce) return
       prefsSettledOnce = true
-      if (onPrefsSettled) try { onPrefsSettled() } catch (e) { /* keep going */ }
+      for (const hook of prefsSettledHooks) {
+        try { hook() } catch (e) { /* one bad hook must not starve the others */ }
+      }
     }
+    /** Whether the one-shot settle already happened (a hook registered later still fires once). */
+    const prefsSettled = () => prefsSettledOnce
     const dbg = (...a) => { try { if (typeof console !== 'undefined' && console.warn) console.warn('[dsh-theme-endfield:prefs]', ...a) } catch (e) { /* noop */ } }
 
     /* --- Durable write gate -----------------------------------------------
@@ -1329,7 +1365,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       prefsScopeNs = null
       prefsFieldValue = null
       prefsRawValue = null
-      onPrefsSettled = null
+      prefsSettledHooks.length = 0
       if (prefsBindTimer !== null && typeof clearTimeout === 'function') clearTimeout(prefsBindTimer)
       prefsBindTimer = null
       if (prefsRetryTimer !== null && typeof clearTimeout === 'function') clearTimeout(prefsRetryTimer)
@@ -5218,13 +5254,13 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
            below merely pins the same intent at this call site instead of leaning
            on the overlay's internals. The plain 预览 button needs neither guard:
            runLoader() sets loaderDone the instant it starts. */
-    onPrefsSettled = () => {
+    onPrefsSettled(() => {
       if (loaderDone || loaderEl !== null) return
       if (prefsEdited.has('loader')) return
       if (!isEnabled()) return
       if (!isLoaderOn()) return
       runLoader()
-    }
+    })
 
     /* ---------- 雷霆大字 (娱乐模式, default OFF) ----------
        A task-boundary announcement: when a turn starts, 「任务开始」 slams into the
@@ -10496,6 +10532,16 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       // 顶部余额胶囊: mounts only while its own switch is on, and polls the
       // host-side balance route only while mounted.
       syncBalanceCapsule()
+      /* 开机音频（03 动画）: a page-load sound. It waits for the first
+         authoritative settings section — before that the stored switch is
+         unknown and the shipped default is OFF — and fires at most once per page
+         load. If the section settled before this mount (fast host / test seam),
+         fire on this same tick instead of never. */
+      const fireBootAudio = () => {
+        if (isEnabled() && isBootAudioOn()) playBootAudio(false)
+      }
+      onPrefsSettled(fireBootAudio)
+      if (prefsSettled()) fireBootAudio()
     }
 
     /* Live preference reconciler. The namespace scope subscription in the store
@@ -10675,6 +10721,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       wmPersistHintOn: '在对话等非新建会话页面也显示水印（置于正文之下）',
       wmPersistHintOff: '仅在新建会话页显示水印',
       wmPersistNeedWm: '请先开启背景水印',
+      bootAudioRow: '开机音频',
+      bootAudioHint: '页面加载完成后播放登录语音（独立于音频通知总开关；音量沿用音频设置）',
+      bootAudioOn: '开启',
+      bootAudioOff: '关闭',
+      bootAudioNeed: '请先开启开机音频',
       loaderRow: '启动加载动画',
       loaderOn: '开启动画',
       loaderOff: '关闭动画',
@@ -10949,6 +11000,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       wmPersistHintOn: 'Also shown on conversations and other pages, behind the text',
       wmPersistHintOff: 'Shown only on the new-session screen',
       wmPersistNeedWm: 'Turn on the background wordmark first',
+      bootAudioRow: 'Boot audio',
+      bootAudioHint: 'Plays the login voice once the page has loaded (independent of the notification master switch; uses the shared audio volume)',
+      bootAudioOn: 'On',
+      bootAudioOff: 'Off',
+      bootAudioNeed: 'Turn boot audio on first',
       loaderRow: 'Boot animation',
       loaderOn: 'Turn on',
       loaderOff: 'Turn off',
@@ -11189,6 +11245,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
           const [wmOn, setWmOn] = R.useState(isWatermarkOn())
           const [wmPersist, setWmPersist] = R.useState(isWatermarkPersistOn())
           const [loaderOn, setLoaderOn] = R.useState(isLoaderOn())
+          /* 开机音频 — an independent page-load sound under 03 动画. */
+          const [bootAudio, setBootAudio] = R.useState(isBootAudioOn())
+          const [bootAudioNote, setBootAudioNote] = R.useState('')
           const [contourOn, setContourOn] = R.useState(isContourOn())
           const [contourAnim, setContourAnim] = R.useState(isContourAnimOn())
           const [contourTrailOn, setContourTrailOn] = R.useState(isContourTrailOn())
@@ -11299,6 +11358,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               setWmOn(isWatermarkOn())
               setWmPersist(isWatermarkPersistOn())
               setLoaderOn(isLoaderOn())
+              setBootAudio(isBootAudioOn())
               setContourOn(isContourOn())
               setContourAnim(isContourAnimOn())
               setContourTrailOn(isContourTrailOn())
@@ -11554,6 +11614,20 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             prefsSet(WATERMARK_PERSIST_KEY, next ? '1' : '0')
             setWmPersist(next)
             syncWatermarkVisibility()
+          }
+          /* 开机音频: the switch and its 试听 button both end at the host route;
+             the preview is the same call the page makes on load, forced past the
+             debounce, so what you hear while testing is the real thing. */
+          const toggleBootAudio = () => {
+            const next = !isBootAudioOn()
+            prefsSet(BOOT_AUDIO_KEY, next ? '1' : '0')
+            setBootAudio(next)
+          }
+          const previewBootAudio = () => {
+            playBootAudio(true).then((result) => {
+              if (result && result.played === false) setBootAudioNote(String(result.why || ''))
+              else setBootAudioNote('')
+            })
           }
           const toggleLoader = () => {
             const next = !isLoaderOn()
@@ -12425,6 +12499,28 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                   R.createElement('button', { type: 'button', onClick: toggleLoader, style: btnStyleFor(loaderOn) }, t(loaderOn ? 'loaderOff' : 'loaderOn'))
                 )
               ]),
+              ]),
+              /* 开机音频 is a page-load sound, so it sits flat in 03 动画 rather than
+                 inside the 启动加载动画 subsection: the two are independent (the
+                 plate can be off while the login voice plays, and the voice does
+                 not need the plate). Its own switch, its own host route; the
+                 volume stays the shared audio volume. */
+              row('boot-audio', true, [
+                R.createElement('span', { style: labelStyle },
+                  t('bootAudioRow') + t('sep') + stateOf(bootAudio),
+                  R.createElement('span', { style: hintStyle },
+                    bootAudioNote !== '' ? bootAudioNote : t('bootAudioHint'))
+                ),
+                R.createElement('span', { style: { display: 'flex', gap: '8px', flex: '0 0 auto' } },
+                  R.createElement('button', {
+                    type: 'button',
+                    onClick: previewBootAudio,
+                    style: btnStyleFor(false, !bootAudio),
+                    disabled: !bootAudio,
+                    title: bootAudio ? '' : t('bootAudioNeed'),
+                  }, t('preview')),
+                  R.createElement('button', { type: 'button', onClick: toggleBootAudio, style: btnStyleFor(bootAudio) }, t(bootAudio ? 'bootAudioOff' : 'bootAudioOn'))
+                )
               ]),
             ]),
             /* --- 04 娱乐：雷霆大字（主开关 + 入场动画子开关） --- */

@@ -124,6 +124,9 @@ const FIELD_DEFAULTS = {
   watermark: '1',           // 背景水印 —— default on
   watermarkPersist: '0',    // 水印保持显示 —— default off
   loader: '0',              // 启动加载动画 —— default off
+  // 开机音频（03 动画）：页面加载时播放 sounds/login.wav。独立于音频通知总开关，
+  // 有自己的开关；默认关，避免升级后突然出声。
+  bootAudio: '0',
   thunder: '0',             // 雷霆大字 —— default off
   thunderAnim: '0',         // 大字入场动画 —— default off
   /* 播报词。留空 = 用内置的「任务开始」/「任务完成」，所以这两个字段的默认值
@@ -1083,6 +1086,29 @@ function installAudio(ctx, settingsScope) {
             if (req.method === 'POST' && pathname === '/theme-endfield/audio/preview') {
               const body = await readJson(req);
               const result = playForPreview(body.slot, 'settings preview');
+              return send(res, result.played ? 200 : 409, result);
+            }
+            /* 开机音频（03 动画）。The page calls this once per load, AFTER the
+               settings section settled (before that the stored switch is unknown
+               and the shipped default is OFF, so an early call would always be
+               silent). It is the one route that deliberately IGNORES the
+               notification master switch: this sound lives under 动画 and has its
+               own toggle, and requiring "音频通知" for a login voice would make
+               the two settings fight. Volume and the still-speaking gate still
+               apply — both are user-visible knobs on the same page.
+               preview:true brings the settings 试听 button through the same path,
+               forced past the debounce like every other preview. */
+            if (req.method === 'POST' && pathname === '/theme-endfield/audio/boot') {
+              const body = await readJson(req);
+              if (!audio.slotEnabled('login')) {
+                return send(res, 409, { played: false, why: 'boot audio switch is off' });
+              }
+              const preview = body.preview === true;
+              const result = audio.play('login', {
+                force: preview,
+                ignoreMaster: true,
+                reason: preview ? 'boot audio preview' : 'page load',
+              });
               return send(res, result.played ? 200 : 409, result);
             }
             /* The page reports "a confirmation box is on screen".

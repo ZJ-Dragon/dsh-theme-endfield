@@ -111,7 +111,11 @@
        page load, plus the one-shot hook the startup surfaces that depend on such a
        section install below. See prefsMarkSettled. */
     let prefsSettledOnce = false
-    let onPrefsSettled = null
+    /* One-shot page-load hooks, fired by prefsMarkSettled below. A LIST because
+       two independent features need that moment (the boot plate and the 开机音频),
+       and the old single slot would have made the second one silently win. */
+    const prefsSettledHooks = []
+    const onPrefsSettled = (hook) => { if (typeof hook === 'function') prefsSettledHooks.push(hook) }
     /* Whether the settings page has rendered its body, for the boot report: a
        report from a page whose settings page was never opened is expected to
        show nothing, and must not be mistaken for a failure. */

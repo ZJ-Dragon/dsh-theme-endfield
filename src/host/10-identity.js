@@ -55,6 +55,9 @@ const FIELD_DEFAULTS = {
   watermark: '1',           // 背景水印 —— default on
   watermarkPersist: '0',    // 水印保持显示 —— default off
   loader: '0',              // 启动加载动画 —— default off
+  // 开机音频（03 动画）：页面加载时播放 sounds/login.wav。独立于音频通知总开关，
+  // 有自己的开关；默认关，避免升级后突然出声。
+  bootAudio: '0',
   thunder: '0',             // 雷霆大字 —— default off
   thunderAnim: '0',         // 大字入场动画 —— default off
   /* 播报词。留空 = 用内置的「任务开始」/「任务完成」，所以这两个字段的默认值

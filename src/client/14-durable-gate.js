@@ -547,7 +547,7 @@
       prefsScopeNs = null
       prefsFieldValue = null
       prefsRawValue = null
-      onPrefsSettled = null
+      prefsSettledHooks.length = 0
       if (prefsBindTimer !== null && typeof clearTimeout === 'function') clearTimeout(prefsBindTimer)
       prefsBindTimer = null
       if (prefsRetryTimer !== null && typeof clearTimeout === 'function') clearTimeout(prefsRetryTimer)

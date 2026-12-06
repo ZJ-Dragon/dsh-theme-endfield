@@ -669,6 +669,40 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
       'apply() with a 0.1.7 settings service installs the engine on the live Config (both slots off ⇒ silence)');
   }
 
+
+  /* ------------------------------------------------------------------ *
+   * 5. 开机音频 (login slot): own switch, independent of the master
+   * ------------------------------------------------------------------ */
+  {
+    const h = makeHost({ audioEnabled: '0', bootAudio: '1' });
+    const runtime = new AudioRuntime(h.ctx);
+    runtime.setValues(h.scope.get());
+    const resolved = runtime.resolve('login');
+    check(resolved !== undefined && resolved.origin === 'bundled',
+      'the login slot resolves to the bundled sounds/login.wav');
+    check(runtime.slotEnabled('login') === true,
+      'slotEnabled(login) reads the bootAudio switch');
+    const gated = runtime.play('login', { force: true });
+    check(gated.played === false && /audio disabled/.test(String(gated.why || '')),
+      'login still obeys the notification master when called like a notification');
+    const played = runtime.play('login', { force: true, ignoreMaster: true, reason: 'test' });
+    check(played.played === true,
+      'login plays with ignoreMaster while the notification master is OFF');
+    /* A real page-load call is NOT forced: the debounce and the still-speaking
+       gate both apply to it (only the settings preview forces). */
+    const again = runtime.play('login', { ignoreMaster: true });
+    check(again.played === false && /debounced|still speaking|still running/.test(String(again.why || '')),
+      'a second page-load call is refused by the debounce / still-speaking gate');
+    const upload = runtime.saveUpload('login', fs.readFileSync(path.join(ROOT, 'sounds', 'login.wav')));
+    check(upload.ok === false,
+      'login is not an uploadable slot (the whitelist stays on the synthesised five)');
+    const off = makeHost({ audioEnabled: '0', bootAudio: '0' });
+    const offRuntime = new AudioRuntime(off.ctx);
+    offRuntime.setValues(off.scope.get());
+    check(offRuntime.slotEnabled('login') === false,
+      'bootAudio off ⇒ slotEnabled(login) is false (the route refuses with 409)');
+  }
+
   console.log(failures === 0 ? '\nall audio-notification tests passed' : `\n${failures} failure(s)`);
   process.exit(failures === 0 ? 0 : 1);
 })();

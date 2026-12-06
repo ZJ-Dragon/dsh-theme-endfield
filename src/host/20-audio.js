@@ -285,6 +285,29 @@ function installAudio(ctx, settingsScope) {
               const result = playForPreview(body.slot, 'settings preview');
               return send(res, result.played ? 200 : 409, result);
             }
+            /* 开机音频（03 动画）。The page calls this once per load, AFTER the
+               settings section settled (before that the stored switch is unknown
+               and the shipped default is OFF, so an early call would always be
+               silent). It is the one route that deliberately IGNORES the
+               notification master switch: this sound lives under 动画 and has its
+               own toggle, and requiring "音频通知" for a login voice would make
+               the two settings fight. Volume and the still-speaking gate still
+               apply — both are user-visible knobs on the same page.
+               preview:true brings the settings 试听 button through the same path,
+               forced past the debounce like every other preview. */
+            if (req.method === 'POST' && pathname === '/theme-endfield/audio/boot') {
+              const body = await readJson(req);
+              if (!audio.slotEnabled('login')) {
+                return send(res, 409, { played: false, why: 'boot audio switch is off' });
+              }
+              const preview = body.preview === true;
+              const result = audio.play('login', {
+                force: preview,
+                ignoreMaster: true,
+                reason: preview ? 'boot audio preview' : 'page load',
+              });
+              return send(res, result.played ? 200 : 409, result);
+            }
             /* The page reports "a confirmation box is on screen".
 
                This route exists because the two host-side seams that would
