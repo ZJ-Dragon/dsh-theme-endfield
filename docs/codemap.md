@@ -240,7 +240,7 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 | 24 | `42-mount-tail.js` | 关闭字面量 + `syncRadiusMode/Glass/PaletteClass` |
 | 25 | `43-unmount.js` | `unmount()`、**首次挂载块**、`reconcileFromPrefs` |
 | 26 | `50-settings-copy.js` | zh/en 字典、`locale` 注册与 `t` |
-| 27 | `51-settings-page.js` | `settings.section` 注册：6 组 / 10 个二级折叠子节 |
+| 27 | `51-settings-page.js` | `settings.section` 注册：7 组 / 10 个二级折叠子节 |
 | 28 | `99-shell-tail.js` | 关闭 `apply`、`exports.name/inject/apply` |
 
 > 读码提示：`mount()` 在 #21 定义、#24 收尾、#25 调用；设置页在挂载**之后**才注册（#26），所以它能依赖所有 `isXxxOn()` 读取器。
@@ -429,7 +429,7 @@ prefsSet(key, value)
 
 ### 8.8 音频通知（Host `20-audio*.js` + `lib/audio.js`；Client `12/32` + 设置页）
 总开关 `audioEnabled='0'`（**opt-in**，升级不会自己出声），每槽位开关默认 `'1'`，`audioVolume='100'`、`audioDebounceMs='2500'`、`audioSoundDir=''`、`audioHumanOnly='1'`、`audioDiag='0'`。
-5 个合成槽位：`boot`、`turn-start`、`turn-done`、`attention` 已接线；`turn-fail` **刻意不接线**。另有文件槽位 `login`（03 动画的开机音频，`PLAY_SLOT_IDS` 的一员）：它有自己的开关 `bootAudio`，`play(..., { ignoreMaster: true })` 绕过通知总开关，宿主路由 `POST /theme-endfield/audio/boot`，页面在首个权威 section 后调用一次（无人工决策的错误保持静音）。
+5 个合成槽位：`boot`、`turn-start`、`turn-done`、`attention` 已接线；`turn-fail` **刻意不接线**。另有文件槽位 `login`（03 开机的开机音频，`PLAY_SLOT_IDS` 的一员）：它有自己的开关 `bootAudio`，`play(..., { ignoreMaster: true })` 绕过通知总开关，宿主路由 `POST /theme-endfield/audio/boot`，页面在首个权威 section 后调用一次（无人工决策的错误保持静音）。
 `attention` 之所以要页面观察：某些组合里 `ask_user_question` 在 profile 之外提供，`user-questions/request` 永不触发（实测计数为 0）。页面只负责「屏幕上出现了确认框」，声音的开关/音量/防抖归 Host；页面侧用 `data-approval-key` / `data-plan-review-key` / `data-question-key` 三个语义锚点（类名锚点曾误报 15+8 个组件）。
 上传：槽位白名单、PCM wav 校验、≤2.5 s、8 MB 上限、临时文件 + 原子 rename、只写插件自己的目录（「恢复内置」才安全）。
 
@@ -438,10 +438,10 @@ prefsSet(key, value)
 
 ### 8.10 设置页与 i18n（`50/51`）
 `slots.register('settings.section', …)`，`order: 35`，`label` 是 thunk（语言切换时导航行自动跟随）。
-6 组：`01 主题`、`02 背景`、`03 动画`、`04 娱乐`、`05 音频`、`06 调整`；10 个二级折叠子节：`contour / watermark / scroll / loader / thunder / balance / slots / sound / reserved / tune`。
+7 组：`01 主题`、`02 背景`、`03 开机`、`04 动画`、`05 娱乐`、`06 音频`、`07 调整`；10 个二级折叠子节：`contour / watermark / scroll / loader / thunder / balance / slots / sound / reserved / tune`。
 `locale` **只在服务存在时才声明**：声明了 namespace 却没有 locale face 会让 `ui-renderer` 抛 `SlotAssemblyError`——一个没有 locale 插件的组合会从「设置页是中文」变成「设置页崩溃」。没有 locale 服务时 `t` 回落 zh 字典，再回落 key 本身（宁可显示 key，也不显示空白行）。
 
-### 8.11 颜色微调（深浅双档案）与审批弹窗形态（`17-tune.js` + `41-mount-tokens.js` + 设置页 06 组）
+### 8.11 颜色微调（深浅双档案）与审批弹窗形态（`17-tune.js` + `41-mount-tokens.js` + 设置页 07 组）
 开关：**一个** `tintProfiles`（JSON，两套模式各存一套角色值，`src` 记录 user/auto）+ `tintDecor` + `tintPresets`（命名快照数组）+ `approvalNative`。
 默认全是「没有意见」（空串 / `'100'` / `'100'`），升级本身不改任何像素。
 档案形状（每个角色每个模式）：
@@ -477,7 +477,7 @@ prefsSet(key, value)
   **转场期间（B / B_rev）的页面切换先记进 `videoPending`**，转场落地到 A/C 时再补播；
   冷启动进会话直接 C；hero 冷启动直接 A。
 - 音乐相位锁定：A → `loop` 循环；B → `rest` 从头；C → `rest` 续播；B_rev → 硬切回 `loop`。
-  音量取 05 音频的音量；`videoSound='0'` 只关声音。自动播放被拦时在首次
+  音量取 06 音频的音量；`videoSound='0'` 只关声音。自动播放被拦时在首次
   `pointerdown`/`keydown` 恢复（视频本身静音，总能自动播）。
 - 蒙版：`mask` 角色（`tintProfiles` 内，八个角色之一）。颜色默认 `''`＝跟随强调色，亮度默认
   100%＝对齐主题背景亮度（`syncTune` 里按当前 `--edge-accent-rgb` 与 `--dsw-alias-bg-base` 计算），
@@ -700,7 +700,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 6. `contour-perf` 的 8.3 ms 预算在虚拟化 runner 上会假失败，故非阻塞。
 7. `SECURITY.md` 的扫描记录早于音频特性，行号会漂移。
 8. **视频背景**：`test/video-background.test.js` 覆盖 Host 素材路由（200/206/416/404/穿越）、图层与外框同级且 `cover` 铺满、hero→B→C→B_rev→A 相位、转场期间导航的 deferred 语义、与等高线/水印的互斥、蒙版 20% 不透明度与亮度对齐；`tune-colors` 另断言蒙版关系型默认与跨模式预测。
-9. **文档漂移（重要）**：README 仍说 `test:ci` 是「减去三项」，实际只减两项；`engineering-notes.md` 里若干历史小节的字段数与分组数是当时的快照（现为 **43 字段 / 6 组 10 子节**，以 `FIELD_DEFAULTS` 与设置页实现为准）。§10.5 另有完整清单。
+9. **文档漂移（重要）**：README 仍说 `test:ci` 是「减去三项」，实际只减两项；`engineering-notes.md` 里若干历史小节的字段数与分组数是当时的快照（现为 **43 字段 / 7 组 10 子节**，以 `FIELD_DEFAULTS` 与设置页实现为准）。§10.5 另有完整清单。
 9. 在本仓库直接 `require('./index.js')` 时 `Config === undefined`（仓库里没有 node_modules，schemastery 不可达）——这是**预期**的降级路径，不是 bug；真实安装环境里它由宿主的 schemastery 构建。
 10. 少量注释带旧函数名：`src/client/15-palette.js` 末尾仍写着 `syncPalette()`，实际机制已改为 `20-contour.js` 在 `body` 上的属性 MutationObserver + `contourRefresh(false)`——读注释时不要去找不存在的函数。
 11. **profile 的 `cordis.patch.yml` 不是仓库文件**：它在运行时被 DSH 读取并热重载，改它等于重启 Host、会杀掉正在跑的会话；而格式错误会让 Host 启动即 fatal（DSH 会把坏文件隔离成 `cordis.patch.yml.bak-*` 再写一份最小的）。改这种文件前先本地解析校验。
@@ -749,7 +749,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | **预测 / predict** | 从当前模式的档案推另一模式的同一角色；只写 auto 槽，翻转模式时读缓存 |
 | **预设 / preset** | `tintPresets` 里的一条命名快照：两套档案 + 装饰强度；套用即写回档案 |
 | **活动预设** | 当前档案与某预设逐值相等时推导出的名字；手调后立即变「自定义」 |
-| **开机音频 / login** | 03 动画的独立开关：页面加载后播放一次 `sounds/login.wav`；不随通知总开关，页面加载最多一次 |
+| **开机音频 / login** | 03 开机的独立开关（独立分组，平行于背景）：页面加载后播放一次 `sounds/login.wav`；不随通知总开关、与任何背景方案无关，页面加载最多一次 |
 | **背景底色 / backdrop** | `body[data-endfield-backdrop]`：页面最底层的纯色；与等高线层、纸底令牌各自独立，挡住它的不透明填充会被清掉 |
 | **原生形态 / native approval** | `body[data-endfield-approval='native']`：审批弹窗回到 DSH 自己的形状，颜色仍归主题 |
 | **落款** | 雷霆大字下方那行萨卡兹字形 |

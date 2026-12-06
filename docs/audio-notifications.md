@@ -54,7 +54,7 @@
 
 ## 4. 配置
 
-设置页 **设置 › 终末地主题设置 › 05 音频**（字段在 `dsh-theme-endfield` 命名空间；0.1.7 起持久化在 profile 的 `cordis.patch.yml`，旧版宿主回落 `<dshHome>/settings.yaml`）：
+设置页 **设置 › 终末地主题设置 › 06 音频**（字段在 `dsh-theme-endfield` 命名空间；0.1.7 起持久化在 profile 的 `cordis.patch.yml`，旧版宿主回落 `<dshHome>/settings.yaml`）：
 
 **总开关 `audioEnabled` 默认关闭**：音效是选择加入（opt-in）的功能，升级到带本功能的版本不会自己开始出声。
 总开关打开后，下面的槽位开关（默认开启）决定具体哪几种情形响。
@@ -109,7 +109,7 @@ node scripts/build-sounds.js --check  # 校验生成物与定义一致
 
 ## 5.2 开机音频（`login` 槽位）
 
-03 动画组里的 `bootAudio` 是**独立功能**，不属于通知槽位：
+03 开机组里的 `bootAudio` 是**独立功能**，不属于通知槽位：
 
 - 内置文件是 `sounds/login.wav`（不是合成音，因此不在 `SLOT_IDS` 里，而属于 `PLAY_SLOT_IDS`）；上传白名单仍只有五个合成槽位。
 - 只有自己的开关：`play('login', { ignoreMaster: true })` 绕过通知总开关，但音量、防抖、"上一声未播完" 三道闸门照常生效。

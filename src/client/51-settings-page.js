@@ -1292,9 +1292,33 @@
                 }, t(videoSound ? 'videoSoundOff' : 'videoSoundOn'))
               ]),
             ]),
-            /* --- 03 动画：输出滚动动画 + 启动加载动画 --- */
+            /* --- 03 开机：开机音频（页面加载音，独立于主题/背景/通知） ---
+               它既不是主题表面也不是背景方案：等高线、视频、水印、甚至没有任何
+               背景时都照常播放，也不受「音频通知」总开关约束。因此给它自己的组、
+               自己的开关与宿主路由；音量仍沿用 06 音频的音量设置。 */
+            R.createElement('div', { key: 'group-boot' }, [
+              groupTitle('03', 'groupBoot', false),
+              row('boot-audio', true, [
+                R.createElement('span', { style: labelStyle },
+                  t('bootAudioRow') + t('sep') + stateOf(bootAudio),
+                  R.createElement('span', { style: hintStyle },
+                    bootAudioNote !== '' ? bootAudioNote : t('bootAudioHint'))
+                ),
+                R.createElement('span', { style: { display: 'flex', gap: '8px', flex: '0 0 auto' } },
+                  R.createElement('button', {
+                    type: 'button',
+                    onClick: previewBootAudio,
+                    style: btnStyleFor(false, !bootAudio),
+                    disabled: !bootAudio,
+                    title: bootAudio ? '' : t('bootAudioNeed'),
+                  }, t('preview')),
+                  R.createElement('button', { type: 'button', onClick: toggleBootAudio, style: btnStyleFor(bootAudio) }, t(bootAudio ? 'bootAudioOff' : 'bootAudioOn'))
+                )
+              ]),
+            ]),
+            /* --- 04 动画：输出滚动动画 + 启动加载动画 --- */
             R.createElement('div', { key: 'group-anim' }, [
-              groupTitle('03', 'groupAnim', false),
+              groupTitle('04', 'groupAnim', false),
               subSection('scroll', 'subScrollAnim', stateOf(scrollAnim), [
               row('scroll-anim', false, [
                 R.createElement('span', { style: labelStyle },
@@ -1359,32 +1383,10 @@
                 )
               ]),
               ]),
-              /* 开机音频 is a page-load sound, so it sits flat in 03 动画 rather than
-                 inside the 启动加载动画 subsection: the two are independent (the
-                 plate can be off while the login voice plays, and the voice does
-                 not need the plate). Its own switch, its own host route; the
-                 volume stays the shared audio volume. */
-              row('boot-audio', true, [
-                R.createElement('span', { style: labelStyle },
-                  t('bootAudioRow') + t('sep') + stateOf(bootAudio),
-                  R.createElement('span', { style: hintStyle },
-                    bootAudioNote !== '' ? bootAudioNote : t('bootAudioHint'))
-                ),
-                R.createElement('span', { style: { display: 'flex', gap: '8px', flex: '0 0 auto' } },
-                  R.createElement('button', {
-                    type: 'button',
-                    onClick: previewBootAudio,
-                    style: btnStyleFor(false, !bootAudio),
-                    disabled: !bootAudio,
-                    title: bootAudio ? '' : t('bootAudioNeed'),
-                  }, t('preview')),
-                  R.createElement('button', { type: 'button', onClick: toggleBootAudio, style: btnStyleFor(bootAudio) }, t(bootAudio ? 'bootAudioOff' : 'bootAudioOn'))
-                )
-              ]),
             ]),
-            /* --- 04 娱乐：雷霆大字（主开关 + 入场动画子开关） --- */
+            /* --- 05 娱乐：雷霆大字（主开关 + 入场动画子开关） --- */
             R.createElement('div', { key: 'group-fun' }, [
-              groupTitle('04', 'groupFun', false),
+              groupTitle('05', 'groupFun', false),
               subSection('thunder', 'subThunder', stateOf(thunderOn), [
               row('thunder', false, [
                 R.createElement('span', { style: labelStyle },
@@ -1573,7 +1575,7 @@
                of this feature; the two reserved rows say outright that they will
                not fire yet, so a switch that does nothing cannot read as broken. */
             R.createElement('div', { key: 'group-audio' }, [
-              groupTitle('05', 'groupAudio', false),
+              groupTitle('06', 'groupAudio', false),
               subSection('slots', 'subAudioSlots', stateOf(audioOn), [
               row('audio', false, [
                 R.createElement('span', { style: labelStyle },
@@ -1746,7 +1748,7 @@
                working for every untouched role, and 重置 hands a role back to
                whichever palette is active. */
             R.createElement('div', { key: 'group-tune' }, [
-              groupTitle('06', 'groupTune', false),
+              groupTitle('07', 'groupTune', false),
               subSection('tune', 'subTune',
                 tuneSchemeLabel(tune.scheme) + (tune.customised ? ' · ' + t('tuneCustomised') : ''), [
                 row('tune-preset', false, [

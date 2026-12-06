@@ -312,7 +312,7 @@ npm run test:scroll                   # node test/scroll-anim.test.js
 
 - **开机音频**：`login` 槽位解析到内置 `sounds/login.wav`；`slotEnabled('login')` 读 `bootAudio`；带 `ignoreMaster` 时在通知总开关关闭下仍可播放，第二次加载调用被防抖/未播完闸门拒绝；`login` 不可上传。
 
-设置侧的字段契约（43 字段 / 44 条映射 / fixture 对表，50 行 / 6 组 / 10 个折叠子节）由
+设置侧的字段契约（43 字段 / 44 条映射 / fixture 对表，50 行 / 7 组 / 10 个折叠子节）由
 `test/settings-namespace.test.js` 与 `test/settings-rows.test.js` 继续守着。
 
 ## 设置页
@@ -329,7 +329,7 @@ node test/settings-locale.test.js   # 跟随语言设置（zh/en 词典对齐 + 
 
 **`settings-rows.test.js`** 不用浏览器也不用 React：以**记录型 `React` / `slots` + 假的设置 transport**（`test/fixtures/settings-scope.js`）在进程内跑一次真实 `apply()`，抓下设置面板真正的元素树。设置页是用户唯一能碰到这些开关的入口，而那里的错误（抛异常、漏 key、开关写错了 DSH 设置的字段）check.js 与画布测试都看不见。
 
-> 说明：这个插件从 **`localStorage` 迁移到了 DSH 的持久化设置服务**（见 features.md / engineering-notes.md）。因此设置类测试不再往浏览器存储里塞值，而是驱动假的 transport：除 `settings-config-forms.test.js` 之外的用例走旧世代 `ctx.settingsScope`（fixture 的 `settingsScopeStub`，在内存里扮演 `<settings.yaml>` 的命名字段节），新世代由 `configFormsStub` 扮演 `ctx.configForms`（命名空间 = profile entry id）。断言 35 行齐全且归入 5 个分组容器、key 唯一、分组标题（01 主题 / 02 背景 / 03 动画 / 04 娱乐 / 05 音频）与配色样式规则都在、配色行是一个按 `PALETTES` 顺序列出五套配色的下拉（默认选中谷地黄）、存了 `wuling` / `ember` / `abyss` / `foundation` 时选中项跟着走并标注 `#14d0d0` / `#FF3B2E` / `#7D6FFF` / `#4B93FF`、选 `valley` 一次直写 `palette=valley`（不必逐格循环）、未知配色被拒绝不落盘、图层关闭时子开关为 disabled、开启后恢复可用，雷霆大字与大字入场动画均默认为关、说明文字包含「任务开始」/「任务完成」与 3 秒、**子开关只写自己的字段而不误写主开关的**，以及点击确实写入文档里那个 DSH 设置字段。
+> 说明：这个插件从 **`localStorage` 迁移到了 DSH 的持久化设置服务**（见 features.md / engineering-notes.md）。因此设置类测试不再往浏览器存储里塞值，而是驱动假的 transport：除 `settings-config-forms.test.js` 之外的用例走旧世代 `ctx.settingsScope`（fixture 的 `settingsScopeStub`，在内存里扮演 `<settings.yaml>` 的命名字段节），新世代由 `configFormsStub` 扮演 `ctx.configForms`（命名空间 = profile entry id）。断言 35 行齐全且归入 5 个分组容器、key 唯一、分组标题（01 主题 / 02 背景 / 03 开机 / 04 动画 / 05 娱乐 / 06 音频 / 07 调整）与配色样式规则都在、配色行是一个按 `PALETTES` 顺序列出五套配色的下拉（默认选中谷地黄）、存了 `wuling` / `ember` / `abyss` / `foundation` 时选中项跟着走并标注 `#14d0d0` / `#FF3B2E` / `#7D6FFF` / `#4B93FF`、选 `valley` 一次直写 `palette=valley`（不必逐格循环）、未知配色被拒绝不落盘、图层关闭时子开关为 disabled、开启后恢复可用，雷霆大字与大字入场动画均默认为关、说明文字包含「任务开始」/「任务完成」与 3 秒、**子开关只写自己的字段而不误写主开关的**，以及点击确实写入文档里那个 DSH 设置字段。
 
 **`settings-durable-hold.test.js`**（旧世代 `settingsScope` 路径；0.1.7 上同一份写入 gate / 补写契约由 `settings-config-forms.test.js` 覆盖）用**两阶段假 `ctx.settingsScope`** 复现那条历史告警：宿主半部 `ctx.settings.register(...)` 尚未跑、命名空间还没进 Host 的 served 列表前，scope 快照是 `{ status:'unavailable', writable:true, mode:'host' }`——单看 `writable` 会照写不误却落不到盘。它先在未就绪态切「圆角 / 武陵青」，断言**没有任何 `scope.set` 出线**（旧 bug 会打 `commit … status= unavailable` 并静默丢脏）；随后模拟文档 committed、命名空间进入 served 列表、快照翻为 `status:'ready'`，断言订阅路径把两份 held 编辑**自动补写**进文档，且不会重复写两遍（replay 有 re-entrancy 护栏）。
 

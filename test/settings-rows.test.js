@@ -148,7 +148,7 @@ pass('settings panel rendered without throwing')
 
 const nodes = walk(tree)
 const buttons = nodes.filter((n) => n.type === 'button')
-/* The rows live inside six group containers (主题 / 背景 / 动画 / 娱乐 / 音频 / 调整), so
+/* The rows live inside seven group containers (主题 / 背景 / 开机 / 动画 / 娱乐 / 音频 / 调整), so
    "all rows" means every div whose key is one of the thirty-four setting rows,
    wherever it sits in the tree.
 
@@ -187,8 +187,8 @@ if (rowsInGroups.length === rows.length) {
     + rowsInGroups.map((r) => r.props.key).filter((k) => !ROW_KEYS.includes(k)).join(', '))
 }
 
-if (groups.length === 6) pass('rows are grouped into 6 sections (主题/背景/动画/娱乐/音频/调整)')
-else fail('expected 6 group containers, found ' + groups.length)
+if (groups.length === 7) pass('rows are grouped into 7 sections (主题/背景/开机/动画/娱乐/音频/调整)')
+else fail('expected 7 group containers, found ' + groups.length)
 
 /* --- 二级折叠子节：结构断言 ----------
    实现约束：body 始终渲染、仅以 hidden 收起，行不离开元素树 —— 上面的
@@ -227,7 +227,7 @@ else fail('duplicate row keys: ' + keys.join(', '))
 /* The group headers must be numbered editorial labels in the documented order,
    and the scheme-aware ink rule for them must exist in the stylesheet source. */
 const all = textOf(tree)
-for (const [label, title] of [['01 主题', 'THEME'], ['02 背景', 'BACKGROUND'], ['03 动画', 'ANIMATION'], ['04 娱乐', 'ENTERTAINMENT'], ['05 音频', 'AUDIO'], ['06 调整', 'FINE TUNE']]) {
+for (const [label, title] of [['01 主题', 'THEME'], ['02 背景', 'BACKGROUND'], ['03 开机', 'STARTUP'], ['04 动画', 'ANIMATION'], ['05 娱乐', 'ENTERTAINMENT'], ['06 音频', 'AUDIO'], ['07 调整', 'FINE TUNE']]) {
   if (all.includes(label) && all.includes(title)) pass('group header present: ' + label + ' / ' + title)
   else fail('group header missing: ' + label + ' / ' + title)
 }
