@@ -12,7 +12,7 @@
 
 ```bash
 # npm（包名带作用域，安装后 profile entry id 仍是 theme-endfield）
-dsh plugin --profile web add @zj-dragon/dsh-theme-endfield
+dsh plugin --profile web add @zenux/dsh-theme-endfield
 
 # 或者直接从仓库安装
 dsh plugin --profile web add github:ZJ-Dragon/dsh-theme-endfield
@@ -21,7 +21,7 @@ dsh plugin --profile web add github:ZJ-Dragon/dsh-theme-endfield
 重启或重新加载 `web` profile 后生效。卸载：
 
 ```bash
-dsh plugin --profile web rm @zj-dragon/dsh-theme-endfield
+dsh plugin --profile web rm @zenux/dsh-theme-endfield
 ```
 
 ### 更新插件文件时的加载时机

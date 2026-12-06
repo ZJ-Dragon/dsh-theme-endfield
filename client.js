@@ -1,5 +1,5 @@
 /**
- * @zj-dragon/dsh-theme-endfield — Edge Intelligence Theme (browser client bundle)
+ * @zenux/dsh-theme-endfield — Edge Intelligence Theme (browser client bundle)
  * 还原自《明日方舟：终末地》（Arknights: Endfield）官网的「工业编辑风」。
  * 参考：https://endfield.hypergryph.com
  *
@@ -19,10 +19,10 @@
  * 各开关行为见 docs/features.md，实现决策与实测数据见 docs/engineering-notes.md。
  *
  * 由 dsh-client-modules 以 /plugins/theme-endfield/client.js 形式加载；
- * 通过 `dsh plugin --profile web add @zj-dragon/dsh-theme-endfield` 安装挂载。
+ * 通过 `dsh plugin --profile web add @zenux/dsh-theme-endfield` 安装挂载。
  */
 window.__ModuleLoader__.load({
-	id: "@zj-dragon/dsh-theme-endfield",
+	id: "@zenux/dsh-theme-endfield",
 	factory: (require) => {
 		var module = { exports: {} };
 		var exports = module.exports;
@@ -13901,7 +13901,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     })
   }
 
-		exports.name = "@zj-dragon/dsh-theme-endfield";
+		exports.name = "@zenux/dsh-theme-endfield";
 		exports.inject = ["theme"];
 		exports.apply = apply;
 		/* The attention markers are attached by apply() itself (they are declared in

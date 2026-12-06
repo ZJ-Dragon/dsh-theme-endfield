@@ -112,4 +112,4 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "@zj-dragon/dsh-theme-endfield $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" --title "@zenux/dsh-theme-endfield $GITHUB_REF_NAME" --generate-notes

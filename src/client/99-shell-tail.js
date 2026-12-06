@@ -1,6 +1,6 @@
   }
 
-		exports.name = "@zj-dragon/dsh-theme-endfield";
+		exports.name = "@zenux/dsh-theme-endfield";
 		exports.inject = ["theme"];
 		exports.apply = apply;
 		/* The attention markers are attached by apply() itself (they are declared in

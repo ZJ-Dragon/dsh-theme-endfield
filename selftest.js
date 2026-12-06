@@ -117,7 +117,7 @@ const CASES = [
     /* The real incident: renaming the package to a scope left
        __ModuleLoader__.load's id on the old name. Nothing throws; client-modules
        just reports "loaded without registering" and the theme is absent. */
-    mutate: (s) => s.replace(/id: "@zj-dragon\/dsh-theme-endfield",/, 'id: "dsh-theme-endfield",'),
+    mutate: (s) => s.replace(/id: "@zenux\/dsh-theme-endfield",/, 'id: "dsh-theme-endfield",'),
     expect: /but package\.json name/,
   },
   /* --- palette guards. Each of the three below is a failure mode the palette

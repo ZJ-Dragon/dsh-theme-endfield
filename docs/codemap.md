@@ -33,7 +33,7 @@
 DSH profile (例：web)
 │
 ├─ cordis.patch.yml（profile 侧）   ← 由本包的 dsh.bundle.patch 注入
-│      insert: [{ id: theme-endfield, name: @zj-dragon/dsh-theme-endfield }]
+│      insert: [{ id: theme-endfield, name: @zenux/dsh-theme-endfield }]
 │      这个 id 同时是设置命名空间（SETTINGS_ENTRY = 'theme-endfield'）
 │
 ├─ Host 进程（Node）
@@ -704,7 +704,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 9. 在本仓库直接 `require('./index.js')` 时 `Config === undefined`（仓库里没有 node_modules，schemastery 不可达）——这是**预期**的降级路径，不是 bug；真实安装环境里它由宿主的 schemastery 构建。
 10. 少量注释带旧函数名：`src/client/15-palette.js` 末尾仍写着 `syncPalette()`，实际机制已改为 `20-contour.js` 在 `body` 上的属性 MutationObserver + `contourRefresh(false)`——读注释时不要去找不存在的函数。
 11. **profile 的 `cordis.patch.yml` 不是仓库文件**：它在运行时被 DSH 读取并热重载，改它等于重启 Host、会杀掉正在跑的会话；而格式错误会让 Host 启动即 fatal（DSH 会把坏文件隔离成 `cordis.patch.yml.bak-*` 再写一份最小的）。改这种文件前先本地解析校验。
-12. 分发身份有两套名字，别混：npm 包名是 `@zj-dragon/dsh-theme-endfield`，而 profile entry id 是 `theme-endfield`、旧设置命名空间是 `dsh-theme-endfield`（后者只用于 legacy 回落与 UI 键前缀）。改包名时必须同步 `cordis.patch.yml` 的 `name`——CI 的 `check-patch-yml.js` 现在从 `package.json` 读期望值，不同步会直接红。
+12. 分发身份有两套名字，别混：npm 包名是 `@zenux/dsh-theme-endfield`，而 profile entry id 是 `theme-endfield`、旧设置命名空间是 `dsh-theme-endfield`（后者只用于 legacy 回落与 UI 键前缀）。改包名时必须同步 `cordis.patch.yml` 的 `name`——CI 的 `check-patch-yml.js` 现在从 `package.json` 读期望值，不同步会直接红。
 
 ---
 

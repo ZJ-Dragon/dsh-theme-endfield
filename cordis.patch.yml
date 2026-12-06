@@ -1,12 +1,12 @@
-# @zj-dragon/dsh-theme-endfield bundle patch
+# @zenux/dsh-theme-endfield bundle patch
 #
 # This file is the `dsh.bundle.patch` layer of the package: when installed
 # through the official CLI —
 #
-#   dsh plugin --profile web add @zj-dragon/dsh-theme-endfield
+#   dsh plugin --profile web add @zenux/dsh-theme-endfield
 #
 # — the command reconciles `dsh.profile.bundles` against installed packages
-# and, seeing this declaration, appends `@zj-dragon/dsh-theme-endfield` to the
+# and, seeing this declaration, appends `@zenux/dsh-theme-endfield` to the
 # bundle stack. Profile boot then merges THIS patch (a single `insert` of the
 # plugin row) exactly like a manual cordis.patch.yml mount line. No profile file
 # edits needed — one command installs and mounts. The same row is also the
@@ -14,4 +14,4 @@
 # bundle (exports["./client"] -> client.js).
 - insert:
     - id: theme-endfield
-      name: '@zj-dragon/dsh-theme-endfield'
+      name: '@zenux/dsh-theme-endfield'
