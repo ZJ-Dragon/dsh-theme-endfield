@@ -558,7 +558,8 @@ body[data-ds-dark-theme] [data-endfield-video-clip] {
 | 审批弹窗（「等待审批」） | 上游是塞在输入区里的一张圆角描边小卡 | 重绘为**贯穿屏幕左右白条 + 上下遮罩**的居中确认框，按钮改为胶囊（拒绝=深色+✕，允许一次=信号黄+◎），见下 |
 | 完全权限确认框（「确认启用完全权限？」） | 共享 Modal 的居中圆角小卡 | 同款白条 + 上下遮罩，取消/启用胶囊按钮，见下 |
 | 工作区会话行高亮（hover / 选中） | 原生高亮零几何：每行自带 3px 透明描边框（`border-inline` + `background-clip: padding-box`），选中态只换一句 `background-color`；原生淡色下内缩读作有意设计，主题的强高亮色一刷，未上色的描边框把栏底透出来，两侧显缝（「两边颜色不是填满的」） | 在原生结构内只换颜色：`border-inline-color` 刷成同一个高亮色，高亮贴满行盒；栏内边距、滚动条槽、文字线全部保持 app 原生不动，圆角模式保留原生 12px 圆角、方角模式直角；绘制全部在行盒内、滚动容器裁剪区内，圆角不再被切；menuOpen 态一并换色，见下 |
-| 模型选择菜单「搜索模型」输入框 | 聚焦环画在`input`自己身上，而可见的输入框是它外面那层圆角容器：圆角模式下变成「圆角框里的方框」 | 环改画在圆角容器上（`:focus-within`，半径随模式），`input` 自己的环被后代选择器压掉；语义锚点是 `role="searchbox"`，上游重哈希不影响 |
+| 模型选择菜单「搜索模型」输入框 | 聚焦环画在`input`自己身上，而可见的输入框是它外面那层圆角容器：圆角模式下变成「圆角框里的方框」 | 聚焦时**不画任何环**：容器与 `input` 都不再有 outline，容器边框退回主题 line 色（v1.2.28 起，按需求取消蓝色描边；语义锚点 `role="searchbox"`，上游重哈希不影响） |
+| 输入框 / 搜索框（询问回答框、侧栏与调度的搜索、设置里的输入等同一族） | 聚焦反馈是深蓝：主题的全局键盘环、app 的 `--dsw-focus-ring-color` outline/box-shadow、以及字段容器 `:focus-within` 翻成 `state-business-primary` 的蓝色边框 | 聚焦时**不画蓝色描边**：文本输入元素去掉 outline/box-shadow、边框退回主题 line 色；`_search` / `_searchField` / `_customBlock` / `_instruction` / `_installField` 等字段容器同样清掉 outline/box-shadow 并把边框退回 line 色；容器形状/圆角/填充不动；按钮/链接/菜单项的键盘环保持不变 |
 | 审批白条 containing block 兜底 | #41 只释放了输入区座位的 `will-change`；实测 0.2.2-rc.1 里座位祖先链没有别的元凶，但「自动授权审查」的用户报告证明这类塌陷会真实发生 | 面板挂载期间对座位**及其已核实的结构层**（`[data-conversation-scroll]`、`[data-conversation-content]`、`_centerCol`、`_frame`）一并释放全部产生 containing block 的属性（transform / filter / backdrop-filter / perspective / container-type / content-visibility / contain）；附带修复：带主体（图标+名称）的审批卡类名是 `<hash>_card <hash>_withSubject`，卡片钩子从 `$=` 放宽为 `*=` 才能命中 |
 
 ### 审批弹窗：全屏白条 + 上下遮罩

@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-06-composer-borderless — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-06-input-focus-neutral — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -1109,45 +1109,55 @@
          hugging a #f2f2ec button is 1.02:1, and the !important also suppressed the
          app's own blue ring, so Tab navigation had no visible focus at all. The
          geometry (2px, offset 1px) is the theme's and stays; only the colour goes
-         back to the app's, which is what "no theme installed" looks like. */
-      :focus-visible {
+         back to the app's, which is what "no theme installed" looks like.
+         TEXT-ENTRY CONTROLS ARE EXCLUDED (see the next block): their focus
+         feedback is owned by the input rules below, and the product decision is
+         that an input/search field shows no blue stroke when focused. */
+      :focus-visible:not(input):not(textarea):not(select):not([contenteditable='true']):not([role='searchbox']):not([role='textbox']) {
         outline: 2px solid var(--edge-focus-ring, var(--edge-accent)) !important;
         outline-offset: 1px;
       }
-      /* ---------- 模型选择菜单「搜索模型」：环画在圆角容器上，不是方形的 input 上 ----------
-         The global rule above paints the ring ON the focused element. This field is
-         an <input role="searchbox"> nested inside a rounded field box (the app's
-         Input primitive: wrapper.<hash>_search > input), so the ring drew a SQUARE
-         around the inner box while the visible field is rounded — in 圆角模式 that
-         reads as a broken outline, and the menu auto-focuses this field the moment
-         it opens, so it is the first thing a user sees.
-         The fix moves the ring to the rounded box through :focus-within and drops
-         the inner one. No radius is hard-coded: the box keeps whatever radius the
-         active mode gives it (app-native --dsw-radius-md in 圆角模式, zeroed by the
-         blanket square pass in 直角模式), so the ring follows the mode with no JS
-         and no second rule.
-         Anchored on the semantic role, never a hash: '_search' is the app's own
-         field class, ':not(...Row)' keeps the wrapper AROUND the field from being
-         painted too (both carry '_search'), and the wrapper ring is drawn only when
-         the field is actually inside such a box.
-         TWO SELECTOR RULES TO KEEP IN MIND when editing this:
-           - the inner ring is suppressed by a DESCENDANT selector, not by
-             ':not(:has(...))': a :has() nested inside another :has() is an invalid
-             selector, and an invalid selector drops the whole rule silently — the
-             first draft of this fix did nothing for exactly that reason;
-           - the squared inner ring is what the report was about, so both halves
-             (suppress inner, paint box) have to be present for the fix to exist. */
-      [class*='_search']:not([class*='Row']):has([role='searchbox']):focus-within {
-        outline: 2px solid var(--edge-focus-ring, var(--edge-accent)) !important;
-        outline-offset: 1px;
+      /* ---------- 输入框 / 搜索框：聚焦不画蓝色描边 ----------
+         Input-like controls get blue focus feedback from three places in the app:
+           1) the theme's own keyboard ring above (its colour is the app's blue);
+           2) outlines/box-shadows the app draws on the input itself, coloured by
+              --dsw-focus-ring-color (falling back to
+              --dsw-alias-state-business-primary);
+           3) FIELD CONTAINERS that flip border-color to state-business-primary on
+              :focus-within — model-search, the question composer's answer block,
+              schedule/file/trajectory search fields, settings inputs.
+         The requested look is "no blue stroke on an input when it is focused".
+         The theme therefore:
+           - drops outline/box-shadow on text-entry elements and resolves their
+             --dsw-focus-ring-color to transparent, so app-drawn rings go away;
+           - keeps a neutral border on focused inputs (theme line colour) instead
+             of the blue one, so a bordered field does not jump to invisible;
+           - does the same for the field/search containers: outline and box-shadow
+             removed, border colour back to the theme's line colour. Container
+             shape, radius and fill are untouched;
+           - leaves every non-input control's keyboard ring as it was (the 2px
+             theme ring above), so buttons/links/menu items stay keyboard-visible.
+         Selectors are semantic roles plus the app's stable class SUFFIXES
+         (_search, _searchField, _customBlock, …) — never hashed CSS-module names. */
+      input, textarea, select, [contenteditable='true'], [role='searchbox'], [role='textbox'] {
+        --dsw-focus-ring-color: transparent;
       }
-      [class*='_search']:not([class*='Row']) [role='searchbox']:focus-visible {
+      :is(input, textarea, select, [contenteditable='true'], [role='searchbox'], [role='textbox']):focus,
+      :is(input, textarea, select, [contenteditable='true']):focus-visible {
         outline: none !important;
+        box-shadow: none !important;
+        border-color: var(--dsw-alias-border-l2, currentColor) !important;
       }
-      /* A searchbox with no field box around it keeps the theme's global ring
-         (2px, offset 1px) — the same ring every other element gets. The wrapper
-         case above is the one that needed fixing, and it is the only shape the
-         app ships. */
+      :is(
+        [class*='_search'], [class*='_searchField'], [class*='_zoneSearch'],
+        [class*='_customBlock'], [class*='_instruction'], [class*='_installField'],
+        [class*='_registryCustomField'], [class*='_field']
+      ):focus-within,
+      :is([class*='_editor']):focus {
+        outline: none !important;
+        box-shadow: none !important;
+        border-color: var(--dsw-alias-border-l2, transparent) !important;
+      }
       /* ---------- Hover text contrast (reference page inversion) ---------- */
       /* Note: plain buttons are excluded — their own fill/text color must survive hover
          (e.g. yellow toggle button keeps black text; white-on-dark send button stays white). */

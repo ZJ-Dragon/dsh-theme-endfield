@@ -15,7 +15,8 @@
  *   3. a scheme flip re-applies the cached side (inline vars move, token layer
  *      already carries both schemes` values);
  *   4. legacy flat fields (v1.2.11–v1.2.13) still render as both schemes;
- *   5. the approval-shape switch and the search-field ring keep working.
+ *   5. the approval-shape switch keeps working, and input/search fields focus
+ *      without the blue stroke (the product rule since v1.2.28).
  *
  * The fake `theme.overrideTokens` both RECORDS the registration and applies the
  * scheme-appropriate value to <body>, the way the app does with the real layer;
@@ -35,11 +36,20 @@ const CLIENT = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8')
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
   html,body{height:100%;margin:0}
   body{--dsw-alias-bg-base:#e8e8e2;--dsw-alias-bg-layer-1:#f2f2ec;--dsw-alias-label-primary:#101110;
-    --dsw-alias-label-secondary:#4a4c48;--dsw-alias-border-l1:#d8d9d5;--dsw-alias-border-l2:#b6b8b3}
+    --dsw-alias-label-secondary:#4a4c48;--dsw-alias-border-l1:#d8d9d5;--dsw-alias-border-l2:#b6b8b3;
+    --dsw-alias-border-l4:#d8d9d5;--dsw-alias-state-business-primary:#4b93ff;--dsw-focus-ring-color:#4b93ff}
   .XyZ_searchRow{position:relative;padding:8px}
   .XyZ_search{display:flex;padding:5px 7px;border:0 solid transparent;border-radius:8px;background:#f5f5f0}
   .XyZ_search input{border:0;background:transparent;width:200px}
   .plainfield{border:0;padding:4px}
+  /* Mimic the app's two blue focus mechanisms the theme must neutralise:
+     a field container that flips its border on :focus-within, and a control
+     that draws its ring from --dsw-focus-ring-color. */
+  .Zz_customBlock{padding:8px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:8px}
+  .Zz_customBlock:focus-within{border-color:var(--dsw-alias-state-business-primary)}
+  .Zz_searchField{padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px}
+  .Zz_searchField:focus-within{border-color:var(--dsw-alias-state-business-primary);outline:2px solid var(--dsw-alias-state-business-primary)}
+  .Zz_fieldInput{border:0;outline:none;background:transparent;width:200px}
   [data-approval-key]{display:flex;align-items:center}
   [data-approval-key] > [class*='_card']{padding:10px;background:#f5f5f0}
   .Xyz_frame{position:relative;background:#e8e8e2}
@@ -51,6 +61,8 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
     <div class="XyZ_searchRow"><div class="XyZ_search"><input id="q" role="searchbox" aria-label="搜索模型"></div></div>
   </div>
   <input id="bare" class="plainfield" role="searchbox" aria-label="bare">
+  <div data-question-key="Q1"><div class="Zz_customBlock"><textarea id="ans" class="Zz_fieldInput"></textarea></div></div>
+  <div class="Zz_searchField"><input id="fieldinput" class="Zz_fieldInput" role="searchbox" aria-label="field"></div>
   <div data-approval-key="k1"><div class="AbC123_card">approval</div></div>
   <div class="Xyz_frame"><div class="Xyz_centerCol"><div class="Xyz_root">conversation</div></div><div class="Xyz_sidebarCol">sidebar</div></div>
 </body></html>`
@@ -300,17 +312,41 @@ async function main() {
     if (themedPos === 'fixed' && themedZ === '1000') pass('默认状态下白条是 fixed / z-index 1000（主题形态未动）')
     else fail('themed approval expected fixed/1000, got ' + themedPos + '/' + themedZ)
 
-    /* ================= 9. 「搜索模型」ring ================= */
+    /* ================= 9. 输入框 / 搜索框：聚焦无蓝色描边 ================= */
+    const noline = (sel) => `(() => { const cs = getComputedStyle(document.querySelector(${JSON.stringify(sel)})); return { style: cs.outlineStyle, width: cs.outlineWidth, color: cs.outlineColor, border: cs.borderTopColor, shadow: cs.boxShadow }; })()`
+
     await browser.evaluate("document.getElementById('q').focus()")
-    const wrapperRing = await browser.evaluate("getComputedStyle(document.querySelector('.XyZ_search')).outlineWidth")
-    const inputRing = await browser.evaluate("getComputedStyle(document.getElementById('q')).outlineStyle")
-    if (wrapperRing === '2px' && inputRing === 'none') pass('「搜索模型」描边画在圆角容器上，输入框自身不画')
-    else fail('search field ring wrong: wrapper=' + wrapperRing + ' input=' + inputRing)
+    const wrapper = await browser.evaluate(noline('.XyZ_search'))
+    const searchInput = await browser.evaluate(noline('#q'))
+    if (wrapper.style === 'none' && searchInput.style === 'none') {
+      pass('「搜索模型」整组输入框不再画蓝色描边（容器与输入框都没有 outline）')
+    } else fail('search field still draws a focus ring: ' + JSON.stringify({ wrapper, searchInput }))
+
+    /* 询问功能的回答框：app 在 :focus-within 把 border 翻成 business-primary（蓝），
+       主题必须把它退回中性 line 色，同时去掉 textarea 自己的环。 */
+    await browser.evaluate("document.getElementById('ans').focus()")
+    const answerInput = await browser.evaluate(noline('#ans'))
+    const answerBlock = await browser.evaluate(noline('.Zz_customBlock'))
+    if (answerInput.style === 'none' && answerBlock.border === 'rgb(182, 184, 179)' && answerBlock.border !== 'rgb(75, 147, 255)') {
+      pass('「询问」回答框聚焦后没有蓝色描边，容器边框退回主题 line 色')
+    } else fail('question answer field still blue: ' + JSON.stringify({ answerInput, answerBlock }))
+
+    /* 其它同形搜索容器（side files / schedule / trajectory 等同一机制）。 */
+    await browser.evaluate("document.getElementById('fieldinput').focus()")
+    const otherField = await browser.evaluate(noline('.Zz_searchField'))
+    if (otherField.style === 'none' && otherField.border === 'rgb(182, 184, 179)' && otherField.shadow === 'none') {
+      pass('同形搜索容器（_searchField）：outline / 蓝色 border / box-shadow 全部清掉')
+    } else fail('similar search container still blue: ' + JSON.stringify(otherField))
     const squareRadius = await browser.evaluate("getComputedStyle(document.querySelector('.XyZ_search')).borderRadius")
     await browser.evaluate("document.body.classList.add('theme-endfield-round')")
     const roundRadius = await browser.evaluate("getComputedStyle(document.querySelector('.XyZ_search')).borderRadius")
-    if (squareRadius === '0px' && roundRadius === '8px') pass('环跟随容器圆角：直角 0px / 圆角 8px')
+    if (squareRadius === '0px' && roundRadius === '8px') pass('取消描边不影响容器圆角跟随模式：直角 0px / 圆角 8px')
     else fail('wrapper radius should follow the mode, got ' + squareRadius + '/' + roundRadius)
+
+    /* 只对输入类控件取消；按钮/链接的键盘环（issue #43）必须还在。 */
+    if (CLIENT.includes(':focus-visible:not(input):not(textarea)') && CLIENT.includes('outline: 2px solid var(--edge-focus-ring')) {
+      pass('非输入控件仍保留主题键盘环（只有输入框被排除）')
+    } else fail('the global keyboard ring for non-input controls disappeared')
 
     /* ================= 10. presets（保存 / 冲突 / 套用 / 删除） ================= */
     await boot(browser, { enabled: '1', watermark: '0' })

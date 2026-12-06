@@ -1411,3 +1411,14 @@ body[data-ds-dark-theme] [data-endfield-video-clip] {
 2. **跟随 DSH 的深浅信号**（`body[data-ds-dark-theme]`，与微调/等高线同一个观察目标），所以切换深浅时视频立刻反色，**不重载、不同步播放进度**——和源项目的行为一致。
 3. 浅色模式即恢复原素材（`filter` 规则失配），无需 JS。
 
+## 输入框聚焦：去掉蓝色描边（2026-12-06）
+
+需求：模型选择搜索框、询问（ask_user_question）回答框以及所有同类输入框，聚焦时不要蓝色描边。
+
+蓝色来自三处，必须一起处理，否则只去掉一处仍会看到蓝：
+
+1. **主题自己的全局键盘环**（`:focus-visible { outline: 2px solid var(--edge-focus-ring) }`，颜色是 app 的 deepseek 蓝 `#4176e6` / `#7aaaff`）。现在该规则排除 `input` / `textarea` / `select` / `[contenteditable]` / `role=searchbox` / `role=textbox`，输入框交给下面的专门规则；按钮、链接、菜单项的键盘环原样保留（issue #43 的可见性修复不受影响，tune-colors 里同时断言了这一点）。
+2. **app 画在输入元素自己身上的 outline / box-shadow**，颜色来自 `--dsw-focus-ring-color`（缺省回 `--dsw-alias-state-business-primary`）。主题在输入元素上把该变量解析为 `transparent`，并在聚焦时强制 `outline: none` / `box-shadow: none`，边框退回 `--dsw-alias-border-l2`，所以有边框的输入框不会「一聚焦就消失」。
+3. **字段容器在 `:focus-within` 把 border-color 翻成蓝色**（询问回答框 `.customBlock`、侧栏/调度/轨迹搜索 `.searchField` / `.zoneSearch`、设置输入 `.input` 等）。主题用语义后缀选择器（`_search` / `_searchField` / `_zoneSearch` / `_customBlock` / `_instruction` / `_installField` / `_registryCustomField` / `_field`，以及 `_editor` 的 `:focus`）统一清掉 outline / box-shadow，并把边框退回 line 色；容器形状、圆角、填充不动。
+
+测试：`tune-colors` 第 9 节用 fixture 复现上述两种 app 机制——模型搜索框、`[data-question-key]` 里的回答框与 `_searchField` 容器——断言聚焦后 outline 为 none、边框是 `--dsw-alias-border-l2` 而不是蓝，并静态断言全局键盘环仍保留给非输入控件。样式表 marker → `endfield-build/2026-12-06-input-focus-neutral`。
