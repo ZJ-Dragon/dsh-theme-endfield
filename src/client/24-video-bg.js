@@ -175,6 +175,14 @@
        The transport now only (re)starts when the PHASE changed, the sound switch
        was (re)enabled, or the element is actually paused (autoplay unlock / tab
        resume) — otherwise it just re-applies the volume. */
+    /* 开机音乐延迟：DSH 刚启动时先让「Arknights」开机语音播完（语音 1.16s），
+       视频背景音乐在页面加载后 1.2s 才允许开始。只消耗一次：第一次音乐启动被
+       推迟到 deadline 之后，之后的相位切换 / 声音开关 / 解除自动播放拦截都按原
+       逻辑即时播放（用户要求的「其他不变」）。 */
+    const VIDEO_MUSIC_STARTUP_DELAY_MS = 1200
+    const videoMusicStartupDeadline = Date.now() + VIDEO_MUSIC_STARTUP_DELAY_MS
+    let videoMusicStartupPending = true
+    let videoMusicStartupTimer = null
     let videoMusicPhase = null
     const videoSyncMusic = (force) => {
       const audio = videoEnsureAudio()
@@ -186,6 +194,22 @@
         return
       }
       const phase = videoPhase
+      /* 启动延迟：首个音乐相位在 deadline 之前只登记一个重试定时器，不播放；
+         定时器到点后清除 pending 并重新同步（此时相位可能已经变了）。 */
+      if (videoMusicStartupPending && phase !== 'idle') {
+        const wait = videoMusicStartupDeadline - Date.now()
+        if (wait > 0) {
+          if (videoMusicStartupTimer === null && typeof setTimeout === 'function') {
+            videoMusicStartupTimer = setTimeout(() => {
+              videoMusicStartupTimer = null
+              videoMusicStartupPending = false
+              videoSyncMusic()
+            }, wait)
+          }
+          return
+        }
+        videoMusicStartupPending = false
+      }
       const switched = force === true || videoMusicPhase !== phase
       if (phase === 'B') {
         audio.loop.pause()
@@ -370,6 +394,9 @@
       }
       if (videoRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(videoRaf)
       videoRaf = null
+      if (videoMusicStartupTimer !== null && typeof clearTimeout === 'function') clearTimeout(videoMusicStartupTimer)
+      videoMusicStartupTimer = null
+      videoMusicStartupPending = false
       videoResetFade()
       videoUnbindUnlock()
       if (videoEls !== null) {

@@ -90,6 +90,7 @@ async function boot(browser, values) {
     window.__audios = [];
     window.__vols = [];
     window.__seeks = [];
+    window.__audioPlays = [];
     var OrigAudio = window.Audio;
     window.Audio = function (src) {
       var a = new OrigAudio(src);
@@ -98,7 +99,7 @@ async function boot(browser, values) {
       a.__pauses = 0;
       var p = a.play.bind(a);
       var q = a.pause.bind(a);
-      a.play = function () { a.__plays++; return p(); };
+      a.play = function () { a.__plays++; window.__audioPlays.push({ src: a.__src.split('/').pop(), at: Date.now() }); return p(); };
       a.pause = function () { a.__pauses++; return q(); };
       Object.defineProperty(a, 'volume', {
         configurable: true,
@@ -131,6 +132,7 @@ async function boot(browser, values) {
       document.body.appendChild(document.createElement('span'));
     };
     window.__exports = window.__MOD__.factory(() => null);
+    window.__applyAt = Date.now();
     window.__exports.apply({
       get: function (n) {
         if (n === 'settingsScope') return window.__prefs.binder;
@@ -257,6 +259,27 @@ async function main() {
     if (invert.dark.mask === 'none' && invert.light.mask === 'none' && invert.dark.ui === 'none') {
       pass('the mask and the app UI are NOT inverted with the footage')
     } else fail('inversion leaked outside the footage: ' + JSON.stringify(invert))
+
+    /* ---------------- 3c. DSH startup: music waits 1.2s for the boot voice ---------------- */
+    {
+      const delayBrowser = await launch()
+      try {
+        await boot(delayBrowser, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' })
+        const early = await delayBrowser.evaluate("JSON.stringify(window.__audioPlays.filter((p) => p.src === 'loop.m4a'))")
+        if (early === '[]') pass('startup: no background music inside the first ~260ms (boot voice has the floor)')
+        else fail('background music started before the 1.2s startup delay elapsed: ' + early)
+        await delayBrowser.sleep(1300)
+        const plays = JSON.parse(await delayBrowser.evaluate("JSON.stringify(window.__audioPlays.filter((p) => p.src === 'loop.m4a'))"))
+        const applyAt = await delayBrowser.evaluate('window.__applyAt')
+        const firstAt = plays.length ? plays[0].at : 0
+        const delta = firstAt - applyAt
+        if (plays.length >= 1 && delta >= 1000 && delta <= 2600) {
+          pass('startup: the first music play lands ~1.2s after the page boot (Δ=' + delta + 'ms)')
+        } else fail('startup music delay wrong: ' + JSON.stringify({ plays, applyAt, delta }))
+      } finally {
+        await delayBrowser.close()
+      }
+    }
 
     /* ---------------- 4. hero → active: A → B → C ---------------- */
     await browser.evaluate("window.__setPhase('active')")
@@ -390,6 +413,8 @@ async function main() {
     const browserSwap = await launch()
     try {
       await boot(browserSwap, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' })
+      /* let the 1.2s startup hold elapse so this section measures the A→B transport */
+      await browserSwap.sleep(1250)
       await browserSwap.evaluate("window.__setPhase('active')")
       await browserSwap.sleep(180)
       const phase = await browserSwap.evaluate("window.__exports.__video.videoPhase()")

@@ -1422,3 +1422,11 @@ body[data-ds-dark-theme] [data-endfield-video-clip] {
 3. **字段容器在 `:focus-within` 把 border-color 翻成蓝色**（询问回答框 `.customBlock`、侧栏/调度/轨迹搜索 `.searchField` / `.zoneSearch`、设置输入 `.input` 等）。主题用语义后缀选择器（`_search` / `_searchField` / `_zoneSearch` / `_customBlock` / `_instruction` / `_installField` / `_registryCustomField` / `_field`，以及 `_editor` 的 `:focus`）统一清掉 outline / box-shadow，并把边框退回 line 色；容器形状、圆角、填充不动。
 
 测试：`tune-colors` 第 9 节用 fixture 复现上述两种 app 机制——模型搜索框、`[data-question-key]` 里的回答框与 `_searchField` 容器——断言聚焦后 outline 为 none、边框是 `--dsw-alias-border-l2` 而不是蓝，并静态断言全局键盘环仍保留给非输入控件。样式表 marker → `endfield-build/2026-12-06-input-focus-neutral`。
+
+## 视频背景音乐：开机延迟 1.2s（2026-12-07）
+
+需求：识别到 DSH 刚刚启动时，让视频背景音乐延迟 1.2s 再开始，其他不变。
+
+做法（`24-video-bg.js`）：模块求值时记下 `videoMusicStartupDeadline = now + 1200` 和一个一次性 `videoMusicStartupPending`。`videoSyncMusic()` 在进入任何相位分支之前检查这个 pending：deadline 之前只登记一个重试 `setTimeout` 并直接 return（此时相位可能还在变化，到点重试会按最新相位播放）；到点后清除 pending，恢复原来的即时播放路径。
+
+因此它只影响**页面加载后的第一次音乐启动**——B/C/B_rev/A 环切换、声音开关、自动播放解锁都不经过 pending，行为与之前完全一致（「其他不变」）。定时器在 `videoDestroy()` 里清理，主题关掉不会留下孤儿定时器。测试 `video-background` 用 Audio.play 时间戳断言：启动后 260ms 内 loop 未播放，首次播放发生在 apply 后 1.0–2.6s（实测 Δ≈1211ms）。
