@@ -1423,10 +1423,21 @@ body[data-ds-dark-theme] [data-endfield-video-clip] {
 
 测试：`tune-colors` 第 9 节用 fixture 复现上述两种 app 机制——模型搜索框、`[data-question-key]` 里的回答框与 `_searchField` 容器——断言聚焦后 outline 为 none、边框是 `--dsw-alias-border-l2` 而不是蓝，并静态断言全局键盘环仍保留给非输入控件。样式表 marker → `endfield-build/2026-12-06-input-focus-neutral`。
 
-## 视频背景音乐：开机延迟 1.2s（2026-12-07）
+## 视频背景音乐：插件启动延迟 1.2s（2026-12-07，2026-12-08 修正）
 
 需求：识别到 DSH 刚刚启动时，让视频背景音乐延迟 1.2s 再开始，其他不变。
 
-做法（`24-video-bg.js`）：模块求值时记下 `videoMusicStartupDeadline = now + 1200` 和一个一次性 `videoMusicStartupPending`。`videoSyncMusic()` 在进入任何相位分支之前检查这个 pending：deadline 之前只登记一个重试 `setTimeout` 并直接 return（此时相位可能还在变化，到点重试会按最新相位播放）；到点后清除 pending，恢复原来的即时播放路径。
+第一版把 deadline 记在 `24-video-bg.js` 的**模块求值**时刻，实测不生效：DSH 会先把
+client module load 进来、过一段时间才 apply/mount 插件，deadline 在挂载前就已经过去，
+音乐照常立即播放。用户的原话是「只判定插件是否刚刚启动」——所以计时起点改到
+**主题第一次真正启用后的 `syncVideo()`**（`videoArmMusicStartupDelay()` 只执行一次）。
 
-因此它只影响**页面加载后的第一次音乐启动**——B/C/B_rev/A 环切换、声音开关、自动播放解锁都不经过 pending，行为与之前完全一致（「其他不变」）。定时器在 `videoDestroy()` 里清理，主题关掉不会留下孤儿定时器。测试 `video-background` 用 Audio.play 时间戳断言：启动后 260ms 内 loop 未播放，首次播放发生在 apply 后 1.0–2.6s（实测 Δ≈1211ms）。
+机制不变：`videoSyncMusic()` 在进入任何相位分支之前检查一次性
+`videoMusicStartupPending`——deadline 之前只登记一个重试 `setTimeout` 并 return（到点
+按当时的最新相位恢复播放路径），到点后清除 pending。它只影响插件启动后的**第一次**
+音乐启动；B/C/B_rev/A 环切换、声音开关、自动播放解锁都不经过 pending，行为不变。
+`videoDestroy()` 清理定时器。
+
+测试：`video-background` 现在把「模块加载」和「apply」拆成两步，`applyDelayMs: 900`
+模拟真实 DSH 的 preload→mount 间隔；断言启动后 260ms 内 loop 未播放、首次播放发生在
+**apply 之后** 1.0–2.6s（实测 Δ≈1217ms，而不是旧实现会得到的 ~300ms）。

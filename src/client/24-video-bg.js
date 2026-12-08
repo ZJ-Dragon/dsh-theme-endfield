@@ -180,9 +180,18 @@
        推迟到 deadline 之后，之后的相位切换 / 声音开关 / 解除自动播放拦截都按原
        逻辑即时播放（用户要求的「其他不变」）。 */
     const VIDEO_MUSIC_STARTUP_DELAY_MS = 1200
-    const videoMusicStartupDeadline = Date.now() + VIDEO_MUSIC_STARTUP_DELAY_MS
-    let videoMusicStartupPending = true
+    let videoMusicStartupDeadline = 0
+    let videoMusicStartupPending = false
     let videoMusicStartupTimer = null
+    /* 「插件刚刚启动」的起点是第一次真正启用后的 sync，而不是客户端模块求值：
+       DSH 会先把 client module load 进来、过一段时间才 apply/挂载主题；拿模块求值
+       时刻计时，deadline 往往在挂载之前就已经过去，延迟等于没生效（第一版就是这样
+       失效的）。第一次 enabled 的 syncVideo() 调一次本函数，之后不再重置。 */
+    const videoArmMusicStartupDelay = () => {
+      if (videoMusicStartupDeadline !== 0) return
+      videoMusicStartupDeadline = Date.now() + VIDEO_MUSIC_STARTUP_DELAY_MS
+      videoMusicStartupPending = true
+    }
     let videoMusicPhase = null
     const videoSyncMusic = (force) => {
       const audio = videoEnsureAudio()
@@ -433,6 +442,8 @@
         videoDestroy()
         return
       }
+      /* 主题第一次在这个页面启用 = 插件刚刚启动（与客户端模块何时被 load 无关）。 */
+      videoArmMusicStartupDelay()
       installVideoObserver()
       if (!videoMount()) return
       videoApplyVolume()

@@ -483,7 +483,7 @@ prefsSet(key, value)
   100%＝对齐主题背景亮度（`syncTune` 里按当前 `--edge-accent-rgb` 与 `--dsw-alias-bg-base` 计算），
   不透明度默认 20%（`TUNE_ROLE_DEFAULTS.mask.alpha`，所有重置路径都回到 20 而不是 100）。
   结果写成 body 上的 `--edge-video-mask`，蒙版 div 直接用它。
-- 开机音乐延迟：页面加载后第一次音乐启动推迟 1.2s（让 1.16s 的「Arknights」语音先播完），只消耗一次；之后相位切换/声音开关/解锁都即时。实现是 `videoMusicStartupPending` + 一次性定时器，在 `videoSyncMusic()` 进入相位分支前 gate。\n- 深色模式只反视频片段：`body[data-ds-dark-theme] [data-endfield-video-clip] { filter: invert(1) }`（源项目就是整帧反色）。应用 UI 与蒙版都不反；切换深浅不重载、不同步播放进度。
+- 开机音乐延迟：**插件首次启用后的第一次音乐启动**推迟 1.2s（让 1.16s 的「Arknights」语音先播完），只消耗一次；之后相位切换/声音开关/解锁都即时。实现是 `videoMusicStartupPending` + 一次性定时器，在 `videoSyncMusic()` 进入相位分支前 gate；计时起点是第一次 enabled 的 `syncVideo()`，**不是**客户端模块求值（DSH 会先 load 后 mount，模块计时会让延迟在挂载前过期）。\n- 深色模式只反视频片段：`body[data-ds-dark-theme] [data-endfield-video-clip] { filter: invert(1) }`（源项目就是整帧反色）。应用 UI 与蒙版都不反；切换深浅不重载、不同步播放进度。
 - 视频层是外框 stacking context 里的 **`z-index:-1`**（外框 `isolation:isolate`、底色清透明）：画在外框底色之上、所有应用内容之下。正叠层在真实 GPU 上会被视频合成层打乱顺序（蒙版与左上角品牌图标都踩过）。
 - 视频挂载期间清掉的外壳底色不止外框：`_centerCol` 与 `_bottomRow` 在 0.2.x 布局 CSS 里也画着 `bg-base`；不清理的话负层视频会被会话列整块盖住（表现为「只有侧栏有视频」）。
 - 音乐传输必须幂等：`syncVideo()` 每次页面 mutation 都会被调用；只有相位变化 / 声音开关重新打开 / 元素确实暂停时才 seek/play，否则只重算音量；自动播放被拦时不逐 mutation 重试。

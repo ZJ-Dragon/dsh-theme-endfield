@@ -82,7 +82,8 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
   </div>
 </body></html>`
 
-async function boot(browser, values) {
+async function boot(browser, values, options) {
+  const opts = options || {}
   await browser.send('Page.navigate', { url: 'data:text/html,' + encodeURIComponent(PAGE) })
   await browser.until("document.querySelector('.Vid_root') !== null")
   await browser.evaluate('window.__ModuleLoader__={load:m=>{window.__MOD__=m}}')
@@ -117,6 +118,12 @@ async function boot(browser, values) {
     window.Audio.prototype = OrigAudio.prototype;
   })()`)
   await browser.evaluate(CLIENT)
+  /* Load the client module (factory) SEPARATELY from applying it. DSH can load
+     the module well before it mounts the plugin, and that gap is exactly what
+     broke the first version of the startup delay: the old deadline ran from
+     module evaluation, so it had already expired by mount time. `applyDelayMs`
+     reproduces the gap so the test pins the corrected origin (first enabled
+     sync / plugin start). */
   await browser.evaluate(BROWSER_SETTINGS_SCOPE_SNIPPET + `
     window.__prefs = __endfieldSettingsScope(${JSON.stringify(values || {})});
     window.__setPhase = function (phase) {
@@ -132,6 +139,10 @@ async function boot(browser, values) {
       document.body.appendChild(document.createElement('span'));
     };
     window.__exports = window.__MOD__.factory(() => null);
+    window.__moduleAt = Date.now();
+  `)
+  if (opts.applyDelayMs) await browser.sleep(opts.applyDelayMs)
+  await browser.evaluate(`
     window.__applyAt = Date.now();
     window.__exports.apply({
       get: function (n) {
@@ -264,18 +275,19 @@ async function main() {
     {
       const delayBrowser = await launch()
       try {
-        await boot(delayBrowser, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' })
+        await boot(delayBrowser, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' }, { applyDelayMs: 900 })
         const early = await delayBrowser.evaluate("JSON.stringify(window.__audioPlays.filter((p) => p.src === 'loop.m4a'))")
         if (early === '[]') pass('startup: no background music inside the first ~260ms (boot voice has the floor)')
         else fail('background music started before the 1.2s startup delay elapsed: ' + early)
         await delayBrowser.sleep(1300)
         const plays = JSON.parse(await delayBrowser.evaluate("JSON.stringify(window.__audioPlays.filter((p) => p.src === 'loop.m4a'))"))
         const applyAt = await delayBrowser.evaluate('window.__applyAt')
+        const moduleAt = await delayBrowser.evaluate('window.__moduleAt')
         const firstAt = plays.length ? plays[0].at : 0
         const delta = firstAt - applyAt
         if (plays.length >= 1 && delta >= 1000 && delta <= 2600) {
           pass('startup: the first music play lands ~1.2s after the page boot (Δ=' + delta + 'ms)')
-        } else fail('startup music delay wrong: ' + JSON.stringify({ plays, applyAt, delta }))
+        } else fail('startup music delay wrong: ' + JSON.stringify({ plays, moduleAt, applyAt, delta }))
       } finally {
         await delayBrowser.close()
       }
