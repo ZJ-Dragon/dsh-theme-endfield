@@ -175,11 +175,11 @@
        The transport now only (re)starts when the PHASE changed, the sound switch
        was (re)enabled, or the element is actually paused (autoplay unlock / tab
        resume) — otherwise it just re-applies the volume. */
-    /* 开机音乐延迟：DSH 刚启动时先让「Arknights」开机语音播完（语音 1.16s），
-       视频背景音乐在页面加载后 1.2s 才允许开始。只消耗一次：第一次音乐启动被
-       推迟到 deadline 之后，之后的相位切换 / 声音开关 / 解除自动播放拦截都按原
-       逻辑即时播放（用户要求的「其他不变」）。 */
-    const VIDEO_MUSIC_STARTUP_DELAY_MS = 1200
+    /* 开机音乐延迟：插件刚启动时先让「Arknights」开机语音播完（语音 1.16s 不变），
+       视频背景音乐在插件启动后 1.7s 才允许开始（2026-12-08 定稿；此前试过 1.2s / 2s）。
+       只消耗一次：第一次音乐启动被推迟到 deadline 之后，之后的相位切换 / 声音开关 /
+       解除自动播放拦截都按原逻辑即时播放（用户要求的「其他不变」）。 */
+    const VIDEO_MUSIC_STARTUP_DELAY_MS = 1700
     let videoMusicStartupDeadline = 0
     let videoMusicStartupPending = false
     let videoMusicStartupTimer = null

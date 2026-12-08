@@ -1423,9 +1423,9 @@ body[data-ds-dark-theme] [data-endfield-video-clip] {
 
 测试：`tune-colors` 第 9 节用 fixture 复现上述两种 app 机制——模型搜索框、`[data-question-key]` 里的回答框与 `_searchField` 容器——断言聚焦后 outline 为 none、边框是 `--dsw-alias-border-l2` 而不是蓝，并静态断言全局键盘环仍保留给非输入控件。样式表 marker → `endfield-build/2026-12-06-input-focus-neutral`。
 
-## 视频背景音乐：插件启动延迟 1.2s（2026-12-07，2026-12-08 修正）
+## 视频背景音乐：插件启动延迟 1.7s（2026-12-07 引入，2026-12-08 修正计时并定为 1.7s）
 
-需求：识别到 DSH 刚刚启动时，让视频背景音乐延迟 1.2s 再开始，其他不变。
+需求：识别到 DSH/插件刚刚启动时，让视频背景音乐延迟再开始（先 1.2s，试过 2s，最终按需求定为 **1.7s**），Arknights 人声不变，其他环节不变。
 
 第一版把 deadline 记在 `24-video-bg.js` 的**模块求值**时刻，实测不生效：DSH 会先把
 client module load 进来、过一段时间才 apply/mount 插件，deadline 在挂载前就已经过去，
@@ -1440,4 +1440,4 @@ client module load 进来、过一段时间才 apply/mount 插件，deadline 在
 
 测试：`video-background` 现在把「模块加载」和「apply」拆成两步，`applyDelayMs: 900`
 模拟真实 DSH 的 preload→mount 间隔；断言启动后 260ms 内 loop 未播放、首次播放发生在
-**apply 之后** 1.0–2.6s（实测 Δ≈1217ms，而不是旧实现会得到的 ~300ms）。
+**apply 之后** 1.5–3.0s（1.7s 延迟 + 浏览器调度抖动；旧实现会得到 ~300ms 而变红）。

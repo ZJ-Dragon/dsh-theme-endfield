@@ -279,14 +279,14 @@ async function main() {
         const early = await delayBrowser.evaluate("JSON.stringify(window.__audioPlays.filter((p) => p.src === 'loop.m4a'))")
         if (early === '[]') pass('startup: no background music inside the first ~260ms (boot voice has the floor)')
         else fail('background music started before the 1.2s startup delay elapsed: ' + early)
-        await delayBrowser.sleep(1300)
+        await delayBrowser.sleep(2100)
         const plays = JSON.parse(await delayBrowser.evaluate("JSON.stringify(window.__audioPlays.filter((p) => p.src === 'loop.m4a'))"))
         const applyAt = await delayBrowser.evaluate('window.__applyAt')
         const moduleAt = await delayBrowser.evaluate('window.__moduleAt')
         const firstAt = plays.length ? plays[0].at : 0
         const delta = firstAt - applyAt
-        if (plays.length >= 1 && delta >= 1000 && delta <= 2600) {
-          pass('startup: the first music play lands ~1.2s after the page boot (Δ=' + delta + 'ms)')
+        if (plays.length >= 1 && delta >= 1500 && delta <= 3000) {
+          pass('startup: the first music play lands ~1.7s after the plugin boot (Δ=' + delta + 'ms)')
         } else fail('startup music delay wrong: ' + JSON.stringify({ plays, moduleAt, applyAt, delta }))
       } finally {
         await delayBrowser.close()
@@ -425,8 +425,8 @@ async function main() {
     const browserSwap = await launch()
     try {
       await boot(browserSwap, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' })
-      /* let the 1.2s startup hold elapse so this section measures the A→B transport */
-      await browserSwap.sleep(1250)
+      /* let the 1.7s startup hold elapse so this section measures the A→B transport */
+      await browserSwap.sleep(1900)
       await browserSwap.evaluate("window.__setPhase('active')")
       await browserSwap.sleep(180)
       const phase = await browserSwap.evaluate("window.__exports.__video.videoPhase()")
