@@ -100,7 +100,7 @@ async function boot(browser, values, options) {
       a.__pauses = 0;
       var p = a.play.bind(a);
       var q = a.pause.bind(a);
-      a.play = function () { a.__plays++; window.__audioPlays.push({ src: a.__src.split('/').pop(), at: Date.now() }); return p(); };
+      a.play = function () { a.__plays++; window.__audioPlays.push({ src: a.__src.split('/').pop(), at: Date.now() }); if (window.__playSucceeds) return Promise.resolve(); return p(); };
       a.pause = function () { a.__pauses++; return q(); };
       Object.defineProperty(a, 'volume', {
         configurable: true,
@@ -126,6 +126,7 @@ async function boot(browser, values, options) {
      sync / plugin start). */
   await browser.evaluate(BROWSER_SETTINGS_SCOPE_SNIPPET + `
     window.__prefs = __endfieldSettingsScope(${JSON.stringify(values || {})});
+    window.__playSucceeds = ${opts.playSucceeds === true};
     window.__setPhase = function (phase) {
       const root = document.querySelector('.Vid_root');
       root.setAttribute('data-phase', phase);
@@ -275,19 +276,26 @@ async function main() {
     {
       const delayBrowser = await launch()
       try {
-        await boot(delayBrowser, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' }, { applyDelayMs: 900 })
+        await boot(delayBrowser, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' }, { applyDelayMs: 900, playSucceeds: true })
         const early = await delayBrowser.evaluate("JSON.stringify(window.__audioPlays.filter((p) => p.src === 'loop.m4a'))")
         if (early === '[]') pass('startup: no background music inside the first ~260ms (boot voice has the floor)')
-        else fail('background music started before the 1.2s startup delay elapsed: ' + early)
-        await delayBrowser.sleep(2100)
+        else fail('background music started before the 1.5s startup delay elapsed: ' + early)
+        await delayBrowser.sleep(1500)
         const plays = JSON.parse(await delayBrowser.evaluate("JSON.stringify(window.__audioPlays.filter((p) => p.src === 'loop.m4a'))"))
         const applyAt = await delayBrowser.evaluate('window.__applyAt')
         const moduleAt = await delayBrowser.evaluate('window.__moduleAt')
         const firstAt = plays.length ? plays[0].at : 0
         const delta = firstAt - applyAt
-        if (plays.length >= 1 && delta >= 1500 && delta <= 3000) {
-          pass('startup: the first music play lands ~1.7s after the plugin boot (Δ=' + delta + 'ms)')
+        if (plays.length >= 1 && delta >= 1300 && delta <= 2800) {
+          pass('startup: the first music play lands ~1.5s after the plugin boot (Δ=' + delta + 'ms)')
         } else fail('startup music delay wrong: ' + JSON.stringify({ plays, moduleAt, applyAt, delta }))
+        const earlyGain = await delayBrowser.evaluate("(() => { const a = window.__audios.filter((x) => x.__src.indexOf('loop.m4a') >= 0)[0]; return a ? a.volume : -1; })()")
+        if (earlyGain > 0.02 && earlyGain < 0.9) pass('startup: the music fades in from near-silence (volume ' + earlyGain + ' shortly after it starts)')
+        else fail('startup music did not ramp up: volume=' + earlyGain)
+        await delayBrowser.sleep(2200)
+        const settledGain = await delayBrowser.evaluate("(() => { const a = window.__audios.filter((x) => x.__src.indexOf('loop.m4a') >= 0)[0]; return a ? a.volume : -1; })()")
+        if (settledGain >= 0.98) pass('startup: the 2s ramp lands on full volume (' + settledGain + ')')
+        else fail('startup fade-in never reached full volume: ' + settledGain)
       } finally {
         await delayBrowser.close()
       }
@@ -425,8 +433,8 @@ async function main() {
     const browserSwap = await launch()
     try {
       await boot(browserSwap, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' })
-      /* let the 1.7s startup hold elapse so this section measures the A→B transport */
-      await browserSwap.sleep(1900)
+      /* let the 1.5s startup hold elapse so this section measures the A→B transport */
+      await browserSwap.sleep(1700)
       await browserSwap.evaluate("window.__setPhase('active')")
       await browserSwap.sleep(180)
       const phase = await browserSwap.evaluate("window.__exports.__video.videoPhase()")

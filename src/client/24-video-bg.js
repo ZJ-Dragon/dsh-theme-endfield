@@ -84,6 +84,13 @@
     const VIDEO_MUSIC_FADE_SECONDS = 2.5
     let videoMusicFade = 1
     let videoFadeRaf = null
+    /* 启动渐强：只给「插件启动后的第一次音乐启动」用，0→1 用 2s 爬升。之后的
+       相位切换仍是硬切（源方案规则），渐强结束后 gain 固定 1，不再影响任何音量。 */
+    const VIDEO_MUSIC_FADE_IN_MS = 2000
+    let videoMusicStartupGain = 1
+    let videoMusicStartupFadePending = true
+    let videoMusicFadeInRaf = null
+    let videoMusicFadeInStart = 0
     /** Volume multiplier for the music at one C position: 1 until the last 2.5 s. */
     const videoFadeFor = (currentTime, duration) => {
       const total = Number(duration)
@@ -96,7 +103,7 @@
     /** One volume write for both tracks, already carrying the fade multiplier. */
     const videoApplyVolume = () => {
       if (videoAudio === null) return
-      const base = Math.min(1, Math.max(0, readAudioVolume() / 100)) * videoMusicFade
+      const base = Math.min(1, Math.max(0, readAudioVolume() / 100)) * videoMusicFade * videoMusicStartupGain
       const volume = Math.min(1, Math.max(0, base))
       try {
         videoAudio.loop.volume = volume
@@ -164,6 +171,63 @@
         videoBindUnlock()
       }
     }
+    const videoCancelFadeIn = () => {
+      if (videoMusicFadeInRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(videoMusicFadeInRaf)
+      videoMusicFadeInRaf = null
+    }
+    /** Ramp the startup gain 0→1 over VIDEO_MUSIC_FADE_IN_MS (2s). Once only. */
+    const videoStartFadeIn = () => {
+      if (!videoMusicStartupFadePending) return
+      videoMusicStartupFadePending = false
+      videoMusicStartupGain = 0
+      videoMusicFadeInStart = Date.now()
+      videoApplyVolume()
+      if (typeof requestAnimationFrame !== 'function') {
+        videoMusicStartupGain = 1
+        videoApplyVolume()
+        return
+      }
+      const step = () => {
+        videoMusicFadeInRaf = null
+        const elapsed = Date.now() - videoMusicFadeInStart
+        const gain = Math.min(1, Math.max(0, elapsed / VIDEO_MUSIC_FADE_IN_MS))
+        videoMusicStartupGain = gain
+        videoApplyVolume()
+        if (gain < 1) videoMusicFadeInRaf = requestAnimationFrame(step)
+      }
+      videoMusicFadeInRaf = requestAnimationFrame(step)
+    }
+    /** First music start after the plugin boot goes through the 2s ramp; every
+        later start uses the plain transport, so A/B/C cuts stay instant. */
+    const videoTryPlayStartupAware = (element) => {
+      if (element === null) return
+      if (!videoMusicStartupFadePending) {
+        videoTryPlay(element)
+        return
+      }
+      videoMusicStartupGain = 0
+      videoApplyVolume()
+      try {
+        const played = element.play()
+        if (played && typeof played.then === 'function') {
+          played.then(() => videoStartFadeIn(), () => {
+            /* Autoplay blocked: put the full gain back so the retry after the
+               user's first gesture still starts from a clean, rampable volume. */
+            videoMusicStartupGain = 1
+            videoApplyVolume()
+            videoAudioBlocked = true
+            videoBindUnlock()
+          })
+        } else {
+          videoStartFadeIn()
+        }
+      } catch (e) {
+        videoMusicStartupGain = 1
+        videoApplyVolume()
+        videoAudioBlocked = true
+        videoBindUnlock()
+      }
+    }
     /* One place that maps a phase to the music transport, so video and sound can
        never disagree. Hard cuts, no crossfade — the source's own rule.
 
@@ -176,10 +240,10 @@
        was (re)enabled, or the element is actually paused (autoplay unlock / tab
        resume) — otherwise it just re-applies the volume. */
     /* 开机音乐延迟：插件刚启动时先让「Arknights」开机语音播完（语音 1.16s 不变），
-       视频背景音乐在插件启动后 1.7s 才允许开始（2026-12-08 定稿；此前试过 1.2s / 2s）。
+       视频背景音乐在插件启动后 1.5s 才允许开始（2026-12-09 定稿；此前试过 1.2s / 1.7s / 2s）。
        只消耗一次：第一次音乐启动被推迟到 deadline 之后，之后的相位切换 / 声音开关 /
        解除自动播放拦截都按原逻辑即时播放（用户要求的「其他不变」）。 */
-    const VIDEO_MUSIC_STARTUP_DELAY_MS = 1700
+    const VIDEO_MUSIC_STARTUP_DELAY_MS = 1500
     let videoMusicStartupDeadline = 0
     let videoMusicStartupPending = false
     let videoMusicStartupTimer = null
@@ -225,20 +289,20 @@
         if (switched) {
           try { audio.rest.currentTime = 0 } catch (e) { /* not seekable yet */ }
         }
-        if (!videoAudioBlocked && (switched || audio.rest.paused)) videoTryPlay(audio.rest)
+        if (!videoAudioBlocked && (switched || audio.rest.paused)) videoTryPlayStartupAware(audio.rest)
       } else if (phase === 'C') {
         audio.loop.pause()
-        if (!videoAudioBlocked && !audio.rest.ended && (switched || audio.rest.paused)) videoTryPlay(audio.rest)
+        if (!videoAudioBlocked && !audio.rest.ended && (switched || audio.rest.paused)) videoTryPlayStartupAware(audio.rest)
         videoStartFadeWatch()
       } else if (phase === 'B_rev') {
         audio.rest.pause()
         if (switched) {
           try { audio.loop.currentTime = 0 } catch (e) { /* not seekable yet */ }
         }
-        if (!videoAudioBlocked && (switched || audio.loop.paused)) videoTryPlay(audio.loop)
+        if (!videoAudioBlocked && (switched || audio.loop.paused)) videoTryPlayStartupAware(audio.loop)
       } else if (phase === 'A') {
         audio.rest.pause()
-        if (!videoAudioBlocked && (switched || audio.loop.paused)) videoTryPlay(audio.loop)
+        if (!videoAudioBlocked && (switched || audio.loop.paused)) videoTryPlayStartupAware(audio.loop)
       }
       videoMusicPhase = phase
     }
@@ -406,6 +470,9 @@
       if (videoMusicStartupTimer !== null && typeof clearTimeout === 'function') clearTimeout(videoMusicStartupTimer)
       videoMusicStartupTimer = null
       videoMusicStartupPending = false
+      videoCancelFadeIn()
+      videoMusicStartupGain = 1
+      videoMusicStartupFadePending = false
       videoResetFade()
       videoUnbindUnlock()
       if (videoEls !== null) {

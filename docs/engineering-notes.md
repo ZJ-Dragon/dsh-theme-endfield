@@ -1423,21 +1423,27 @@ body[data-ds-dark-theme] [data-endfield-video-clip] {
 
 测试：`tune-colors` 第 9 节用 fixture 复现上述两种 app 机制——模型搜索框、`[data-question-key]` 里的回答框与 `_searchField` 容器——断言聚焦后 outline 为 none、边框是 `--dsw-alias-border-l2` 而不是蓝，并静态断言全局键盘环仍保留给非输入控件。样式表 marker → `endfield-build/2026-12-06-input-focus-neutral`。
 
-## 视频背景音乐：插件启动延迟 1.7s（2026-12-07 引入，2026-12-08 修正计时并定为 1.7s）
+## 视频背景音乐：插件启动延迟 1.5s + 2s 渐强（2026-12-07 引入，2026-12-09 定稿）
 
-需求：识别到 DSH/插件刚刚启动时，让视频背景音乐延迟再开始（先 1.2s，试过 2s，最终按需求定为 **1.7s**），Arknights 人声不变，其他环节不变。
+需求：插件刚启动时视频音乐先不响（让 Arknights 人声先播完），1.5s 后再以约 2s 的
+音量渐强进入；arknights 人声不变，其他环节（相位硬切、声音开关、解锁）仍即时。
 
-第一版把 deadline 记在 `24-video-bg.js` 的**模块求值**时刻，实测不生效：DSH 会先把
-client module load 进来、过一段时间才 apply/mount 插件，deadline 在挂载前就已经过去，
-音乐照常立即播放。用户的原话是「只判定插件是否刚刚启动」——所以计时起点改到
-**主题第一次真正启用后的 `syncVideo()`**（`videoArmMusicStartupDelay()` 只执行一次）。
+组合实现（`24-video-bg.js`）：
 
-机制不变：`videoSyncMusic()` 在进入任何相位分支之前检查一次性
-`videoMusicStartupPending`——deadline 之前只登记一个重试 `setTimeout` 并 return（到点
-按当时的最新相位恢复播放路径），到点后清除 pending。它只影响插件启动后的**第一次**
-音乐启动；B/C/B_rev/A 环切换、声音开关、自动播放解锁都不经过 pending，行为不变。
-`videoDestroy()` 清理定时器。
+1. **延迟**：第一次 enabled 的 `syncVideo()` 里记 `deadline = now + 1500` 和一次性
+   `videoMusicStartupPending`；`videoSyncMusic()` 在相位分支之前 gate，deadline 前只
+   登记一次重试定时器并 return。计时起点是插件挂载，**不是**模块求值（DSH 先 load
+   后 mount，模块计时会让 deadline 在挂载前过期——第一版就是这么失效的）。
+2. **渐强**：新增独立的 `videoMusicStartupGain`（默认 1），`videoApplyVolume()`
+   把它乘进两轨音量。第一次音乐真正开始播放时走 `videoTryPlayStartupAware()`：
+   先把 gain 置 0 再 play，play 成功后在 rAF 里用 2000ms 把 gain 线性爬到 1
+   （`videoStartFadeIn()`）；play 被自动播放策略拒绝时把 gain 恢复 1 并等用户手势
+   解锁后重试，因此渐强不会在静音状态下提前走完。
+3. **只影响启动**：`videoMusicStartupFadePending` 只消耗一次；渐强结束后 gain 固定
+   为 1，B/C/B_rev/A 的硬切与 C 结尾的 2.5s 淡出（`videoMusicFade`）都不受影响。
+   `videoDestroy()` 取消 rAF、复位 gain 并清掉启动状态。
 
-测试：`video-background` 现在把「模块加载」和「apply」拆成两步，`applyDelayMs: 900`
-模拟真实 DSH 的 preload→mount 间隔；断言启动后 260ms 内 loop 未播放、首次播放发生在
-**apply 之后** 1.5–3.0s（1.7s 延迟 + 浏览器调度抖动；旧实现会得到 ~300ms 而变红）。
+测试：`video-background` 用 `applyDelayMs: 900` 复现 preload→mount 间隔、用
+`playSucceeds: true` 让 play() 可成功；断言首次播放发生在 apply 后 1.3–2.8s
+（实测 Δ≈1517ms）、开始后不久音量在 0.02–0.9 之间（实测 0.13）、再等 2.2s 后
+到满音量（实测 1）。前者挡住「计时起点错」的回归，后两者挡住「渐强丢失」。
