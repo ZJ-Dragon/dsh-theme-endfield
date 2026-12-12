@@ -469,10 +469,15 @@
       videoRaf = null
       if (videoMusicStartupTimer !== null && typeof clearTimeout === 'function') clearTimeout(videoMusicStartupTimer)
       videoMusicStartupTimer = null
-      videoMusicStartupPending = false
+      /* videoMusicStartupPending is NOT cleared either: the apply()-time sync can
+         destroy when the settings snapshot is still 'loading', and the real mount
+         happens after settle. The one-shot startup gate belongs to that mount. */
       videoCancelFadeIn()
       videoMusicStartupGain = 1
-      videoMusicStartupFadePending = false
+      /* Deliberately keep videoMusicStartupFadePending: the first sync of a real
+         page load destroys (video still default-off in the 'loading' window), and
+         the video then mounts on the settle reconcile. The fade belongs to that
+         first music start, not to the transient pre-settle state. */
       videoResetFade()
       videoUnbindUnlock()
       if (videoEls !== null) {
@@ -505,12 +510,20 @@
     /** Entry point: called on mount, on every preference reconcile, and from the
      *  page observer when the frame appears late. */
     const syncVideo = () => {
-      if (!isEnabled() || !isVideoBgOn()) {
+      if (!isEnabled()) {
         videoDestroy()
         return
       }
-      /* 主题第一次在这个页面启用 = 插件刚刚启动（与客户端模块何时被 load 无关）。 */
+      /* 主题第一次在这个页面启用 = 插件刚刚启动（与客户端模块何时被 load 无关）。
+         必须在 video 开关的 gate 之前 arm：真实页面加载时 apply() 跑在设置
+         'loading' 窗口里，第一次 syncVideo 读到的是 schema 默认值（video 关），
+         旧代码在这里 destroy 并清掉启动渐强状态，等 settle 后 video 才真正挂上，
+         渐强就永远不生效了（用户报「渐强没起作用」的根因）。 */
       videoArmMusicStartupDelay()
+      if (!isVideoBgOn()) {
+        videoDestroy()
+        return
+      }
       installVideoObserver()
       if (!videoMount()) return
       videoApplyVolume()

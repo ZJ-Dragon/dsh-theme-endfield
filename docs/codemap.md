@@ -648,6 +648,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | 蒙版「没启动」且滑条无效 | 两层原因：① 蒙版是普通 div，被播放中的 `<video>` 合成层/硬件叠加层盖住（软件渲染测试全绿）；② 新增 `mask` 角色时漏了 `TUNE_WRITE` 表项，`tuneWrite()` 静默 return，滑条是空操作 | 外壳 `isolation:isolate` + 片段 `z-index:0` + 蒙版 `z-index:2` + `translateZ(0)`（结构断言）；`TUNE_WRITE.mask` 必须有表项（tune-colors 断言写入 80/user 与重置 20） |
 | 视频只在侧栏可见、会话页没有 | 布局 CSS 给 `_centerCol`/`_bottomRow` 也画了不透明 `bg-base`；视频沉到 `z-index:-1` 后被这些底色盖住（等高线在 z-index:0 时不会暴露） | 视频挂载期间把 `_centerCol` 与 `_bottomRow` 背景一并清透明，与侧栏/右栏/外框同一套让位规则 |
 | A→B 音乐卡顿/反复启动 | 音乐传输在每次页面 mutation 里都 `currentTime=0` + play（`syncVideo` 被页面观察器每批 mutation 调用） | 传输幂等：仅在相位变化/声音重开/元素暂停时启动；被拦的自动播放不逐次重试 |
+| 插件启动的延迟/渐强不生效 | 真实加载时 apply() 期间设置还是 loading（video 读成默认关），第一次 syncVideo 会走 videoDestroy；若 destroy 清掉启动状态，等 settle 后真正挂载时延迟/渐强就丢了 | 启动状态以「插件首次 enabled 的 syncVideo」为起点，arm 放在 video 开关 gate 之前；videoDestroy 不清 `videoMusicStartupPending`/`videoMusicStartupFadePending`，只取消 rAF、复位 gain；测试用 `createScopeAtApply` + `readyDelayMs` 复现 loading 窗口 |
 | 输入框聚焦后仍有蓝色描边 | 蓝色有三处来源：主题全局键盘环、app 的 `--dsw-focus-ring-color`、字段容器 `:focus-within` 的 business-primary 边框；只去掉一处仍会看到蓝 | 全局环排除文本输入元素；输入元素上去掉 outline/box-shadow 并把 focus-ring 变量置 transparent、边框退回 line 色；字段容器（`_search`/`_searchField`/`_customBlock`/…）同样清掉 outline/box-shadow 并退回 line 色；非输入控件的键盘环保留 |
 | 视频停住后音乐还在响 | `rest.m4a` 184s，B+C 只有 38s | C 最后 2.5s 线性淡出，`ended` 暂停音轨 |
 | 视频蒙版重置后不透明度变成 100% | 只给了通用默认（100），没有角色级默认 | `TUNE_ROLE_DEFAULTS.mask.alpha = 20`，tuneSlot/重置/预测三条路径都读它 |

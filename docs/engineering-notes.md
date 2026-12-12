@@ -1444,6 +1444,29 @@ body[data-ds-dark-theme] [data-endfield-video-clip] {
    `videoDestroy()` 取消 rAF、复位 gain 并清掉启动状态。
 
 测试：`video-background` 用 `applyDelayMs: 900` 复现 preload→mount 间隔、用
-`playSucceeds: true` 让 play() 可成功；断言首次播放发生在 apply 后 1.3–2.8s
-（实测 Δ≈1517ms）、开始后不久音量在 0.02–0.9 之间（实测 0.13）、再等 2.2s 后
+`playSucceeds: true` 让 play() 可成功；断言首次播放发生在 apply 后 1.3–3.2s
+（实测 Δ≈1512ms）、开始后不久音量在 0.02–0.9 之间（实测 0.33）、再等 2.2s 后
 到满音量（实测 1）。前者挡住「计时起点错」的回归，后两者挡住「渐强丢失」。
+
+### 第三版仍不生效：pre-settle destroy 把启动状态清掉了（2026-12-12）
+
+用户反馈「渐强没起作用」（延迟正常）。根因不在渐变本身：真实页面加载时
+`apply()` 跑在设置分区的 `loading` 窗口里，`isVideoBgOn()` 读到 schema 默认值
+（video 关），mount 末尾的第一次 `syncVideo()` 于是走 `videoDestroy()`；而
+`videoDestroy()` 当时会清 `videoMusicStartupPending` 和
+`videoMusicStartupFadePending`。等设置 settle、`reconcileFromPrefs()` 再
+`syncVideo()` 真正挂上视频时，延迟 gate 还能被 `videoArmMusicStartupDelay()`
+重新置位（所以延迟看起来正常），但渐强 pending 已经永远 false —— 音乐直接从
+满音量开始。
+
+修复：启动状态属于「插件挂载」而不是「第一次读到视频开关的那一刻」。
+
+1. `videoArmMusicStartupDelay()` 移到 `syncVideo()` 的 video 开关 gate **之前**，
+   用第一次 enabled 的 sync 作为插件起点；
+2. `videoDestroy()` 不再清除 `videoMusicStartupPending` /
+   `videoMusicStartupFadePending`（仍然取消 rAF、复位 gain）；它们只被到点的
+   定时器、真正开始播放、或销毁后的下一次挂载逻辑消费。
+
+测试也升级成复现真实加载窗口：`createScopeAtApply: true` + `readyDelayMs: 300`
+（scope 在 apply 时才创建，apply 期间是 loading），并继续 `applyDelayMs: 900`。
+这样「pre-settle destroy 清状态」的回归会被 Δ 与初段音量两条断言同时抓住。

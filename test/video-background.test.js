@@ -125,7 +125,10 @@ async function boot(browser, values, options) {
      reproduces the gap so the test pins the corrected origin (first enabled
      sync / plugin start). */
   await browser.evaluate(BROWSER_SETTINGS_SCOPE_SNIPPET + `
-    window.__prefs = __endfieldSettingsScope(${JSON.stringify(values || {})});
+    /* createScopeAtApply models a real page load: the settings section is still
+       'loading' while apply() runs, and only settles (readyDelayMs) afterwards.
+       Deferring the scope to the apply step makes its ready timer start there. */
+    window.__prefs = ${opts.createScopeAtApply === true ? 'null' : '__endfieldSettingsScope(' + JSON.stringify(values || {}) + ', { readyDelayMs: ' + (opts.readyDelayMs || 0) + ' })'};
     window.__playSucceeds = ${opts.playSucceeds === true};
     window.__setPhase = function (phase) {
       const root = document.querySelector('.Vid_root');
@@ -144,6 +147,7 @@ async function boot(browser, values, options) {
   `)
   if (opts.applyDelayMs) await browser.sleep(opts.applyDelayMs)
   await browser.evaluate(`
+    if (!window.__prefs) window.__prefs = __endfieldSettingsScope(${JSON.stringify(values || {})}, { readyDelayMs: ${opts.readyDelayMs || 0} });
     window.__applyAt = Date.now();
     window.__exports.apply({
       get: function (n) {
@@ -276,11 +280,15 @@ async function main() {
     {
       const delayBrowser = await launch()
       try {
-        await boot(delayBrowser, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' }, { applyDelayMs: 900, playSucceeds: true })
+        /* The real page load runs apply() while settings are still 'loading' (video
+           reads as default-off there); the video mounts on the settle reconcile.
+           This used to wipe the startup fade/delay state, so the assertions below
+           pin the corrected behaviour (see the WHY note in 24-video-bg.js). */
+        await boot(delayBrowser, { enabled: '1', video: '1', videoSound: '1', contour: '0', watermark: '0' }, { applyDelayMs: 900, playSucceeds: true, readyDelayMs: 300, createScopeAtApply: true })
         const early = await delayBrowser.evaluate("JSON.stringify(window.__audioPlays.filter((p) => p.src === 'loop.m4a'))")
         if (early === '[]') pass('startup: no background music inside the first ~260ms (boot voice has the floor)')
         else fail('background music started before the 1.5s startup delay elapsed: ' + early)
-        await delayBrowser.sleep(1500)
+        await delayBrowser.sleep(1900)
         const plays = JSON.parse(await delayBrowser.evaluate("JSON.stringify(window.__audioPlays.filter((p) => p.src === 'loop.m4a'))"))
         const applyAt = await delayBrowser.evaluate('window.__applyAt')
         const moduleAt = await delayBrowser.evaluate('window.__moduleAt')
