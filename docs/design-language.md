@@ -199,7 +199,7 @@ DSH 自带 DeepSeek 品牌蓝。主题把这些令牌整组重映射，否则会
 | `--dsw-static-deepseek-50…900` | 整组换成中性灰阶（亮色为纸阶，暗色为墨阶） |
 | `--dsw-static-deepseek-450` | 亮色 → `--edge-accent-onpaper`，暗色 → `--edge-accent` |
 | `--dsw-static-deepseek-500/600` | → 墨 / 纸色（**不可动**，见下） |
-| `--dsw-alias-button-info-fill` | 亮色 → 墨黑，暗色 → 强调色 |
+| `--dsw-alias-button-info-fill` | 亮色 → 墨黑，暗色 → 强调色（0.3.0 起在 `overrideTokens` 层内联应用，不再依赖样式表顺序） |
 | `--dsw-alias-state-business-primary` | 同上 |
 | `--dsw-specific-sidebar-nav-item-active-accent` | 同上 |
 | `--dsw-alias-label-primary-bluish` | → 正文色 |

@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-06-input-focus-neutral — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-13-send-token-layer — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -2232,10 +2232,10 @@
          Scoped to the composer (the seat band in a live conversation, the hero
          wrapper on the empty state) and to <button>: '_primary' as a bare suffix is
          too generic to trust with a colour flip anywhere else. */
-      body[data-ds-dark-theme] :is([class$='_composerSeat'], [class$='_composerHero']) button[class*='_primary'] {
+      body[data-ds-dark-theme] :is([data-composer-card], [class$='_composerSeat'], [class$='_composerHero']) button[class*='_primary'] {
         color: #101110 !important;
       }
-      body[data-ds-dark-theme] :is([class$='_composerSeat'], [class$='_composerHero']) button[class*='_primary']:hover:not(:disabled) {
+      body[data-ds-dark-theme] :is([data-composer-card], [class$='_composerSeat'], [class$='_composerHero']) button[class*='_primary']:hover:not(:disabled) {
         color: #101110 !important;
         background: var(--edge-accent-deep) !important;
       }
@@ -2244,8 +2244,8 @@
          (The old list also had .zGbnIq_primaryButton from settings › 模型; upstream
          removed that class in 0.1.2-rc.1. If a replacement appears, name it here
          explicitly rather than widening the composer scope.) */
-      body:not([data-ds-dark-theme]) :is([class$='_composerSeat'], [class$='_composerHero']) button[class*='_primary'],
-      body:not([data-ds-dark-theme]) :is([class$='_composerSeat'], [class$='_composerHero']) button[class*='_primary']:hover:not(:disabled) {
+      body:not([data-ds-dark-theme]) :is([data-composer-card], [class$='_composerSeat'], [class$='_composerHero']) button[class*='_primary'],
+      body:not([data-ds-dark-theme]) :is([data-composer-card], [class$='_composerSeat'], [class$='_composerHero']) button[class*='_primary']:hover:not(:disabled) {
         color: #fff !important;
       }
       /* ================= buttons the theme fills with the SOLID accent =================

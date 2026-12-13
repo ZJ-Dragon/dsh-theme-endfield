@@ -1470,3 +1470,37 @@ body[data-ds-dark-theme] [data-endfield-video-clip] {
 测试也升级成复现真实加载窗口：`createScopeAtApply: true` + `readyDelayMs: 300`
 （scope 在 apply 时才创建，apply 期间是 loading），并继续 `applyDelayMs: 900`。
 这样「pre-settle destroy 清状态」的回归会被 Δ 与初段音量两条断言同时抓住。
+
+## DSH 0.3.0：设计平台样式表赢回令牌，发送键变蓝（2026-12-13）
+
+用户反馈「dsh 客户端更新后，发送按键不再遵循主题颜色设定」。
+
+根因不是选择器，而是**样式注入顺序**。0.3.0 的插件样式走 Solid 的 StyleSet：每个插件
+的样式表被 `insertBefore(tag, head.firstChild)`——**前插**进 `<head>`。于是后加载的
+插件样式反而排在最前，同等权重下**更早加载**的设计平台样式表（base bundle）赢了
+主题的 `body { --dsw-alias-button-info-fill: … }` 这类普通声明。主题自 0.1.x 一直靠
+「后注入的样式表赢」覆盖这些 alias 令牌，0.3.0 把这个前提反转了；发送键的
+`background: var(--dsw-alias-button-info-fill)` 于是回到 DeepSeek 蓝。
+
+修复走主题既有的、不依赖顺序的接缝：`theme.overrideTokens()` 层。0.3.0 的
+theme-presenter 会把 `active.tokens` 的每个条目**内联**写到 `<body>`，inline 压过任何
+样式表，所以把只存在于样式表里的 40 个 alias/static 令牌映射搬进
+`edgeTokenBase()`（`{light, dark}` 对，值与样式表 fallback 逐字一致）：
+
+1. 品牌蓝中和：`--dsw-static-deepseek-*`、`--dsw-static-blue-900`、
+   `--dsw-alias-button-info-fill/hover`、`--dsw-alias-state-business-primary/tertiary`、
+   `--dsw-alias-label-primary-bluish`、`--dsw-specific-bubble*`、
+   `--dsw-alias-border-l3/l4` 等；
+2. 信号黄 wash：`--dsw-alias-interactive-bg-*`、markdown 系列、scrollbar 系列、
+   `--dsw-specific-sidebar-nav-item-*`。
+
+样式表里的声明保留为 fallback（不用 override 层的构建仍然能看）；两边值必须同步，
+测试会按住发送键的最终颜色。发送键图标/悬停仍在主题的 composer 作用域规则里，但
+作用域补了 `[data-composer-card]`（app 声明的稳定属性，0.3.0 仍保留；seat/hero 的
+CSS-module 类后缀可能再哈希）。
+
+回归测试 `test/send-button-colors.test.js`：fixture 里放 app 的 stock 蓝，并在主题
+挂载**之后**追加一份 app 调色板样式表，真实复现 0.3.0 的级联结果；然后用模拟
+presenter 的 overrideTokens 把层内联到 body。断言亮色发送键为墨黑填充+白箭头、
+暗色为强调色填充+墨色箭头、令牌层写的是 `var(--edge-accent)`（换配色/微调免重注册），
+以及主题关闭时 fixture 确实是 stock 蓝（控制组，防止测试空转）。

@@ -151,6 +151,184 @@
         light: 'var(--edge-status-light-mid)',
         dark: 'var(--edge-status-dark-mid)',
       },
+      /* ---------- DSH 0.3.0: the design platform owns these tokens in a sheet the
+         theme's cascade cannot beat ----------
+         The send button (and its hover / on-color / business-primary consumers)
+         used to be recoloured by the body-token block further down this sheet.
+         0.3.0 inserts plugin styles through Solid's StyleSet, which PREPENDS each
+         new style tag to <head>: every plugin sheet therefore lands BEFORE the
+         earlier ones, so for equal specificity the earlier-loaded design-platform
+         sheet (base bundle) wins over this theme's later, non-important body
+         rules. The send button fell back to DeepSeek blue this way.
+         Alias tokens are the seam the app itself applies INLINE on <body> (the
+         theme presenter writes every active.tokens entry as body.style), and
+         inline beats any stylesheet regardless of order. So the mappings that
+         only lived in the stylesheet move here, as {light, dark} pairs; the CSS
+         declarations stay as a harmless fallback for builds without the override
+         seam. Values are verbatim copies of that fallback block.
+         Guarded by test/send-button-colors.test.js (light / dark / theme-off,
+         with the app's stock blue present in the fixture so a missing override is
+         visible). */
+      '--dsw-alias-bg-multi-select': {
+        light: 'rgba(var(--edge-accent-rgb), 0.16)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.18)',
+      },
+      '--dsw-alias-bg-skeleton': {
+        light: 'rgba(var(--edge-accent-rgb), 0.12)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.14)',
+      },
+      '--dsw-alias-border-l3': {
+        light: '#b6b8b3',
+        dark: '#4f534f',
+      },
+      '--dsw-alias-border-l4': {
+        light: '#9a9d98',
+        dark: '#5f6460',
+      },
+      '--dsw-alias-brand-primary-new-colorprimary-new-color': {
+        light: '#101110',
+        dark: 'var(--edge-accent)',
+      },
+      '--dsw-alias-button-info-fill': {
+        light: '#101110',
+        dark: 'var(--edge-accent)',
+      },
+      '--dsw-alias-button-info-hover': {
+        light: '#2a2b28',
+        dark: 'var(--edge-accent)',
+      },
+      '--dsw-alias-interactive-bg-active': {
+        light: 'rgba(var(--edge-accent-rgb), 0.26)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.28)',
+      },
+      '--dsw-alias-interactive-bg-hover': {
+        light: 'rgba(var(--edge-accent-rgb), 0.16)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.18)',
+      },
+      '--dsw-alias-interactive-bg-hover-accent': {
+        light: 'rgba(var(--edge-accent-rgb), 0.14)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.22)',
+      },
+      '--dsw-alias-interactive-bg-hover-solid': {
+        light: 'var(--edge-accent)',
+        dark: 'var(--edge-accent)',
+      },
+      '--dsw-alias-label-primary-bluish': {
+        light: '#101110',
+        dark: '#f5f5f0',
+      },
+      '--dsw-alias-markdown-citation': {
+        light: 'rgba(var(--edge-accent-rgb), 0.16)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.20)',
+      },
+      '--dsw-alias-markdown-code-block-banner': {
+        light: 'rgba(var(--edge-accent-rgb), 0.10)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.12)',
+      },
+      '--dsw-alias-markdown-code-segment-selected': {
+        light: 'rgba(var(--edge-accent-rgb), 0.22)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.26)',
+      },
+      '--dsw-alias-markdown-code-segment-unselected': {
+        light: 'rgba(var(--edge-accent-rgb), 0.06)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.08)',
+      },
+      '--dsw-alias-markdown-inline-code': {
+        light: 'rgba(var(--edge-accent-rgb), 0.14)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.18)',
+      },
+      '--dsw-alias-markdown-tag': {
+        light: 'rgba(var(--edge-accent-rgb), 0.18)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.22)',
+      },
+      '--dsw-alias-scrollbar-bg-l1': {
+        light: 'transparent',
+        dark: 'transparent',
+      },
+      '--dsw-alias-scrollbar-bg-l2': {
+        light: 'transparent',
+        dark: 'transparent',
+      },
+      '--dsw-alias-scrollbar-hover-l1': {
+        light: 'var(--edge-accent)',
+        dark: 'var(--edge-accent)',
+      },
+      '--dsw-alias-scrollbar-hover-l2': {
+        light: 'var(--edge-accent)',
+        dark: 'var(--edge-accent)',
+      },
+      '--dsw-alias-state-business-primary': {
+        light: '#101110',
+        dark: 'var(--edge-accent)',
+      },
+      '--dsw-alias-state-business-tertiary': {
+        light: 'rgba(var(--edge-accent-rgb), 0.14)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.22)',
+      },
+      '--dsw-specific-bubble': {
+        light: '#f2f2ec',
+        dark: '#181a18',
+      },
+      '--dsw-specific-bubble-highlight': {
+        light: '#dcddd6',
+        dark: '#242624',
+      },
+      '--dsw-specific-sidebar-nav-item-active': {
+        light: 'rgba(var(--edge-accent-rgb), 0.16)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.20)',
+      },
+      '--dsw-specific-sidebar-nav-item-active-accent': {
+        light: '#101110',
+        dark: 'var(--edge-accent)',
+      },
+      '--dsw-specific-sidebar-nav-item-hover': {
+        light: 'rgba(var(--edge-accent-rgb), 0.12)',
+        dark: 'rgba(var(--edge-accent-rgb), 0.16)',
+      },
+      '--dsw-static-blue-900': {
+        light: '#101110',
+        dark: '#f5f5f0',
+      },
+      '--dsw-static-deepseek-100': {
+        light: '#dcddd6',
+        dark: '#242624',
+      },
+      '--dsw-static-deepseek-200': {
+        light: '#d8d9d5',
+        dark: '#2f312e',
+      },
+      '--dsw-static-deepseek-300': {
+        light: '#c8cac5',
+        dark: '#3a3c38',
+      },
+      '--dsw-static-deepseek-400': {
+        light: '#757874',
+        dark: '#898d89',
+      },
+      '--dsw-static-deepseek-450': {
+        light: 'var(--edge-accent-onpaper)',
+        dark: 'var(--edge-accent)',
+      },
+      '--dsw-static-deepseek-50': {
+        light: '#dcddd6',
+        dark: '#242624',
+      },
+      '--dsw-static-deepseek-500': {
+        light: '#101110',
+        dark: '#f5f5f0',
+      },
+      '--dsw-static-deepseek-600': {
+        light: '#101110',
+        dark: '#d8d9d5',
+      },
+      '--dsw-static-deepseek-800': {
+        light: '#3a3c38',
+        dark: '#343633',
+      },
+      '--dsw-static-deepseek-900': {
+        light: '#2a2c2a',
+        dark: '#242624',
+      },
     })
     /* ---------- 颜色微调 → token roles（深浅两套分别落值） ----------
        Ink / paper / borders are --dsw-* aliases, and those are the app's inline
