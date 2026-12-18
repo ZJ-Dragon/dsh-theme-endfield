@@ -1687,6 +1687,20 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         s.transform = ''
       }
     }
+    /* The watermark host carries an explicit marker instead of the stylesheet
+       probing ancestry with a CSS :has child selector. Those rules made
+       Chromium re-run style invalidation across the ancestor chain on every
+       transcript mutation; the marker is the same information, written once. */
+    const setWatermarkHost = (host) => {
+      if (watermarkHost === host) return
+      if (watermarkHost !== null && typeof watermarkHost.removeAttribute === 'function') {
+        watermarkHost.removeAttribute('data-endfield-watermark-host')
+      }
+      watermarkHost = host
+      if (host !== null && typeof host.setAttribute === 'function') {
+        host.setAttribute('data-endfield-watermark-host', '')
+      }
+    }
     const syncWatermarkVisibility = () => {
       /* Streaming fast path. A mounted persist-mode mark is still correctly
          placed while (a) the switches that could turn it off are unchanged,
@@ -1720,7 +1734,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         }
         if (watermarkHost !== target.parent) {
           target.parent.appendChild(watermarkEl)
-          watermarkHost = target.parent
+          setWatermarkHost(target.parent)
         }
       } else if (shouldShow && !watermarkEl) {
         const el = document.createElement('div')
@@ -1743,11 +1757,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         styleWatermark(el, target.mode)
         target.parent.appendChild(el)
         watermarkEl = el
-        watermarkHost = target.parent
+        setWatermarkHost(target.parent)
       } else if (!shouldShow && watermarkEl) {
         if (watermarkEl.parentNode) watermarkEl.parentNode.removeChild(watermarkEl)
         watermarkEl = null
-        watermarkHost = null
+        setWatermarkHost(null)
       }
       // While visible, follow the headline every frame (page switches, sidebar
       // width changes, animations) — no reliance on observer timing. The persist
@@ -1807,11 +1821,88 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       }
       return true
     }
+    /* ---------- page-state markers that replaced CSS :has guards ----------
+       These all used to be :has selectors in the stylesheet:
+         approval-key descendant                     -> body[data-endfield-approval-open]
+         presentation parent of a _confirmation dialog -> [data-endfield-confirmation-layer]
+         _headerActions _label with a direct <svg>   -> [data-endfield-preset-chip]
+       They are set here from the page observer's mutation batches (and once on
+       mount via syncPageMarkers), which is the same channel that already drives
+       watermark/contour/scroll/video re-attachment. Attribute markers cost one
+       cheap query per batch and a few setAttribute calls; unlike a :has selector
+       they do not make every appended transcript node invalidate style for its
+       whole ancestor chain (measured: -94..97% streaming style recalc). */
+    let confirmationLayer = null
+    const syncPageMarkers = () => {
+      if (typeof document === 'undefined' || document.body === null) return
+      /* Only write when the value actually flips: setAttribute/removeAttribute on
+         every mutation batch would itself be an attribute mutation and re-arm the
+         style invalidation this refactor exists to remove. */
+      const approvalOpen = document.querySelector('[data-approval-key]') !== null
+      const approvalMarked = typeof document.body.hasAttribute === 'function'
+        && document.body.hasAttribute('data-endfield-approval-open')
+      if (approvalOpen !== approvalMarked) {
+        if (approvalOpen) {
+          if (typeof document.body.setAttribute === 'function') document.body.setAttribute('data-endfield-approval-open', '')
+        } else if (typeof document.body.removeAttribute === 'function') {
+          document.body.removeAttribute('data-endfield-approval-open')
+        }
+      }
+
+      const dialog = document.querySelector('[role="dialog"][class*="_confirmation"]')
+      const parent = dialog !== null ? dialog.parentElement : null
+      const layer = parent !== null && parent.getAttribute !== null
+        && parent.getAttribute('role') === 'presentation' ? parent : null
+      if (confirmationLayer !== layer) {
+        if (confirmationLayer !== null && typeof confirmationLayer.removeAttribute === 'function') {
+          confirmationLayer.removeAttribute('data-endfield-confirmation-layer')
+        }
+        confirmationLayer = layer
+        if (layer !== null && typeof layer.setAttribute === 'function') {
+          layer.setAttribute('data-endfield-confirmation-layer', '')
+        }
+      }
+
+      /* The preset chip is the only header-action label that carries its icon
+         as a DIRECT child <svg>. Mark those labels; every other label (jobs
+         rows, stray list labels) stays untouched. */
+      const labels = document.querySelectorAll('[class$="_centerCol"] [class$="_header"] [class$="_headerActions"] [class*="_label"]')
+      for (let i = 0; i < labels.length; i++) {
+        const label = labels[i]
+        let hasIcon = false
+        for (let c = 0; c < label.children.length; c++) {
+          const tag = label.children[c].tagName
+          if (tag !== undefined && tag.toLowerCase() === 'svg') { hasIcon = true; break }
+        }
+        if (hasIcon) {
+          if (!label.hasAttribute('data-endfield-preset-chip')) label.setAttribute('data-endfield-preset-chip', '')
+        } else if (label.hasAttribute('data-endfield-preset-chip')) {
+          label.removeAttribute('data-endfield-preset-chip')
+        }
+      }
+    }
+    const clearPageMarkers = () => {
+      if (typeof document === 'undefined') return
+      if (document.body !== null && typeof document.body.removeAttribute === 'function') {
+        document.body.removeAttribute('data-endfield-approval-open')
+      }
+      if (confirmationLayer !== null && typeof confirmationLayer.removeAttribute === 'function') {
+        confirmationLayer.removeAttribute('data-endfield-confirmation-layer')
+      }
+      confirmationLayer = null
+      if (typeof document.querySelectorAll === 'function') {
+        const marked = document.querySelectorAll('[data-endfield-preset-chip]')
+        for (let i = 0; i < marked.length; i++) {
+          if (typeof marked[i].removeAttribute === 'function') marked[i].removeAttribute('data-endfield-preset-chip')
+        }
+      }
+    }
     const installWatermarkObserver = () => {
       if (watermarkObserver !== null) return
       if (typeof MutationObserver === 'undefined' || typeof document === 'undefined' || document.body === null) return
       watermarkObserver = new MutationObserver((records) => {
         if (onlyLoaderMutations(records)) return
+        syncPageMarkers()
         syncWatermarkVisibility()
         // The app frame does not exist during early boot and is replaced on some
         // route changes, so the layer has to be able to (re)attach later. This
@@ -1826,6 +1917,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     const watermarkObserverLate = () => {
       installWatermarkObserver()
       if (watermarkObserver === null) return
+      syncPageMarkers()
       syncWatermarkVisibility()
       contourSyncHook()
       scrollAnimSyncHook()
@@ -2633,7 +2725,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
        ([class$='_root'] inside the centre column) and the details column. A fixed
        <body> child would therefore be invisible on every real page. The layer is
        instead a child of the app FRAME, with those descendant fills neutralised to
-       transparent while the layer is mounted (the :has() guard makes all of it
+       transparent while the layer is mounted (the host/on markers make all of it
        vanish when off).
        The frame is already position:relative and creates NO stacking context, so
        an inset:0 z-index:0 child sits above the frame's own background and below
@@ -4222,7 +4314,14 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       if (contourWrap !== null && contourWrap.parentNode) contourWrap.parentNode.removeChild(contourWrap)
       contourWrap = null
       contourLineCv = null
+      if (contourHost !== null && typeof contourHost.removeAttribute === 'function') {
+        contourHost.removeAttribute('data-endfield-contour-host')
+      }
       contourHost = null
+      if (typeof document !== 'undefined' && document.documentElement
+        && typeof document.documentElement.removeAttribute === 'function') {
+        document.documentElement.removeAttribute('data-endfield-contour-on')
+      }
       contourPaths = []
       contourField = null
       contourGeom = null
@@ -4324,6 +4423,14 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
           else host.appendChild(wrap)
           contourWrap = wrap
           contourHost = host
+          /* Marker attributes replace the stylesheet's old :has child probes
+             (removed for performance: those selectors invalidated style on every
+             transcript mutation). */
+          if (typeof host.setAttribute === 'function') host.setAttribute('data-endfield-contour-host', '')
+          if (typeof document !== 'undefined' && document.documentElement
+            && typeof document.documentElement.setAttribute === 'function') {
+            document.documentElement.setAttribute('data-endfield-contour-on', '')
+          }
           document.addEventListener('visibilitychange', onContourEnvironmentChange)
           if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
             window.addEventListener('blur', onContourEnvironmentChange)
@@ -5008,6 +5115,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     const isVideoSoundOn = () => prefsGet(VIDEO_SOUND_KEY) !== '0'
 
     let videoWrap = null
+    let videoHost = null
     let videoEls = null
     let videoMaskEl = null
     let videoPhase = 'idle'
@@ -5324,6 +5432,15 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          that was already painting behind it. */
       host.insertBefore(wrap, host.firstChild)
       videoWrap = wrap
+      videoHost = host
+      /* Marker attributes replace the stylesheet's old :has child probes: the
+         frame carries the host marker and <html> carries the on marker while
+         the layer is mounted (see theme.css video block). */
+      if (typeof host.setAttribute === 'function') host.setAttribute('data-endfield-video-host', '')
+      if (typeof document !== 'undefined' && document.documentElement
+        && typeof document.documentElement.setAttribute === 'function') {
+        document.documentElement.setAttribute('data-endfield-video-on', '')
+      }
       videoEls = els
       videoMaskEl = mask
       /* A reload straight into a conversation settles on C (the walk stands still
@@ -5465,6 +5582,14 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         }
       }
       if (videoWrap !== null && videoWrap.parentNode) videoWrap.parentNode.removeChild(videoWrap)
+      if (videoHost !== null && typeof videoHost.removeAttribute === 'function') {
+        videoHost.removeAttribute('data-endfield-video-host')
+      }
+      videoHost = null
+      if (typeof document !== 'undefined' && document.documentElement
+        && typeof document.documentElement.removeAttribute === 'function') {
+        document.documentElement.removeAttribute('data-endfield-video-on')
+      }
       if (videoAudio !== null) {
         try { videoAudio.loop.pause(); videoAudio.rest.pause() } catch (e) { /* already gone */ }
         videoAudio = null
@@ -8337,7 +8462,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       }
       /* The persist-mode watermark is a z-index:-1 child of the conversation column.
          Two properties are needed on that column, and only while the mark is mounted
-         there (the :has() guard makes this a no-op whenever the feature is off):
+         there (the data-endfield-watermark-host marker makes this a no-op whenever the feature is off):
            isolation: isolate — without a stacking context, z-index:-1 escapes to the
              nearest ancestor context and paints behind the column's own opaque
              background, i.e. invisible.
@@ -8348,10 +8473,13 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          Every absolute descendant the app itself renders (header:after, tab:after,
          heroGlow, the overlay composer seat) already has a positioned ancestor
          nearer than this column, so their containing blocks are unchanged. */
-      /* Suffix-only match: the :has(>) guard pins this to exactly the element the
-         JS mounted the watermark into (only the conversation column or the app
-         frame ever hosts it), so the broad '_root' suffix cannot over-match. */
-      [class$='_root']:has(> [data-endfield-watermark]) {
+      /* Suffix-only match plus the explicit host marker: the watermark JS sets
+         data-endfield-watermark-host on exactly the element it mounts the mark
+         into (only the conversation column or the app frame ever hosts it), so
+         the broad '_root' suffix cannot over-match. No CSS :has pseudo-class is involved —
+         that selector family made Chromium re-run style invalidation on every
+         transcript mutation (see the 2026-12-18 performance notes). */
+      [class$='_root'][data-endfield-watermark-host] {
         isolation: isolate;
         position: relative;
       }
@@ -8361,9 +8489,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          stacking context and paints below the frame's own opaque background —
          i.e. it never shows, which is exactly what the old body-level fallback
          did. The frame is already position:relative (see the contour notes), so
-         isolation alone is enough here. The :has() guard keeps the frame's
-         stacking behaviour stock whenever the mark is not mounted in it. */
-      [class*='_frame']:has(> [data-endfield-watermark]) {
+         isolation alone is enough here. The watermark JS marks the host frame
+         with data-endfield-watermark-host, keeping the frame's stacking
+         behaviour stock whenever the mark is not mounted in it. */
+      [class*='_frame'][data-endfield-watermark-host] {
         isolation: isolate;
       }
       /* The mark sits behind text, so it must never intercept selection or clicks. */
@@ -8449,7 +8578,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          Clearing them is safe and colour-neutral: the frame itself still supplies
          bg-base underneath, so the composited result is unchanged except that the
          contour is now visible through it. */
-      [class*='_frame']:has(> [data-endfield-contour]) {
+      [data-endfield-contour-host] {
         background: transparent !important;
       }
       /* WHY _centerCol / _rightbarCol and not a bare [class$='_root']: the current
@@ -8470,14 +8599,14 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          element that needs clearing is now the column, not a descendant. Left
          as-is, the right panel painted an opaque bg-base straight over the
          contour sheet whenever it was open. */
-      [class*='_frame']:has(> [data-endfield-contour]) [class$='_centerCol'] [class$='_root'],
-      [class*='_frame']:has(> [data-endfield-contour]) [class$='_rightbarCol'] {
+      [data-endfield-contour-host] [class$='_centerCol'] [class$='_root'],
+      [data-endfield-contour-host] [class$='_rightbarCol'] {
         background: transparent !important;
       }
       /* The sidebar reads --dsw-specific-sidebar-fill, which this theme sets to the
          SAME value as --dsw-alias-bg-base, so clearing it shifts no colour and
          simply lets the sheet run behind the sidebar as one continuous field. */
-      [class*='_frame']:has(> [data-endfield-contour]) [class$='_sidebarCol'] {
+      [data-endfield-contour-host] [class$='_sidebarCol'] {
         background: transparent !important;
       }
       /* Composer seat (issue #36). The app veils the region behind the input so
@@ -8512,7 +8641,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          phase, so the hero page carried a veil the app never draws. Matching the
          app's own two phases means the theme only ever overrides a background the
          app actually set. */
-      [class*='_frame']:has(> [data-endfield-contour]) :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
+      [data-endfield-contour-host] :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
         background: transparent !important;
       }
       /* Session-list bottom fade (issue #36). @deepseek-ai/dsh-client-ui-workspace
@@ -8535,7 +8664,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          this theme's stated priority for the sidebar (see the sidebarCol rule
          above); preferring list-overflow legibility instead means reverting this
          one rule and accepting the belt. */
-      [class*='_frame']:has(> [data-endfield-contour]) [class$='_sidebarCol'] [class$='_fade'] {
+      [data-endfield-contour-host] [class$='_sidebarCol'] [class$='_fade'] {
         background: transparent !important;
       }
       /* Windows title bar (issue #36). Two opaque layers stack over the top 40px on
@@ -8551,7 +8680,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               setTitleBarOverlay(). That overlay is drawn by the OS above the web
               content, so no page-level rule can uncover the sheet through it.
          Page side first: */
-      [class*='_frame']:has(> [data-endfield-contour])::before {
+      [data-endfield-contour-host]::before {
         background: transparent !important;
       }
       /* Native side. The probe's declaration is inline and carries no !important,
@@ -8563,10 +8692,12 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          colour, so a transparent symbol colour would erase the window buttons.
          Only the background is overridden here, which keeps their contrast.
 
-         WHY html:has() AND NOT the frame anchor used elsewhere: the probe is a
-         child of <body>, outside the app frame, so no frame-anchored gate can
-         reach it. The gate keys off the contour layer this theme mounts, so with
-         the feature off nothing matches and the probe is left exactly as written.
+         WHY html[data-endfield-contour-on] AND NOT the frame anchor used
+         elsewhere: the probe is a child of <body>, outside the app frame, so no
+         frame-anchored gate can reach it. The contour JS sets that attribute on
+         <html> while its layer is mounted (it replaced a :has selector), so
+         with the feature off nothing matches and the probe is left exactly as
+         written.
 
          WHAT IS NOT PROVEN HERE: the probe is matched through its inline style TEXT
          (style*='--dsw-specific-sidebar-fill'), and that match is locked against
@@ -8575,7 +8706,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          stops matching, the fallback is to report the opaque bg-base colour instead
          (uniform strip, contour not visible through it), never a half-transparent
          strip. */
-      html:has([data-endfield-contour]) body > span[style*='--dsw-specific-sidebar-fill'] {
+      html[data-endfield-contour-on] body > span[style*='--dsw-specific-sidebar-fill'] {
         background-color: transparent !important;
       }
       /* ---------- 背景底色（06 调整 › 背景底色） ----------
@@ -8612,10 +8743,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
 
          IT MUST COVER, NEVER LETTERBOX: object-fit: cover crops the 1568x882 clip
          to whatever the viewport is, so no aspect ratio can produce a black bar. */
-      [class*='_frame']:has(> [data-endfield-video]) {
+      [data-endfield-video-host] {
         background: transparent !important;
       }
-      [class*='_frame']:has(> [data-endfield-video])::before {
+      [data-endfield-video-host]::before {
         background: transparent !important;
       }
       /* 0.2.x does not only paint the frame: the layout CSS puts
@@ -8624,25 +8755,25 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          exactly the regression where the video showed only in the sidebar.
          Clearing them is the same contract the contour sheet relies on, made
          explicit here because a background film must be under every surface. */
-      [class*='_frame']:has(> [data-endfield-video]) [class$='_centerCol'],
-      [class*='_frame']:has(> [data-endfield-video]) [class$='_bottomRow'] {
+      [data-endfield-video-host] [class$='_centerCol'],
+      [data-endfield-video-host] [class$='_bottomRow'] {
         background: transparent !important;
       }
-      [class*='_frame']:has(> [data-endfield-video]) [class$='_centerCol'] [class$='_root'],
-      [class*='_frame']:has(> [data-endfield-video]) [class$='_rightbarCol'],
-      [class*='_frame']:has(> [data-endfield-video]) [class$='_sidebarCol'] {
+      [data-endfield-video-host] [class$='_centerCol'] [class$='_root'],
+      [data-endfield-video-host] [class$='_rightbarCol'],
+      [data-endfield-video-host] [class$='_sidebarCol'] {
         background: transparent !important;
       }
-      [class*='_frame']:has(> [data-endfield-video]) [class$='_sidebarCol'] [class$='_fade'] {
+      [data-endfield-video-host] [class$='_sidebarCol'] [class$='_fade'] {
         background: transparent !important;
       }
-      [class*='_frame']:has(> [data-endfield-video]) :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
+      [data-endfield-video-host] :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
         background: transparent !important;
       }
       /* Windows title-bar probe: the shell paints its own overlay above the page,
          so the probe element has to report a transparent background for the
          footage to reach the top edge (same mechanism as the contour sheet). */
-      html:has([data-endfield-video]) body > span[style*='--dsw-specific-sidebar-fill'] {
+      html[data-endfield-video-on] body > span[style*='--dsw-specific-sidebar-fill'] {
         background-color: transparent !important;
       }
       /* The frame is the stacking context the video lives in. Its opaque fills are
@@ -8654,7 +8785,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          (0) only sits below non-positioned content by DOM order, and real-GPU
          compositing can reorder that. Negative z-index + isolation makes the
          order explicit and untouchable by compositor promotion. */
-      [class*='_frame']:has(> [data-endfield-video]) {
+      [data-endfield-video-host] {
         isolation: isolate;
       }
       [data-endfield-video] {
@@ -9325,7 +9456,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          the only declaration that could plausibly change a visible pixel
          elsewhere, and everything it could un-transform is behind the band's
          own full-viewport mask for exactly as long as the panel exists. */
-      body:has([data-approval-key]) :is(
+      body[data-endfield-approval-open] :is(
         [data-composer-seat],
         [class$='_composerSeat'],
         [data-conversation-scroll],
@@ -9514,13 +9645,16 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          and the band stays the bright paper in the dark palette too. Scoping is exact: every rule
          hangs under [role='dialog'][class*='_confirmation'], and the one
          rule that must reach the shared root (its 24px side padding would
-         strand the band short of the screen edges) addresses it through
-         :has() so plain modals elsewhere keep the app's compact card.
+         strand the band short of the screen edges) addresses it through an
+         explicit data-endfield-confirmation-layer marker that JS sets on the
+         [role='presentation'] parent while a risk-confirmation dialog is open,
+         so plain modals elsewhere keep the app's compact card. (It used to be a
+         :has selector; that family was removed for performance.)
          This module's class names put the semantic word in the MIDDLE
          (_header_o6lrb_71), unlike the suffix form used above, so the child
          hooks are [class*='_word'] substrings — still hash-free and still
          pinned by test/selector-guard.test.js. */
-      body:not([data-endfield-approval='native']) [role='presentation']:has(> [role='dialog'][class*='_confirmation']) {
+      body:not([data-endfield-approval='native']) [data-endfield-confirmation-layer] {
         padding: 0 !important;
       }
       body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] {
@@ -9641,7 +9775,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          root only (the mask element itself is hash-named; the only hash-free
          mark it carries is aria-hidden) — every other modal keeps the app's
          own dim, and the light palette is untouched. */
-      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [role='presentation']:has(> [role='dialog'][class*='_confirmation']) > [aria-hidden='true']::after {
+      body:not([data-endfield-approval='native'])[data-ds-dark-theme] [data-endfield-confirmation-layer] > [aria-hidden='true']::after {
         background: rgba(0, 0, 0, 0.8) !important;
       }
       body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_header'] {
@@ -9938,16 +10072,16 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          carrying an icon. The jobs rows render text-only _label spans and the
          schedule module declares no _label local at all, so the scope still does
          exactly what it exists for. */
-      [class$='_centerCol'] [class$='_header'] [class$='_headerActions'] [class*='_label']:has(> svg) {
+      [data-endfield-preset-chip] {
         color: #000 !important;
         background: var(--edge-accent) !important;
         padding: 0 12px !important;
       }
-      body:not(.theme-endfield-round) [class$='_centerCol'] [class$='_header'] [class$='_headerActions'] [class*='_label']:has(> svg) {
+      body:not(.theme-endfield-round) [data-endfield-preset-chip] {
         border-radius: 0 !important;
       }
-      [class$='_centerCol'] [class$='_header'] [class$='_headerActions'] [class*='_label']:has(> svg) svg,
-      [class$='_centerCol'] [class$='_header'] [class$='_headerActions'] [class*='_label']:has(> svg) [class*='_icon'] {
+      [data-endfield-preset-chip] svg,
+      [data-endfield-preset-chip] [class*='_icon'] {
         opacity: 1 !important;
         color: #000 !important;
       }
@@ -11514,7 +11648,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       watermarkRaf = null
       if (watermarkEl !== null && watermarkEl.parentNode) watermarkEl.parentNode.removeChild(watermarkEl)
       watermarkEl = null
-      watermarkHost = null
+      setWatermarkHost(null)
+      clearPageMarkers()
       // The attention poll belongs to the themed, audio-enabled page; leaving it
       // running would keep reporting confirmations for a theme that is off.
       stopAudioAttentionWatch()
@@ -11525,6 +11660,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
 
     if (isEnabled()) {
       mount()
+      syncPageMarkers()
       syncWatermarkVisibility()
       // The contour sheet needs the stylesheet mount() just inserted, and the app
       // frame to exist; syncContour is a no-op until both are true and the
@@ -11591,6 +11727,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         syncTune()
         syncVideo()
         syncApprovalMode()
+        syncPageMarkers()
         syncWatermarkVisibility()
         syncContour()
         syncScrollAnim()

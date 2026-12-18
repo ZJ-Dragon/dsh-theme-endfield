@@ -50,7 +50,7 @@ const skip = (m) => console.log('skip  ' + m)
 const src = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8')
 
 /* ---------- 1. the shipped rule ---------- */
-const PROBE_SELECTOR = "html:has([data-endfield-contour]) body > span[style*='--dsw-specific-sidebar-fill']"
+const PROBE_SELECTOR = "html[data-endfield-contour-on] body > span[style*='--dsw-specific-sidebar-fill']"
 const idx = src.indexOf(PROBE_SELECTOR)
 if (idx < 0) {
   fail('the title-bar probe override is gone: ' + PROBE_SELECTOR
@@ -73,10 +73,10 @@ if (idx < 0) {
   }
   /* The probe is a child of <body>, outside the app frame, so the frame-anchored
      gate the rest of the sheet uses cannot reach it. */
-  if (!/^html:has\(\[data-endfield-contour\]\)/.test(PROBE_SELECTOR)) {
-    fail('the probe rule lost its html:has([data-endfield-contour]) gate')
+  if (!/^html\[data-endfield-contour-on\]/.test(PROBE_SELECTOR)) {
+    fail('the probe rule lost its html[data-endfield-contour-on] gate')
   } else {
-    pass('it is gated on the contour layer, so the native overlay is untouched when the feature is off')
+    pass('it is gated on the contour layer (marker attr), so the native overlay is untouched when the feature is off')
   }
 }
 
@@ -201,7 +201,7 @@ const probeScript = '<script>'
   + 'R("on: probe symbol colour untouched",g(probe).color==="rgb(16, 17, 16)",g(probe).color);'
   + 'R("on: title-bar strip cleared",g(frame,"::before").backgroundColor==="rgba(0, 0, 0, 0)",g(frame,"::before").backgroundColor);'
   + 'R("on: sidebar fade gradient removed",norm(g(fade).backgroundImage)==="none",g(fade).backgroundImage);'
-  + 'const SEAT_SEL="[class*=_frame]:has(> [data-endfield-contour]) :is([data-phase=active],[data-content-phase=active]) [class$=_composerSeat]";'
+  + 'const SEAT_SEL="[data-endfield-contour-host] :is([data-phase=active],[data-content-phase=active]) [class$=_composerSeat]";'
   + 'R("on: composer seat belt cleared",norm(g(seat).backgroundImage)==="none",norm(g(seat).backgroundImage));'
   + 'R("on: the seat rule matches in the active phase",seat.matches(SEAT_SEL),g(seat).backgroundImage);'
   + '/* ---- hero phase: the app paints no scrim there, so the theme must not either ---- */'

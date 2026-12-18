@@ -16,10 +16,12 @@
  * off).
  *
  * THE FIX (src/styles/theme.css, the rule above the approval block):
- *   body:has([data-approval-key]) :is([data-composer-seat], [class$='_composerSeat']) {
+ *   body[data-endfield-approval-open] :is([data-composer-seat], [class$='_composerSeat']) {
  *     will-change: auto !important;
  *   }
- * It drops the hint only while a panel is mounted, so the app keeps its
+ * The JS page-marker sync sets data-endfield-approval-open on <body> while a
+ * [data-approval-key] panel is mounted (it replaced a :has() selector for
+ * performance), and drops it when the panel unmounts, so the app keeps its
  * compositing hint the rest of the time. CSS has no way to escape a containing
  * block from inside the band — the fix has to sit on the ancestor.
  *
@@ -213,7 +215,7 @@ body{--dsw-alias-bg-base:#e8e8e2;--dsw-alias-bg-layer-1:#f2f2ec;--dsw-alias-labe
       const sheet = document.querySelector('style[data-plugin="dsh-theme-endfield"]').sheet
       const rules = [...sheet.cssRules]
       const index = rules.findIndex((r) => r.style && r.style.willChange === 'auto'
-        && (r.selectorText || '').indexOf('data-approval-key') >= 0)
+        && (r.selectorText || '').indexOf('data-endfield-approval-open') >= 0)
       if (index < 0) return { found: false }
       const text = rules[index].cssText
       const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect()

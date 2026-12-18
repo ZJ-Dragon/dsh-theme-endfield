@@ -16,7 +16,7 @@
  *
  * and asserts the layer lands on the frame itself, not on a wrapper: the CSS that
  * clears the frame's opaque background is gated on
- * `[class*='_frame']:has(> [data-endfield-contour])`, so mounting one level deep
+ * `[data-endfield-contour-host]` (an attribute marker set on the host), so mounting one level deep
  * would silently paint the sheet UNDER an opaque surface instead.
  *
  * Usage: node test/contour-frame-host.test.js

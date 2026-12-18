@@ -68,21 +68,21 @@ const hooks = [
   ['[class$="_headline"], [class$="_headlineText"]', 'headline detector (findVisibleHeadline)'],
   ['[class$="_centerCol"], [class*="_centerCol "]', 'app-frame locator (findAppFrame)'],
   // stylesheet hooks
-  ["[class$='_root']:has(> [data-endfield-watermark])", 'watermark host isolation'],
-  ["[class*='_frame']:has(> [data-endfield-contour]) [class$='_centerCol'] [class$='_root']",
+  ["[class$='_root'][data-endfield-watermark-host]", 'watermark host isolation (attribute marker, no :has)'],
+  ["[data-endfield-contour-host] [class$='_centerCol'] [class$='_root']",
     'contour: conversation column transparency'],
-  ["[class*='_frame']:has(> [data-endfield-contour]) [class$='_rightbarCol']",
+  ["[data-endfield-contour-host] [class$='_rightbarCol']",
     'contour: right column transparency (0.2 rename of _detailsCol)'],
   // issue #36 — three belts that were still painted over the sheet. Each hook is
   // one rule in theme.css, so dropping a rule fails here instead of silently
   // bringing the belt back.
-  ["[class*='_frame']:has(> [data-endfield-contour]) :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat']",
+  ["[data-endfield-contour-host] :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat']",
     'contour: composer seat belt cleared, active phases only'],
-  ["[class*='_frame']:has(> [data-endfield-contour]) [class$='_sidebarCol'] [class$='_fade']",
+  ["[data-endfield-contour-host] [class$='_sidebarCol'] [class$='_fade']",
     'contour: sidebar session-list bottom fade cleared'],
-  ["[class*='_frame']:has(> [data-endfield-contour])::before",
+  ["[data-endfield-contour-host]::before",
     'contour: windows title-bar strip clear (page side)'],
-  ["html:has([data-endfield-contour]) body > span[style*='--dsw-specific-sidebar-fill']",
+  ["html[data-endfield-contour-on] body > span[style*='--dsw-specific-sidebar-fill']",
     'contour: windows title-bar overlay probe clear (native side)'],
   // 0.2 moved the turn-status label from dsh-client-ui-conversation to
   // dsh-client-ui-chat and replaced its gradient text with a masked sweep, so the
@@ -91,7 +91,7 @@ const hooks = [
   ["'--dsw-alias-label-deep-diving-shimmer'", 'turn-status sweep token (0.2 _running seam)'],
   ["[class$='_sidebarCol'] [class*='_sessionRow']", 'sidebar workspace rows'],
   ["[class$='_sidebarCol'] [class*='_folder']", 'light-mode sidebar ink'],
-  ["[class$='_centerCol'] [class$='_header'] [class$='_headerActions'] [class*='_label']:has(> svg)", 'agent-preset header chip'],
+  ["[data-endfield-preset-chip]", 'agent-preset header chip (attribute marker, no :has)'],
   ["[class*='_colorMessages']", 'token meter messages segment'],
   ["[class*='_selected']", 'appearance cube warm border'],
   ["[class*='_previewBadge']", 'hero preview badge'],
@@ -119,7 +119,7 @@ const hooks = [
   // ([data-conversation-scroll], [data-conversation-content], _centerCol,
   // _frame). This rule has to keep existing or the band collapses to a
   // zero-height line at the bottom edge again.
-  ["body:has([data-approval-key]) :is(\n        [data-composer-seat],\n        [class$='_composerSeat'],\n        [data-conversation-scroll],",
+  ["body[data-endfield-approval-open] :is(\n        [data-composer-seat],\n        [class$='_composerSeat'],\n        [data-conversation-scroll],",
     'approval band: seat will-change released while a panel is mounted'],
   ["[data-approval-key] [class*='_actionRow']", 'approval actions row hook'],
   ["body:not([data-endfield-approval='native']) [data-approval-key] [class*='_actionRow'] button:last-child", 'approval confirm capsule ink (gated by the default-style switch)'],
@@ -128,12 +128,28 @@ const hooks = [
   // hook is scoped under [role='dialog'][class*='_confirmation'], so plain
   // modals elsewhere are untouched.
   ["[role='dialog'][class*='_confirmation']", 'risk modal: dialog scoped by its confirmation class'],
-  ["[role='presentation']:has(> [role='dialog'][class*='_confirmation'])", 'risk modal: root padding reached via :has'],
+  ["[data-endfield-confirmation-layer]", 'risk modal: root padding reached via JS marker'],
   ["body:not([data-endfield-approval='native']) [role='dialog'][class*='_confirmation'] [class*='_confirmAction']", 'risk modal confirm capsule ink (gated by the default-style switch)'],
 ]
 for (const [needle, label] of hooks) {
   if (src.includes(needle)) pass('hook present: ' + label)
   else fail('hook missing: ' + label + ' (' + needle + ')')
+}
+
+/* ---------- 2b. no :has() selectors in the delivered bundle ---------- */
+/* PERFORMANCE (2026-12-18): :has() rules made Chromium re-run style invalidation
+   on every transaction-stream mutation — measured 0.89s of RecalcStyle over a
+   3s mock stream on a ~1100-node DOM vs 0.028s without :has(). The theme now
+   writes explicit marker attributes instead (data-endfield-*-host/on/open,
+   data-endfield-confirmation-layer, data-endfield-preset-chip). Keep the
+   delivered bundle free of the selector family. */
+if (src.includes(':has(')) {
+  const at = src.indexOf(':has(')
+  fail('CSS :has() selectors are back in the bundle (first at offset ' + at + '): '
+    + JSON.stringify(src.slice(Math.max(0, at - 80), at + 80))
+    + '\n      -> use an attribute marker written by the theme JS instead')
+} else {
+  pass('no CSS :has() selectors anywhere in the delivered bundle')
 }
 
 /* ---------- 3. the '_add' hook stays scoped to the composer ---------- */

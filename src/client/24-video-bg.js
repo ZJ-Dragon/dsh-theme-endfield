@@ -36,6 +36,7 @@
     const isVideoSoundOn = () => prefsGet(VIDEO_SOUND_KEY) !== '0'
 
     let videoWrap = null
+    let videoHost = null
     let videoEls = null
     let videoMaskEl = null
     let videoPhase = 'idle'
@@ -352,6 +353,15 @@
          that was already painting behind it. */
       host.insertBefore(wrap, host.firstChild)
       videoWrap = wrap
+      videoHost = host
+      /* Marker attributes replace the stylesheet's old :has child probes: the
+         frame carries the host marker and <html> carries the on marker while
+         the layer is mounted (see theme.css video block). */
+      if (typeof host.setAttribute === 'function') host.setAttribute('data-endfield-video-host', '')
+      if (typeof document !== 'undefined' && document.documentElement
+        && typeof document.documentElement.setAttribute === 'function') {
+        document.documentElement.setAttribute('data-endfield-video-on', '')
+      }
       videoEls = els
       videoMaskEl = mask
       /* A reload straight into a conversation settles on C (the walk stands still
@@ -493,6 +503,14 @@
         }
       }
       if (videoWrap !== null && videoWrap.parentNode) videoWrap.parentNode.removeChild(videoWrap)
+      if (videoHost !== null && typeof videoHost.removeAttribute === 'function') {
+        videoHost.removeAttribute('data-endfield-video-host')
+      }
+      videoHost = null
+      if (typeof document !== 'undefined' && document.documentElement
+        && typeof document.documentElement.removeAttribute === 'function') {
+        document.documentElement.removeAttribute('data-endfield-video-on')
+      }
       if (videoAudio !== null) {
         try { videoAudio.loop.pause(); videoAudio.rest.pause() } catch (e) { /* already gone */ }
         videoAudio = null

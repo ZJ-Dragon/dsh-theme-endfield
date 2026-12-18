@@ -25,7 +25,7 @@
        ([class$='_root'] inside the centre column) and the details column. A fixed
        <body> child would therefore be invisible on every real page. The layer is
        instead a child of the app FRAME, with those descendant fills neutralised to
-       transparent while the layer is mounted (the :has() guard makes all of it
+       transparent while the layer is mounted (the host/on markers make all of it
        vanish when off).
        The frame is already position:relative and creates NO stacking context, so
        an inset:0 z-index:0 child sits above the frame's own background and below
@@ -1614,7 +1614,14 @@
       if (contourWrap !== null && contourWrap.parentNode) contourWrap.parentNode.removeChild(contourWrap)
       contourWrap = null
       contourLineCv = null
+      if (contourHost !== null && typeof contourHost.removeAttribute === 'function') {
+        contourHost.removeAttribute('data-endfield-contour-host')
+      }
       contourHost = null
+      if (typeof document !== 'undefined' && document.documentElement
+        && typeof document.documentElement.removeAttribute === 'function') {
+        document.documentElement.removeAttribute('data-endfield-contour-on')
+      }
       contourPaths = []
       contourField = null
       contourGeom = null
@@ -1716,6 +1723,14 @@
           else host.appendChild(wrap)
           contourWrap = wrap
           contourHost = host
+          /* Marker attributes replace the stylesheet's old :has child probes
+             (removed for performance: those selectors invalidated style on every
+             transcript mutation). */
+          if (typeof host.setAttribute === 'function') host.setAttribute('data-endfield-contour-host', '')
+          if (typeof document !== 'undefined' && document.documentElement
+            && typeof document.documentElement.setAttribute === 'function') {
+            document.documentElement.setAttribute('data-endfield-contour-on', '')
+          }
           document.addEventListener('visibilitychange', onContourEnvironmentChange)
           if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
             window.addEventListener('blur', onContourEnvironmentChange)

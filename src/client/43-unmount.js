@@ -59,7 +59,8 @@
       watermarkRaf = null
       if (watermarkEl !== null && watermarkEl.parentNode) watermarkEl.parentNode.removeChild(watermarkEl)
       watermarkEl = null
-      watermarkHost = null
+      setWatermarkHost(null)
+      clearPageMarkers()
       // The attention poll belongs to the themed, audio-enabled page; leaving it
       // running would keep reporting confirmations for a theme that is off.
       stopAudioAttentionWatch()
@@ -70,6 +71,7 @@
 
     if (isEnabled()) {
       mount()
+      syncPageMarkers()
       syncWatermarkVisibility()
       // The contour sheet needs the stylesheet mount() just inserted, and the app
       // frame to exist; syncContour is a no-op until both are true and the
@@ -136,6 +138,7 @@
         syncTune()
         syncVideo()
         syncApprovalMode()
+        syncPageMarkers()
         syncWatermarkVisibility()
         syncContour()
         syncScrollAnim()

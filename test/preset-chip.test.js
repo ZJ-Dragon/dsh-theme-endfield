@@ -3,7 +3,8 @@
  *
  * Bug it guards ("创造模式 的标签不是主题配色了"): the chip is styled by
  *
- *   ... [class$='_headerActions'] [class*='_label']:has(> svg)
+ *   [data-endfield-preset-chip]  (set by the theme JS on the _headerActions
+ *   label that carries a direct <svg> child; it used to be a CSS :has selector)
  *
  * and the two previous attempts at that scope both matched NOTHING on the real
  * page while every test here passed — a selector that matches nothing reports

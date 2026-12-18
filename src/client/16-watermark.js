@@ -200,6 +200,20 @@
         s.transform = ''
       }
     }
+    /* The watermark host carries an explicit marker instead of the stylesheet
+       probing ancestry with a CSS :has child selector. Those rules made
+       Chromium re-run style invalidation across the ancestor chain on every
+       transcript mutation; the marker is the same information, written once. */
+    const setWatermarkHost = (host) => {
+      if (watermarkHost === host) return
+      if (watermarkHost !== null && typeof watermarkHost.removeAttribute === 'function') {
+        watermarkHost.removeAttribute('data-endfield-watermark-host')
+      }
+      watermarkHost = host
+      if (host !== null && typeof host.setAttribute === 'function') {
+        host.setAttribute('data-endfield-watermark-host', '')
+      }
+    }
     const syncWatermarkVisibility = () => {
       /* Streaming fast path. A mounted persist-mode mark is still correctly
          placed while (a) the switches that could turn it off are unchanged,
@@ -233,7 +247,7 @@
         }
         if (watermarkHost !== target.parent) {
           target.parent.appendChild(watermarkEl)
-          watermarkHost = target.parent
+          setWatermarkHost(target.parent)
         }
       } else if (shouldShow && !watermarkEl) {
         const el = document.createElement('div')
@@ -256,11 +270,11 @@
         styleWatermark(el, target.mode)
         target.parent.appendChild(el)
         watermarkEl = el
-        watermarkHost = target.parent
+        setWatermarkHost(target.parent)
       } else if (!shouldShow && watermarkEl) {
         if (watermarkEl.parentNode) watermarkEl.parentNode.removeChild(watermarkEl)
         watermarkEl = null
-        watermarkHost = null
+        setWatermarkHost(null)
       }
       // While visible, follow the headline every frame (page switches, sidebar
       // width changes, animations) — no reliance on observer timing. The persist
@@ -320,11 +334,88 @@
       }
       return true
     }
+    /* ---------- page-state markers that replaced CSS :has guards ----------
+       These all used to be :has selectors in the stylesheet:
+         approval-key descendant                     -> body[data-endfield-approval-open]
+         presentation parent of a _confirmation dialog -> [data-endfield-confirmation-layer]
+         _headerActions _label with a direct <svg>   -> [data-endfield-preset-chip]
+       They are set here from the page observer's mutation batches (and once on
+       mount via syncPageMarkers), which is the same channel that already drives
+       watermark/contour/scroll/video re-attachment. Attribute markers cost one
+       cheap query per batch and a few setAttribute calls; unlike a :has selector
+       they do not make every appended transcript node invalidate style for its
+       whole ancestor chain (measured: -94..97% streaming style recalc). */
+    let confirmationLayer = null
+    const syncPageMarkers = () => {
+      if (typeof document === 'undefined' || document.body === null) return
+      /* Only write when the value actually flips: setAttribute/removeAttribute on
+         every mutation batch would itself be an attribute mutation and re-arm the
+         style invalidation this refactor exists to remove. */
+      const approvalOpen = document.querySelector('[data-approval-key]') !== null
+      const approvalMarked = typeof document.body.hasAttribute === 'function'
+        && document.body.hasAttribute('data-endfield-approval-open')
+      if (approvalOpen !== approvalMarked) {
+        if (approvalOpen) {
+          if (typeof document.body.setAttribute === 'function') document.body.setAttribute('data-endfield-approval-open', '')
+        } else if (typeof document.body.removeAttribute === 'function') {
+          document.body.removeAttribute('data-endfield-approval-open')
+        }
+      }
+
+      const dialog = document.querySelector('[role="dialog"][class*="_confirmation"]')
+      const parent = dialog !== null ? dialog.parentElement : null
+      const layer = parent !== null && parent.getAttribute !== null
+        && parent.getAttribute('role') === 'presentation' ? parent : null
+      if (confirmationLayer !== layer) {
+        if (confirmationLayer !== null && typeof confirmationLayer.removeAttribute === 'function') {
+          confirmationLayer.removeAttribute('data-endfield-confirmation-layer')
+        }
+        confirmationLayer = layer
+        if (layer !== null && typeof layer.setAttribute === 'function') {
+          layer.setAttribute('data-endfield-confirmation-layer', '')
+        }
+      }
+
+      /* The preset chip is the only header-action label that carries its icon
+         as a DIRECT child <svg>. Mark those labels; every other label (jobs
+         rows, stray list labels) stays untouched. */
+      const labels = document.querySelectorAll('[class$="_centerCol"] [class$="_header"] [class$="_headerActions"] [class*="_label"]')
+      for (let i = 0; i < labels.length; i++) {
+        const label = labels[i]
+        let hasIcon = false
+        for (let c = 0; c < label.children.length; c++) {
+          const tag = label.children[c].tagName
+          if (tag !== undefined && tag.toLowerCase() === 'svg') { hasIcon = true; break }
+        }
+        if (hasIcon) {
+          if (!label.hasAttribute('data-endfield-preset-chip')) label.setAttribute('data-endfield-preset-chip', '')
+        } else if (label.hasAttribute('data-endfield-preset-chip')) {
+          label.removeAttribute('data-endfield-preset-chip')
+        }
+      }
+    }
+    const clearPageMarkers = () => {
+      if (typeof document === 'undefined') return
+      if (document.body !== null && typeof document.body.removeAttribute === 'function') {
+        document.body.removeAttribute('data-endfield-approval-open')
+      }
+      if (confirmationLayer !== null && typeof confirmationLayer.removeAttribute === 'function') {
+        confirmationLayer.removeAttribute('data-endfield-confirmation-layer')
+      }
+      confirmationLayer = null
+      if (typeof document.querySelectorAll === 'function') {
+        const marked = document.querySelectorAll('[data-endfield-preset-chip]')
+        for (let i = 0; i < marked.length; i++) {
+          if (typeof marked[i].removeAttribute === 'function') marked[i].removeAttribute('data-endfield-preset-chip')
+        }
+      }
+    }
     const installWatermarkObserver = () => {
       if (watermarkObserver !== null) return
       if (typeof MutationObserver === 'undefined' || typeof document === 'undefined' || document.body === null) return
       watermarkObserver = new MutationObserver((records) => {
         if (onlyLoaderMutations(records)) return
+        syncPageMarkers()
         syncWatermarkVisibility()
         // The app frame does not exist during early boot and is replaced on some
         // route changes, so the layer has to be able to (re)attach later. This
@@ -339,6 +430,7 @@
     const watermarkObserverLate = () => {
       installWatermarkObserver()
       if (watermarkObserver === null) return
+      syncPageMarkers()
       syncWatermarkVisibility()
       contourSyncHook()
       scrollAnimSyncHook()

@@ -1545,3 +1545,43 @@ presenter 的 overrideTokens 把层内联到 body。断言亮色发送键为墨�
 presenter 内联应用 overrideTokens，暗/亮各跑一遍：断言固定标题底色 == 菜单面板、
 `--dsw-alias-menu-group-header-fill` 在 override 层、头部 trigger 仍高亮而模型 chip
 不再变黄、悬停模型名/标签不再出现黄块、行 wash 仍在、菜单外普通 badge 反转仍生效。
+
+## 去掉全部 CSS :has()（2026-12-18，性能）
+
+性能检查时发现主题交互卡顿的主因不是 JS 观察者，而是样式表里的 `:has()`：Chromium 在
+流式输出（不断往 transcript 追加节点）时会对 `:has()` 规则的祖先链做失效与重新匹配，
+成本随 DOM 增大。mock 页面（320 条消息 ≈ 1100 节点，3s 内追加 360 个节点 + 自动贴底）
+实测：
+
+| 场景 | TaskDuration | RecalcStyleDuration |
+| --- | --- | --- |
+| 无主题 / 原生 | 0.34s | 0.012s |
+| 完整主题（含 23 组 :has 规则） | 1.06s | **0.888s** |
+| 只删某一族 :has（html:has / _frame:has / approval / label 等） | 0.51–0.89s | 0.38–0.70s |
+| 全部 :has 删除 | 0.41s | **0.028s** |
+
+逐族删除几乎无效：只要样式表里还存在任意 `:has()` 规则，Chromium 的失效路径就仍然昂贵，
+必须全部清掉。删除后真实 client.js（含 JS 观察者与标记同步）在同一 320 消息场景下：
+`TaskDuration 0.238s / RecalcStyleDuration 0.022s`（无主题 0.185s / 0.010s），即主题新增的
+样式重算从 ~0.88s 降到 ~0.01s；观察者 JS 本身只有每批 ~0.05ms。
+
+替换方式：把 CSS 的“祖先包含某节点”探测改成由 JS 显式写的属性标记，样式表直接匹配标记。
+
+| 旧选择器 | 新标记 | 写入位置 |
+| --- | --- | --- |
+| `[class*='_frame']:has(> [data-endfield-video])` | `[data-endfield-video-host]` + `html[data-endfield-video-on]` | `24-video-bg.js` 挂载/销毁时 |
+| `[class*='_frame']:has(> [data-endfield-contour])` | `[data-endfield-contour-host]` + `html[data-endfield-contour-on]` | `20-contour.js` 挂载/销毁时 |
+| `[class$='_root']:has(> [data-endfield-watermark])` | `[data-endfield-watermark-host]` | `16-watermark.js` `setWatermarkHost` |
+| `body:has([data-approval-key])` | `body[data-endfield-approval-open]` | `syncPageMarkers`（页面观察者 + mount） |
+| `[role='presentation']:has(> _confirmation dialog)` | `[data-endfield-confirmation-layer]` | `syncPageMarkers` |
+| `_headerActions _label:has(> svg)` | `[data-endfield-preset-chip]` | `syncPageMarkers` |
+
+注意：`syncPageMarkers` 只在状态变化时写属性（避免“每批 setAttribute 同一值”反过来触发
+属性失效）；视频/等高线/水印标记随各自 teardown 清理；审批/确认框标记在节点移除后由下一批
+观察者清掉；`clearPageMarkers()` 在主题 unmount 时兜底。
+
+测试：新增 `test/has-markers.test.js`（静态断言 `client.js` 与 `theme.css` 无 `:has(`；水印
+isolation、审批 body 标记、确认框层标记、预设 chip 标记、移除后清理；视频/等高线 host+html
+标记的写入、样式效果与销毁清理）。`test/selector-guard.test.js` 增加“bundle 内禁止 :has(”
+硬守卫并把旧 hook 改为标记 hook；`titlebar-probe` / `approval-band-transform` / `preset-chip`
+的期望同步更新。test:ci 68→69。
