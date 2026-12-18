@@ -1504,3 +1504,44 @@ CSS-module 类后缀可能再哈希）。
 presenter 的 overrideTokens 把层内联到 body。断言亮色发送键为墨黑填充+白箭头、
 暗色为强调色填充+墨色箭头、令牌层写的是 `var(--edge-accent)`（换配色/微调免重注册），
 以及主题关闭时 fixture 确实是 stock 蓝（控制组，防止测试空转）。
+
+## DSH 0.3.0-rc.4：模型选择菜单的错误高亮与显色差异（2026-12-18）
+
+用户截图反馈两处：① 选中的模型行里，模型名和 `1214` 标签变成信号黄底黑字（错误高亮）；
+② 菜单滚动固定时 provider 标题（`DeepSeek API`）出现一条偏蓝灰的横带（显色差异）。
+
+### 1. 错误高亮：`_badge` 子串撞上 `_badgedName`
+
+0.3.0-rc.4 给带 badge 的模型名加了两个包裹类（ModelSelect.module.css）：
+`htuFrW_badgedName` / `htuFrW_badgedNameText`。主题的「Badge hover 信号黄反转」规则是
+`[class*='_badge' i]:hover` 子串匹配（见本文件里 `_badge` 那条注释，原本就是为了避开
+第三方类名），两个新类名都含 `_badge`，于是：
+
+- 悬停模型名 → 包裹层与文字层都被 `:hover` 命中：`hover` 背景 `var(--edge-accent)`
+  在两层各叠一次（用户调了 79% 透明度，所以外层偏暗、内层更亮，截图里两块黄不同色）；
+- `:hover *` 的文字反色把它们变成黑色，标签的 `_badge` 也被一并反转。
+
+修复（theme.css 两处 badge 规则）：所有相关选择器加
+`:not([class*='_badgedName' i]):not([data-model-id] *)`。`[data-model-id]` 是 app 在
+模型标签外层的稳定标记（`renderModelLabel` 的 wrapper），它让「模型标签里的 badge」
+整体不参与反转；菜单外的普通 badge（KPI 等）行为不变（测试里有控制组）。
+
+同一轮顺手把「会话头部 trigger」规则从裸 `[class$='_trigger']` 收窄到
+`[class$='_header'] [class$='_trigger']`：模型 chip 打开时带 `aria-expanded=true`，
+裸选择器会把 chip 连同权限、上下文用量、账户菜单等全部 trigger 一起涂成信号黄。
+收窄后会话头部动作（Jobs / 子代理 / 预设）保留原高亮，其它 trigger 恢复原生样式。
+
+### 2. 显色差异：固定组标题的新令牌
+
+0.3.0-rc.4 的 `MenuGroup` 给固定标题 `[data-stuck]` 上新令牌
+`--dsw-alias-menu-group-header-fill`（app 默认：亮 `rgba(248,249,250,.94)`、暗
+`rgba(48,49,54,.94)`），主题没有覆盖 → 固定时一条偏蓝灰的横带，和面板（主题把菜单材质
+`--dsw-menu-surface-fill` 钉成不透明 `--dsw-alias-bg-overlay`，并跟随纸色微调）明显
+不一致。修复：令牌进入 `overrideTokens` 层（inline 生效，不依赖样式顺序），亮/暗都设
+为 `var(--dsw-alias-bg-overlay)`；CSS 里保留同值 fallback。这样固定标题与菜单面板同色，
+滚动时只留标题文字，不再有横带。
+
+回归测试 `test/model-menu.test.js`：用 0.3.0-rc.4 的真实类名/标记复刻菜单，模拟 app
+presenter 内联应用 overrideTokens，暗/亮各跑一遍：断言固定标题底色 == 菜单面板、
+`--dsw-alias-menu-group-header-fill` 在 override 层、头部 trigger 仍高亮而模型 chip
+不再变黄、悬停模型名/标签不再出现黄块、行 wash 仍在、菜单外普通 badge 反转仍生效。

@@ -151,6 +151,14 @@
         light: 'var(--edge-status-light-mid)',
         dark: 'var(--edge-status-dark-mid)',
       },
+      /* Sticky menu group heading (MenuGroup [data-stuck], 0.3.0): app default is
+         a bluish gray band; match the opaque overlay the menu surface is pinned
+         to so a pinned provider heading blends into the panel, under both the
+         palette and 颜色微调. */
+      '--dsw-alias-menu-group-header-fill': {
+        light: 'var(--dsw-alias-bg-overlay)',
+        dark: 'var(--dsw-alias-bg-overlay)',
+      },
       /* ---------- DSH 0.3.0: the design platform owns these tokens in a sheet the
          theme's cascade cannot beat ----------
          The send button (and its hover / on-color / business-primary consumers)

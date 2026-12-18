@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-13-send-token-layer — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-18-model-menu-fix — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -1075,6 +1075,17 @@
         --dsw-specific-sidebar-nav-item-active: rgba(var(--edge-accent-rgb), 0.20);
         --dsw-specific-sidebar-nav-item-hover: rgba(var(--edge-accent-rgb), 0.16);
       }
+      /* 0.3.0 sticky provider headings: the app's default fill is a bluish gray
+         (rgba(48,49,54,.94) dark / rgba(248,249,250,.94) light) that ignores the
+         theme palette and bands across the menu when a heading pins. Pin it to the
+         same opaque overlay the menu surface uses (see --dsw-menu-surface-fill in
+         the token layer — that entry is what actually wins). */
+      body {
+        --dsw-alias-menu-group-header-fill: var(--dsw-alias-bg-overlay);
+      }
+      body[data-ds-dark-theme] {
+        --dsw-alias-menu-group-header-fill: var(--dsw-alias-bg-overlay);
+      }
       /* ---------- the two places the accent may NOT be ink (#42, #43) ----------
          Both are painted by elements the theme does not own, and both used to read
          --edge-accent directly. That works on the near-black page and fails on
@@ -1258,8 +1269,14 @@
          EVERY class contains 'badge', so the bare substring hover turned the
          whole popup solid yellow. Same lesson as the '_add' hook (see
          selector-guard part 3). */
-      body[data-ds-dark-theme] [class*='_badge' i]:hover,
-      body[data-ds-dark-theme] [class*='_badge' i][data-active] {
+      /* 0.3.0 added model-label wrappers '_badgedName' / '_badgedNameText' — both
+         contain the substring '_badge', so the old substrings matched the whole
+         model name and painted it signal yellow on hover (and the badge inside a
+         model label inverted too, though that badge is informational, inside a
+         menu row). Exclude those classes and anything inside a model-label owner
+         ([data-model-id] is the app's stable marker on the label wrapper). */
+      body[data-ds-dark-theme] [class*='_badge' i]:not([class*='_badgedName' i]):not([data-model-id] *):hover,
+      body[data-ds-dark-theme] [class*='_badge' i]:not([class*='_badgedName' i]):not([data-model-id] *)[data-active] {
         background: var(--edge-accent) !important;
       }
       /* ---------- Dark mode: icon buttons (plus / ellipsis / stop / actions) ---------- */
@@ -1930,10 +1947,10 @@
       /* '_badge' (underscore word boundary) for the same reason as the dark-mode
          rule above: bare 'badge' substring-matches third-party plugin classes
          (dsh-codearts-auth .dim-jh-badgePop popup + all its children). */
-      [class*='_badge' i]:hover,
-      [class*='_badge' i]:hover *,
-      [class*='_badge' i][data-active],
-      [class*='_badge' i][data-active] * {
+      [class*='_badge' i]:not([class*='_badgedName' i]):not([data-model-id] *):hover,
+      [class*='_badge' i]:not([class*='_badgedName' i]):not([data-model-id] *):hover *,
+      [class*='_badge' i]:not([class*='_badgedName' i]):not([data-model-id] *)[data-active],
+      [class*='_badge' i]:not([class*='_badgedName' i]):not([data-model-id] *)[data-active] * {
         color: #000 !important;
       }
       /* ---------- Cordis action buttons (run/stop) ---------- */
@@ -1952,9 +1969,15 @@
         corner-shape: round !important;
       }
       /* ---------- Session header actions (agent preset / subagent / jobs) ---------- */
-      [class$='_trigger']:hover:not(:disabled),
-      [class$='_trigger'][aria-expanded='true'],
-      [class$='_trigger']:focus-visible {
+      /* Scoped to the conversation header: the bare '_trigger' suffix also names
+         the model selector chip, the permission chip, the context meter, the
+         account menu and every catalog trigger — opening the model menu sets
+         aria-expanded on its chip, and the old rule painted that chip solid
+         yellow. Only the session-header actions (jobs / subagent / preset)
+         keep the accent hover. */
+      [class$='_header'] [class$='_trigger']:hover:not(:disabled),
+      [class$='_header'] [class$='_trigger'][aria-expanded='true'],
+      [class$='_header'] [class$='_trigger']:focus-visible {
         color: #000 !important;
         background: var(--edge-accent) !important;
       }
