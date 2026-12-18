@@ -1585,3 +1585,60 @@ isolation、审批 body 标记、确认框层标记、预设 chip 标记、移�
 标记的写入、样式效果与销毁清理）。`test/selector-guard.test.js` 增加“bundle 内禁止 :has(”
 硬守卫并把旧 hook 改为标记 hook；`titlebar-probe` / `approval-band-transform` / `preset-chip`
 的期望同步更新。test:ci 68→69。
+
+## 刷新预设重做、微调按钮圆角、滑块延迟检查（2026-12-18，v1.2.34）
+
+### 1. 刷新预设：从“猜目标”改为显式选择
+
+旧流程（`presetRefreshTarget()` = `presetPicked || tuneActivePreset()`）有两个易失依赖：React 的
+`presetPicked` 只在本次挂载内记住最后一次应用/保存，页面重载或设置页重建后为空；手调任意一项后
+`tuneActivePreset()` 也变空（自定义）。两种都会让按钮 `disabled` 或让 `tuneRefreshPreset(target)`
+返回 `missing`，表现就是「偶发刷新无效」。
+
+新流程：点击「刷新预设」→ `openRefreshDialog()` 每次从 `tuneReadPresets()` 重新取列表并打开弹窗
+（标题/提示：「想要用当前方案覆盖哪个预设？」，`role="dialog"` + `role="radiogroup"` 列出全部预设）；
+点选某个预设（`role="radio"`，选中高亮，`btnStyleFor` 跟随主题/圆角）→「覆盖预设」按钮启用 →
+`confirmRefreshPreset()` 调用 `tuneRefreshPreset(refreshPicked)`，成功后更新 `tune`、`syncTune()`、
+`presets`、`presetPicked` 并提示「已刷新预设 · 名字」；目标在弹窗打开期间被删时弹窗保持打开、显示
+「预设不存在」并刷新列表。弹窗默认预选 `presetPicked`（若仍存在）或当前活动预设，否则不预选。
+按钮不再因未选过预设而禁用；无预设时弹窗显示「还没有保存的预设，请先点击保存微调」。
+locale 新增 `tunePresetRefreshPickPrompt / PickHint / PickEmpty / PickConfirm / PickAria`（zh/en 同步）。
+
+### 2. 微调区按钮圆角
+
+`ghostBtnStyle`（微调区 保存/刷新/删除/各行重置/全部重置/弹窗取消 共用）原先没有 `borderRadius`，
+圆角模式下仍是方角；现按 `mode === 'round' ? '999px' : '0'` 设置（直角模式的全局方角规则也会兜底）。
+预设列表项与「覆盖预设」确认按钮使用 `btnStyleFor`，同样跟随 `mode`；圆角/直角切换按钮本身经
+`setMode` 触发重渲染，微调区按钮即时切换（test 覆盖 square 0 → round 999px）。
+
+### 3. 滑块延迟检查（仅汇报，未修复）
+
+拖动微调滑块的延迟来自「每个 input 事件」都走同一条重路径：
+
+1. `tuneRange` 是受控 `<input type=range>`：`onChange` → `applyTune`（51-settings-page.js）→
+   `tuneWrite()` + `setTune(readTune())` + `syncTune()`，全部在事件里同步执行。
+2. `setTune(readTune())` 让**整个设置页组件**重新渲染（该组件是一个巨型函数组件，30+ 行、上百
+   个元素每次重建），受控 range 的 `value` 又来自这次渲染——渲染越慢，滑块拇指越跟不上指针。
+3. `tuneWrite()` 每个 tick：`prefsGet` 读串 → `JSON.parse` 整份档案 → `tunePredictFrom` → 
+   `JSON.stringify` → `prefsSet('tintProfiles', …)`；`prefsSet` 经 `prefsCommit` → `prefsWriteField`
+   直接 `scope.set(field, value)`，即**每个滑块 tick 都发一次 Host 设置写**（无 debounce/合并），
+   返回的 Promise 回调与 Host 回显还会触发 store 的订阅 → `prefsEmit` / `reconcileFromPrefs` →
+   再跑一轮 `syncTune` 等 sync*。
+4. `syncTune()` 每个 tick 立即写多枚 CSS 变量；蒙版分支还会 `getComputedStyle(document.body)` 读
+   计算值（强制样式计算）；`tuneScheduleTokens()` 以 120ms 定时器重建 token 层（`theme.overrideTokens`
+   → presenter 重写几十个 body 内联变量 + 样式重算），拖动过程中会周期性插进来。
+5. 观察者链路没有节流：`tuneSchemeObserver` 监听 body class/attr，`reconcileFromPrefs` 在回显时
+   还会调用一串 sync*。
+
+可行优化方向（未实施，供后续选）：
+- range 改非受控 / 拖动期间只更新本地 draft + 直接写 CSS 变量（不 setTune 全量渲染），`onPointerUp`
+  或 100–150ms debounce 后再 `tuneWrite` + 落盘；或把单个滑块行拆成 memo 子组件只重渲染自身。
+- `prefsSet('tintProfiles')` 写入做 trailing debounce/合并（例如 120ms），并跳过本地回显触发的全量
+  reconcile（本地已知值）。
+- 拖动期间暂停/延后 token 层重建与 contour 重绘，松手后统一应用一次；`syncTune` 的 mask 计算
+  仅在 accent/paper/mask 变化时重算，避免每次 tick 的 getComputedStyle。
+- 若保留受控输入，至少把 `readTune()` 结果 memo 化并避免每次重建整棵面板树。
+
+测试：新增 `test/preset-refresh-dialog.test.js`（状态化 React 桩驱动真实设置面板：点刷新→弹窗文案与
+预设列表→选目标→确认写入→其它预设不变→取消不写→删目标报错；空列表提示；圆角/直角切换下方角、
+弹窗行、确认/取消按钮的 borderRadius 变化）。`settings-rows` 相应更新。test:ci 69→70。

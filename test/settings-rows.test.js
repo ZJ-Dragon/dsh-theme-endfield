@@ -259,14 +259,18 @@ for (const [label, title] of [['01 主题', 'THEME'], ['02 背景', 'BACKGROUND'
 }
 if (src.includes('.endfield-settings-group-title')) pass('group-title stylesheet rule is defined')
 else fail('client.js never defines .endfield-settings-group-title — headers will use default text colour')
-/* 微调预设条：保存之外还要有「刷新预设」（用当前微调覆盖同名预设）。 */
+/* 微调预设条：保存之外还要有「刷新预设」。点击它会弹窗列出已有预设、让用户选择
+   覆盖目标（见 test/preset-refresh-dialog.test.js）；这里只确认按钮存在且不再因为
+   “没选过预设”而预先禁用——旧实现的偶发失效正是这个依赖状态的目标推断造成的。 */
 const presetRow = nodes.find((n) => n.props && n.props.key === 'tune-preset')
 const presetButtons = presetRow ? walk(presetRow).filter((n) => n.type === 'button') : []
 const refreshButton = presetButtons.find((b) => textOf(b).includes('刷新预设'))
 if (refreshButton) {
   pass('tune panel offers 「刷新预设」 next to 保存微调')
-  if (refreshButton.props.disabled === true) pass('刷新预设 starts disabled until a preset is selected')
-  else fail('刷新预设 should start disabled when no preset is picked')
+  if (refreshButton.props.disabled !== true) pass('刷新预设 is always clickable (the dialog asks for the target preset)')
+  else fail('刷新预设 should open the target-picker dialog instead of starting disabled')
+  if (typeof refreshButton.props.onClick === 'function') pass('刷新预设 has an onClick handler')
+  else fail('刷新预设 has no onClick handler')
 } else fail('tune panel is missing the 刷新预设 button')
 
 /* Rows that must exist. 光点移动 is deliberately NOT in this list: it is described

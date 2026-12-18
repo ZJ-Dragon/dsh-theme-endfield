@@ -12039,9 +12039,14 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tunePresetSave: '保存微调',
       tunePresetRefresh: '刷新预设',
       tunePresetRefreshed: '已刷新预设',
-      tunePresetRefreshNeed: '请先选择一个预设',
-      tunePresetRefreshTitle: '用当前微调覆盖同名预设',
+      tunePresetRefreshNeed: '请选择一个要覆盖的预设',
+      tunePresetRefreshTitle: '用当前微调覆盖一个预设',
       tunePresetRefreshMissing: '预设不存在（可能已被删除）',
+      tunePresetRefreshPickPrompt: '想要用当前方案覆盖哪个预设？',
+      tunePresetRefreshPickHint: '选择一个要被覆盖的预设；名字保留，内容替换为当前深浅两套微调与装饰强度。',
+      tunePresetRefreshPickEmpty: '还没有保存的预设，请先点击「保存微调」',
+      tunePresetRefreshPickConfirm: '覆盖预设',
+      tunePresetRefreshPickAria: '选择要覆盖的预设',
       tunePresetDelete: '删除',
       tunePresetDeleteConfirm: '确认删除',
       tunePresetEmpty: '还没有保存的预设',
@@ -12336,9 +12341,14 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tunePresetSave: 'Save tuning',
       tunePresetRefresh: 'Refresh preset',
       tunePresetRefreshed: 'Preset refreshed',
-      tunePresetRefreshNeed: 'Pick a preset first',
-      tunePresetRefreshTitle: 'Overwrite this preset with the current tuning',
+      tunePresetRefreshNeed: 'Choose a preset to overwrite',
+      tunePresetRefreshTitle: 'Overwrite a preset with the current tuning',
       tunePresetRefreshMissing: 'Preset no longer exists',
+      tunePresetRefreshPickPrompt: 'Which preset should be overwritten with the current tuning?',
+      tunePresetRefreshPickHint: 'Pick the preset to overwrite; its name stays and its contents become the current tuning for both schemes plus the decor strength.',
+      tunePresetRefreshPickEmpty: 'No presets saved yet — save one first',
+      tunePresetRefreshPickConfirm: 'Overwrite preset',
+      tunePresetRefreshPickAria: 'Choose a preset to overwrite',
       tunePresetDelete: 'Delete',
       tunePresetDeleteConfirm: 'Confirm delete',
       tunePresetEmpty: 'No presets saved yet',
@@ -12485,8 +12495,13 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
           const [presetNote, setPresetNote] = R.useState('')
           const [presetDeleteArmed, setPresetDeleteArmed] = R.useState('')
           /* The preset the user last applied/saved. Kept after manual edits so
-             「刷新预设」 knows which name to overwrite. */
+             刷新预设 can preselect it; (the refresh dialog asks for an explicit
+             target instead of relying on this state, which used to go empty after
+             reloads or manual edits and made refresh look like it did nothing). */
           const [presetPicked, setPresetPicked] = R.useState('')
+          const [refreshDialogOpen, setRefreshDialogOpen] = R.useState(false)
+          const [refreshPicked, setRefreshPicked] = R.useState('')
+          const [refreshError, setRefreshError] = R.useState('')
 
           /* 音频通知 is a HOST feature: the browser only owns its switches and
              the preview buttons. `hostState` mirrors what the host half reports
@@ -13077,17 +13092,39 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             setPresets(tuneReadPresets())
             if (presetPicked === name) setPresetPicked('')
           }
-          /* 刷新预设: overwrite the last-selected preset with the current archive,
-             keeping its name — apply, tweak, refresh, instead of delete + save. */
-          const presetRefreshTarget = () => (presetPicked !== '' ? presetPicked : tuneActivePreset())
-          const refreshPreset = () => {
-            const target = presetRefreshTarget()
-            if (target === '') return
-            const result = tuneRefreshPreset(target)
+          /* 刷新预设:点击后先弹窗询问「想要用当前方案覆盖哪个预设」并列出已有
+             预设，用户选中后把当前深浅两套微调 + 装饰强度写回该预设。
+             旧实现要靠 presetPicked / tuneActivePreset() 猜一个目标：页面重载后
+             presetPicked 归零、手调后 activePreset 变空、目标恰被删除时都会让按钮
+             直接无效或静默失败；显式选择 + 列表实时刷新后再写入，不再依赖这些
+             易失状态。 */
+          const refreshDialogDefault = (list) => {
+            if (presetPicked !== '' && list.some((p) => p.name === presetPicked)) return presetPicked
+            const active = tuneActivePreset()
+            if (active !== '' && list.some((p) => p.name === active)) return active
+            return ''
+          }
+          const openRefreshDialog = () => {
+            const list = tuneReadPresets()
+            setPresets(list)
+            setRefreshPicked(refreshDialogDefault(list))
+            setRefreshError('')
+            setPresetDeleteArmed('')
+            setRefreshDialogOpen(true)
+          }
+          const closeRefreshDialog = () => {
+            setRefreshDialogOpen(false)
+            setRefreshError('')
+          }
+          const confirmRefreshPreset = () => {
+            if (refreshPicked === '') {
+              setRefreshError(t('tunePresetRefreshNeed'))
+              return
+            }
+            const result = tuneRefreshPreset(refreshPicked)
             if (!result.ok) {
               setPresets(tuneReadPresets())
-              setPresetPicked('')
-              setPresetNote(t('tunePresetRefreshMissing'))
+              setRefreshError(t('tunePresetRefreshMissing'))
               return
             }
             setTune(readTune())
@@ -13096,6 +13133,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             setPresetPicked(result.name)
             setPresetDeleteArmed('')
             setPresetNote(t('tunePresetRefreshed') + t('sep') + result.name)
+            setRefreshDialogOpen(false)
+            setRefreshError('')
           }
           const presetOverlayStyle = {
             position: 'fixed', inset: 0, zIndex: 5000, display: 'flex',
@@ -13411,6 +13450,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             color: 'var(--dsw-alias-label-secondary)',
             background: 'transparent',
             border: '1px solid var(--dsw-alias-border-l2)',
+            /* The tune section's buttons (保存/刷新/删除/重置/取消) follow the
+               radius switch like the rest of the panel: pill in 圆角模式, square
+               in 直角模式. In 直角模式 the blanket square pass also forces 0, so
+               this inline value is what makes 圆角模式 actually round. */
+            borderRadius: mode === 'round' ? '999px' : '0',
             padding: '4px 8px',
             fontSize: '11px',
             cursor: 'pointer',
@@ -14231,10 +14275,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                     R.createElement('button', { type: 'button', onClick: openPresetDialog, style: ghostBtnStyle }, t('tunePresetSave')),
                     R.createElement('button', {
                       type: 'button',
-                      onClick: refreshPreset,
+                      onClick: openRefreshDialog,
                       style: ghostBtnStyle,
-                      disabled: presetRefreshTarget() === '',
-                      title: presetRefreshTarget() === '' ? t('tunePresetRefreshNeed') : t('tunePresetRefreshTitle'),
+                      title: t('tunePresetRefreshTitle'),
                     }, t('tunePresetRefresh')),
                     tuneActivePreset() !== ''
                       ? R.createElement('button', {
@@ -14309,6 +14352,71 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               }, [
                 R.createElement('button', { key: 'cancel', type: 'button', onClick: closePresetDialog, style: ghostBtnStyle }, t('tunePresetCancel')),
                 R.createElement('button', { key: 'save', type: 'button', onClick: savePreset, style: btnStyleFor(true) }, t('tunePresetConfirm')),
+              ])
+            ])) : null,
+            /* 刷新预设 dialog: asks which existing preset to overwrite and lists
+               them; confirm writes the current archive back under that name. */
+            refreshDialogOpen ? R.createElement('div', {
+              key: 'refresh-dialog',
+              className: 'endfield-preset-overlay',
+              style: presetOverlayStyle,
+              onMouseDown: (event) => { if (event.target === event.currentTarget) closeRefreshDialog() },
+            }, R.createElement('div', {
+              key: 'card',
+              className: 'endfield-preset-dialog',
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': t('tunePresetRefreshPickPrompt'),
+              style: presetDialogStyle,
+              onKeyDown: (event) => { if (event.key === 'Escape') closeRefreshDialog() },
+            }, [
+              R.createElement('div', { key: 'title', style: { ...labelStyle, fontSize: '14px' } }, t('tunePresetRefreshPickPrompt')),
+              R.createElement('div', { key: 'hint', style: { ...hintStyle, marginTop: '6px' } }, t('tunePresetRefreshPickHint')),
+              presets.length === 0
+                ? R.createElement('div', { key: 'empty', style: { ...hintStyle, marginTop: '12px' } }, t('tunePresetRefreshPickEmpty'))
+                : R.createElement('div', {
+                  key: 'list',
+                  role: 'radiogroup',
+                  'aria-label': t('tunePresetRefreshPickAria'),
+                  style: { display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '12px', maxHeight: '240px', overflowY: 'auto' },
+                }, presets.map((preset) => {
+                  const chosen = refreshPicked === preset.name
+                  return R.createElement('button', {
+                    key: 'pick-' + preset.name,
+                    type: 'button',
+                    role: 'radio',
+                    'aria-checked': chosen,
+                    'aria-label': preset.name,
+                    onClick: () => { setRefreshPicked(preset.name); if (refreshError !== '') setRefreshError('') },
+                    style: Object.assign({}, btnStyleFor(chosen), {
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+                      width: '100%', boxSizing: 'border-box', padding: '8px 12px', cursor: 'pointer',
+                      textAlign: 'left', whiteSpace: 'normal', fontSize: '12px',
+                    }),
+                  }, [
+                    R.createElement('span', { key: 'name', style: { fontWeight: chosen ? 600 : 400 } }, preset.name),
+                    chosen ? R.createElement('span', { key: 'mark', style: { fontSize: '11px', opacity: 0.8 } }, '✓') : null,
+                  ])
+                })),
+              refreshError !== ''
+                ? R.createElement('div', {
+                  key: 'error',
+                  role: 'alert',
+                  style: { color: 'var(--dsw-alias-state-error-primary)', fontSize: '12px', marginTop: '8px' },
+                }, refreshError)
+                : null,
+              R.createElement('div', {
+                key: 'actions',
+                style: { display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '16px' },
+              }, [
+                R.createElement('button', { key: 'cancel', type: 'button', onClick: closeRefreshDialog, style: ghostBtnStyle }, t('tunePresetCancel')),
+                R.createElement('button', {
+                  key: 'confirm',
+                  type: 'button',
+                  onClick: confirmRefreshPreset,
+                  disabled: refreshPicked === '' || presets.length === 0,
+                  style: btnStyleFor(true, refreshPicked === '' || presets.length === 0),
+                }, t('tunePresetRefreshPickConfirm')),
               ])
             ])) : null,
           ])
