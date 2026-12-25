@@ -155,6 +155,14 @@
 对话列、右栏、侧栏、输入区遮罩与 Windows 标题栏探针一律置为透明（与等高线同一套规则），
 所以视频是真正铺满的，而不是只在某个区域播放。
 
+**只覆盖会话页（v1.2.36）**：视频只在会话页（新会话 hero / 进行中会话）显示。**所有 DSH
+一级子页面——插件、自动化任务，以及任何插件贡献的主面板——都不显示视频背景**，也不挂载
+视频层/不播放其音乐；切回会话后自动恢复。原因：插件页标题栏的纯色来自宿主自己
+`PluginManagerPage.module.css` 的 sticky 底（`.pageBar[data-natural]::before` 画
+`bg-base`，页体本就透明），自动化任务页则整个 `.page` 根就画 `bg-base`；硬让视频盖住
+标题栏既要拆掉宿主 sticky 底（滚动时卡片会穿到标题下面）又要拆整页底色，因此统一按
+「一级子页面无视频」处理。判断锚点是 ui-layout 标在 mainPanel 上的 `data-global-panel`。
+
 **分镜与页面状态的对应**（源播放器的点击状态机被改写成页面状态机）：
 
 | DSH 页面 | 播放 |
@@ -567,6 +575,8 @@ body[data-ds-dark-theme] [data-endfield-video-clip] {
 | 模型选择菜单：滚动固定的 provider 标题 | 0.3.0-rc.4 的 `MenuGroup` 固定标题用新令牌 `--dsw-alias-menu-group-header-fill`（app 默认偏蓝灰 `rgba(48,49,54,.94)`），主题未覆盖，固定时出现一条灰色横带，与面板（纸色/微调）不一致 | 令牌进入 `overrideTokens` 层并设为 `var(--dsw-alias-bg-overlay)`（与菜单材质同色，inline 生效）；亮/暗/微调都一致，不再出现灰带 |
 | 模型选择 chip / 其它 trigger 的高亮 | 主题「会话头部 trigger」规则用了裸 `[class$='_trigger']`：打开模型菜单（`aria-expanded=true`）时模型选择 chip、以及权限 chip / 上下文用量 / 账户菜单等 trigger 悬停都会整块变黄 | 规则收窄到 `[class$='_header'] [class$='_trigger']`：会话头部动作（Jobs / 子代理 / 预设）保留强调色悬停，模型选择 chip 等组件恢复原生 hover |
 | 发送键（composer 的 Send / Stop 主按钮） | DSH 0.3.0 用 Solid StyleSet 把插件样式**前插**到 head：更早注入的设计平台样式表反而赢得同权重的 body 令牌规则，发送键落回 DeepSeek 蓝，不再跟随调色板/微调 | 把 `--dsw-alias-button-info-fill/hover`、`--dsw-alias-state-business-primary` 等 40 个 alias/static 令牌移进主题的 `overrideTokens` 层——app 会把该层**内联**写到 `<body>`，inline 不受样式注入顺序影响；图标/悬停规则的作用域补上稳定的 `[data-composer-card]` 锚点。亮色=墨黑填充+白箭头，暗色=强调色填充+墨色箭头，换配色/微调即时生效 |
+| 插件页「添加插件」按钮 hover 时错误高亮 | 用户微调暗色 accent 带 79% alpha：静止态 `--edge-accent` 是 `rgba(247,242,80,.79)`，但派生给 hover 的 `--edge-accent-deep` 用 `tuneShade()` 的 hex 写了不透明 `#e3df4a` → hover 从半透明变实心、还比静止更亮（`rgb(227,223,74)`），像错误高亮 | `syncTune` 给 `--edge-accent-deep` 保留调色的 alpha（`tuneWithAlpha(tuneShade(accent,92), alpha)`），hover 只是同透明度下暗 8%；`--edge-accent-onpaper` 是文字墨色替代，仍保持不透明。primary 按钮（含添加插件）、新会话、审批确认、composer 主按钮的 hover 一并受益 |
+| 插件页标题栏纯色 / 一级子页面视频背景 | 插件页 `.pageBar[data-natural]::before` 画宿主 `bg-base`（sticky 顶栏底），自动化任务页 `.page` 根整页画 `bg-base`；视频只在会话页合理，不能拆宿主顶栏/整页底 | 所有一级主面板（`[data-global-panel]`：插件、自动化任务、插件贡献主面板）一律不挂视频层并暂停其音乐；回会话自动重挂；无 `:has()`，用 JS 标记检测 |
 | 模型选择菜单：选中模型行（尤其 DeepSeek-V4.1-Flash 1214）整行变黄 + badge 反色 | DSH 0.3.0 当前模型行带 `_selected`（语义只是「在用」，app 自己 `.selected{background:transparent}`）；主题暗色通用选中行规则把所有 `[class*='selected' i]` 刷成实心黄 + 黑字，badge 规则还命中 `_badgedName`（子串 `_badge`）→ 模型名与 1214 badge 变黑底黄字 | 暗色选中行规则（行/后代/badge/number 四条）排除 `_modelOption`，badge 规则同时排除 `_badgedName` 与 `[data-model-id] *`；选中模型行保留 app 的 `_optionActive` 半透明 wash 与正常文字，普通选中行（ask_user、侧栏、控制组）仍为实心黄黑字 |
 | 模型选择按键：菜单弹出/退出时被错误描边 | 键盘打开或 Esc 关闭（焦点交回 trigger）、选中模型后 `data-selection-focus` 状态下，trigger 同时出现：主题全局 `:focus-visible` 的 2px 蓝 outline（插件层，且无视 app 的 `data-selection-focus` 抑制）；DSH 自己的 `.trigger:focus-visible:not([data-selection-focus])` box-shadow（宿主层，回退色 `--dsw-alias-state-business-primary` 被主题改写 → 暗色黄/亮色墨） | 在插件 CSS 中对 composer 的 `[data-composer-card] …[class$='_trigger'][aria-haspopup='menu'][aria-expanded]` 关掉 outline 与 box-shadow，并把 `--dsw-focus-ring-color` 在该节点解析为 transparent（特异度 (0,5,3)，压过全局环；不改宿主文件）。其它按钮的键盘焦点环不变；该 trigger 不再显示键盘焦点环 |
 | 模型选择菜单「搜索模型」输入框 | 聚焦环画在`input`自己身上，而可见的输入框是它外面那层圆角容器：圆角模式下变成「圆角框里的方框」 | 聚焦时**不画任何环**：容器与 `input` 都不再有 outline，容器边框退回主题 line 色（v1.2.28 起，按需求取消蓝色描边；语义锚点 `role="searchbox"`，上游重哈希不影响） |

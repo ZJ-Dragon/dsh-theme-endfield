@@ -1695,3 +1695,62 @@ composer card 内。代价：该 trigger 不再有键盘焦点指示（其它按
 测试：`test/model-menu.test.js` 扩展为 3 类回归（hover 误伤、selected 误伤 + 非模型控制组、trigger
 焦点环：键盘 Tab 焦点无 outline/box-shadow、data-selection-focus 状态无环、其它 composer 按钮仍有环；
 亮色 selected 行走检查）。`endfield-build` 标记同步为 `2026-12-25-model-selected-trigger-fix`。
+
+## 一级子页面不显示视频 + 「添加插件」hover 错误高亮（2026-12-25，v1.2.36，DSH 0.3.0-rc.5）
+
+### 1. 插件页标题栏纯色：为什么不能只让视频覆盖那里
+
+- 插件页（`dsh-client-ui-plugin-manager`）根 `<section class="…_page" data-plugin-panel>` 与
+  `…_pageBody` 都是透明；**唯一的纯色带**来自宿主自己的 sticky 顶栏底：
+  `PluginManagerPage.module.css` → `.pageBar[data-natural]::before { content:''; position:absolute;
+  inset:0 0 auto; height:var(--plugin-header-paint-height); background:var(--dsw-alias-bg-base) }`。
+  `data-compact` 时还有 `::after` 的 0.5px 底边。这个底的存在意义就是列表滚动时别让卡片
+  从标题/标签页/按钮后面穿出来。
+- 自动化任务页（`dsh-client-ui-schedule`）更彻底：`TaskManagerPage.module.css` 的
+  `.page { background: var(--dsw-alias-bg-base) }` 整个根节点不透明（列表/详情还有各自面板）。
+- 实验性/第三方贡献的一级主面板各有各的 chrome。技术上可以只对插件页写
+  `[data-plugin-panel] [data-plugin-bar]::before { background: transparent }` 让视频透出来，
+  但代价是 sticky 顶栏失去遮罩（滚动内容与标题混在一起），且自动化任务等其他面板仍然
+  不透明，无法统一。因此按用户给的退路：**所有一级子页面统一不显示视频背景**。
+- 锚点：`ui-layout` 的 `MainPanel` 在 `activePanelId !== null` 时给 `mainPanel` 写
+  `data-global-panel`（`AppFrame.tsx`）；会话（`panelId === null`）没有该属性。它同时覆盖
+  插件、自动化任务和任何插件注册进 `main` 槽的主面板（forge review、bots 等），无需按页
+  列 id，也不使用 `:has()`。
+- 实现（`src/client/24-video-bg.js`）：新增 `videoOnFirstLevelPanel()`；`syncVideo()` 与
+  `videoSyncFromPage()` 在面板激活时早退，若已挂载则 `videoDestroy()`（暂停并移除 4 个
+  `<video>`/`src`、暂停音乐、删 wrapper、清 `data-endfield-video-host` 与 html 的
+  `data-endfield-video-on`）并**重新安装 videoObserver**（`videoDestroy` 会 disconnect）；
+  observer 的 `attributeFilter` 增加 `data-global-panel`，所以面板 ↔ 会话切换（含直接
+  启动在插件页、或不经 watermark 观察者）都能及时响应。会话页恢复旧行为；中心列因
+  host marker 被清而重新拿到宿主的 `bg-base`（视频层不在了，页面恢复全不透明）。
+  导出 `__video.videoOnFirstLevelPanel` 供测试。
+- 测试 `test/plugin-page.test.js`：直接启动在插件面板（无 wrapper、无 host/html marker、
+  centerCol 与 `pageBar::before` 都保持宿主不透明底）→ 切会话（挂上 4 clip、markers 恢复、
+  centerCol 透明）→ 切自动化任务（拆层、phase idle、`.page` 根仍不透明）→ 再回会话（重挂）。
+
+### 2. 「添加插件」按钮 hover 的错误高亮
+
+- 用户暗色微调：accent `#fff952`、brightness 97、**alpha 79**。合成后：
+  - `--edge-accent = tuneWithAlpha(tuneShade(hex,97),79) = rgba(247,242,80,.79)`（primary 按钮
+    静止 fill：`--dsw-alias-button-primary-fill → --dsw-alias-brand-primary → var(--edge-accent)`）；
+  - 但 `syncTune` 把 hover 用的 `--edge-accent-deep` 写成 `tuneShade(accent,92)` 的 **hex**
+    → `#e3df4a`，**alpha 被丢掉**。DSH Button `.primary:hover` 用
+    `--dsw-alias-button-primary-hover`（主题暗色 = `var(--edge-accent-deep)`）→ hover 背景
+    从 rgba(247,242,80,.79) 变成不透明 rgb(227,223,74)：在深色纸上合成后由 ~#c7c342 跳到
+    #e3df4a，更亮更实，看起来就是错误高亮。实测（真实 Button/PluginManager CSS + 主题）：
+    base `rgba(247, 242, 80, 0.79)` → hover `rgb(227, 223, 74)`。
+- 修复：`--edge-accent-deep` 用 `tuneWithAlpha(tuneShade(accent, 92), active.accent.alpha)`
+  ——与基础 accent 同一 alpha；alpha=100 时 `tuneWithAlpha` 直接返回 hex，默认配色不变；
+  alpha<100 时 hover 只是同透明度下暗 8%。`--edge-accent-onpaper` 映射
+  `--dsw-static-deepseek-450`（文字墨色/深潜渐变 token），是 readability 替代色，仍保持
+  不透明，不跟 alpha。
+- 影响面：所有用 `--edge-accent-deep` 的 hover/active 填充一起修正——DSH primary 按钮
+  （含插件页「添加插件」与拆分箭头）、新会话按钮、审批白条确认键、composer 主按钮
+  （`message` send 的 primary 规则）等。
+- 测试 `test/plugin-page.test.js` 第二段：用与 Button 相同的 token 链复现，写
+  accent #fff952/97/79 后断言 `--edge-accent` 与 `--edge-accent-deep` 同为 .79 alpha，
+  hover 仅变暗且不透明；重置后 deep 回到不透明 `#e8e000`（alpha 100 无回归）；onpaper
+  仍 `#d3cf44` 不透明。修复前 hover 断言会得到 `rgb(227, 223, 74)` 而失败。
+
+`test:ci` 70→71（新增 plugin-page），`endfield-build` 标记 →
+`2026-12-25-plugin-page-video-accent`。

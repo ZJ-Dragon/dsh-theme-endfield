@@ -60,6 +60,24 @@
       return null
     }
 
+    /* DSH first-level subpages (插件 / 自动化任务 and every plugin-contributed main
+       panel) render into the same mainPanel slot; ui-layout marks that wrapper
+       with data-global-panel whenever an active panel id is set. Video is a
+       conversation backdrop only: the plugin page's sticky titlebar paints
+       bg-base in PluginManagerPage (pageBar[data-natural]::before), the schedule
+       page paints bg-base on its root .page, and the content under those surfaces
+       is dense app UI — letting the footage through would mean stripping those
+       host protections and putting text over the film. So all first-level
+       panels get NO video layer: sync tears the layer down (clips paused, src
+       removed, markers cleared, music paused) while a global panel is active and
+       rebuilds it when the conversation returns. The observer stays installed so
+       the panel -> conversation transition is detected even without relying on
+       the watermark observer. */
+    const videoOnFirstLevelPanel = () => {
+      if (typeof document === 'undefined' || document.body === null) return false
+      try { return document.querySelector('[data-global-panel]') !== null } catch (e) { return false }
+    }
+
     /* ---- music, phase-locked ---- */
     const videoEnsureAudio = () => {
       if (videoAudio !== null) return videoAudio
@@ -443,6 +461,13 @@
     }
     const videoSyncFromPage = () => {
       if (!isEnabled() || !isVideoBgOn()) return
+      if (videoOnFirstLevelPanel()) {
+        if (videoWrap !== null) {
+          videoDestroy()
+          installVideoObserver()
+        }
+        return
+      }
       if (videoWrap === null && !videoMount()) return
       const desired = videoPageState()
       if (desired !== null && desired !== videoDesired) videoApplyDesired(desired)
@@ -464,7 +489,7 @@
          same node across a hero→active swap. */
       videoObserver = new MutationObserver(() => { videoScheduleSync() })
       try {
-        videoObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase'] })
+        videoObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase', 'data-global-panel'] })
       } catch (e) {
         videoObserver = null
       }
@@ -542,6 +567,14 @@
         videoDestroy()
         return
       }
+      if (videoOnFirstLevelPanel()) {
+        /* First-level subpage: no footage. Keep the observer alive so returning
+           to the conversation remounts the layer even if the page-wide observer
+           were unavailable. */
+        if (videoWrap !== null) videoDestroy()
+        installVideoObserver()
+        return
+      }
       installVideoObserver()
       if (!videoMount()) return
       videoApplyVolume()
@@ -568,6 +601,7 @@
       videoApplyDesired,
       videoDestroy,
       videoPageState,
+      videoOnFirstLevelPanel,
       videoPhase: () => videoPhase,
       videoFadeFor,
       videoMusicFade: () => videoMusicFade,

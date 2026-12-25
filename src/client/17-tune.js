@@ -648,8 +648,17 @@
         /* The two derived steps the stylesheet defines per palette: the hover/
            pressed step (≈8% darker) and the "survives on cream as a fill" step
            (≈14.5% darker). Derived from the tuned accent so a filled button and
-           its hover state stay one colour family. */
-        tuneVar(style, '--edge-accent-deep', tuneShade(accent, 92))
+           its hover state stay one colour family.
+           The hover/deep step MUST keep the tuned accent's alpha. --edge-accent is
+           written with tuneWithAlpha(accent, alpha); if --edge-accent-deep dropped
+           that alpha it became fully opaque while the button's resting fill stayed
+           translucent — e.g. the plugin page 「添加插件」 primary button at tuned
+           alpha 79% went from rgba(247,242,80,.79) to opaque rgb(227,223,74) on
+           hover: brighter and harder, the opposite of a hover step. Same alpha as
+           the base means the hover is simply ~8% darker. onpaper is a legibility
+           substitute used as TEXT ink (--dsw-static-deepseek-450), so it stays
+           opaque on purpose. */
+        tuneVar(style, '--edge-accent-deep', tuneWithAlpha(tuneShade(accent, 92), active.accent.alpha))
         tuneVar(style, '--edge-accent-onpaper', tuneShade(accent, 85.5))
       } else {
         for (const name of ['--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper']) tuneVar(style, name, null)
