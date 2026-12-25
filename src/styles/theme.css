@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-25-table-hover-tune — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-25-reasoning-sticky-header — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -783,6 +783,19 @@
          20% 的纱变成另一种色。filter 作用在 <video> 上，不影响外面的任何东西。 */
       body[data-ds-dark-theme] [data-endfield-video-clip] {
         filter: invert(1);
+      }
+      /* ---------- 展开的「思考过程」sticky toggle row: don't paint bg-base over a background layer ----------
+         DSH 0.3.0-rc.5 ReasoningRow.module.css makes the open row's header sticky and paints
+         background: var(--dsw-alias-bg-base) on [data-disclosure-header]. In plain mode that matches
+         the conversation paper, so it is invisible; with video / contour / tuned 背景底色 the
+         conversation column is transparent over that layer, so this strip shows as a solid black
+         (dark) or white (light) bar behind 思考过程. Clear it only while one of those backgrounds is
+         active; plain mode keeps the host fill for its scroll-cover behavior. Scoped to the reasoning
+         root (data-variant='think' + data-expanded) so other DisclosureRows are untouched. */
+      html[data-endfield-video-on] [data-variant='think'][data-expanded] [data-open] [data-disclosure-header],
+      html[data-endfield-contour-on] [data-variant='think'][data-expanded] [data-open] [data-disclosure-header],
+      body[data-endfield-backdrop] [data-variant='think'][data-expanded] [data-open] [data-disclosure-header] {
+        background: transparent !important;
       }
       /* Optional bounded frost. No full-window blur, nested filters or animation. */
       body[data-endfield-glass] {

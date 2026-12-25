@@ -1794,3 +1794,25 @@ alpha 0 / 40 自动模式；自定义 #3366ff+alpha 40 与改 accent 无关；�
 预测浅色 `#002699` 并随模式翻转生效；非表格段落不受影响。`settings-rows` 52 行（+tune-table-hover）；
 `tune-colors` TUNE_ROLES 变为九个。build 标记 → `endfield-build/2026-12-25-table-hover-tune`。
 test:ci 71→72。
+
+## 展开思考过程时 sticky 控件行变纯黑/纯白（2026-12-25，v1.2.38，DSH 0.3.0-rc.5）
+
+- 定位：宿主 `dsh-client-ui-chat/src/client/chat/ReasoningRow.module.css` 给展开后的披露头写
+  `.root[data-expanded] [data-open] [data-disclosure-header] { position: sticky; top: 0; z-index: 1;
+  background: var(--dsw-alias-bg-base); }`（ReasoningRow.tsx 在 root 上带 `data-variant="think"`
+  与 `data-expanded`，DisclosureRow 的 root 带 `data-open`，header 带 `data-disclosure-header`）。
+  这条底平时与对话纸底相同、看不出；但用户开着**视频背景**（`html[data-endfield-video-on]`）时，
+  对话列/根节点被清成透明，sticky 头仍画不透明 bg-base → 暗色近黑 `rgb(16,17,16)`、亮色近白
+  `rgb(232,232,226)` 的整行横条。等高线（`html[data-endfield-contour-on]`）与微调「背景底色」
+  （`body[data-endfield-backdrop]`）同样会触发。用真实 mock 复现（真实 host 规则 + client 注入
+  的主题）：修复前 header = rgb(16,17,16) / rgb(232,232,226)，中心列透明。
+- 修复（theme.css，video 块后）：只在上述三种背景层激活时清掉 reasoning 展开头的背景：
+  `html[data-endfield-video-on] [data-variant='think'][data-expanded] [data-open] [data-disclosure-header]`
+  等三条选择器 → `background: transparent !important`。普通模式不命中，宿主 `bg-base`
+  （滚动时覆盖正文）保持不变；作用域钉在 `data-variant='think'`，其它 DisclosureRow
+  （工具调用等）原样。无 `:has()`，只用宿主已有语义 data 属性。
+- 后果：视频/等高线/背景底色模式下，展开的思考头部与对话其它 UI 一样透出背景；滚动时正文会从
+  透明头部后面经过（这是让背景透出后的必然取舍；若以后要求滚动可读性，可改半透明 veil/毛玻璃）。
+  测试 `test/reasoning-header.test.js`：暗/亮 × video on（透明）/ off（保留 bg-base）、contour
+  标记、backdrop 标记、折叠状态、video 重开、非 think DisclosureRow 控制组。
+- 版本 1.2.38；build 标记 → `endfield-build/2026-12-25-reasoning-sticky-header`；test:ci 72→73。
