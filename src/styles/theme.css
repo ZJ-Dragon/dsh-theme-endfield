@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-25-reasoning-sticky-header — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-25-windows-video-sidebar — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -713,6 +713,26 @@
         background: transparent !important;
       }
       [data-endfield-video-host] [class$='_sidebarCol'] [class$='_fade'] {
+        background: transparent !important;
+      }
+      /* Windows/Linux sidebar root (v1.2.39): ui-sidebar paints its own
+         background: var(--dsw-specific-sidebar-fill) on SidebarRoot.module.css .root.
+         Only the host's :global([data-platform='darwin']) .root rule makes it
+         transparent (macOS native vibrancy); on Windows it doesn't exist, so even
+         though the layout column above is already cleared, the inner root paints an
+         opaque sidebar-fill across the whole sidebar. The video layer is z-index:-1
+         (below every in-flow node — required so it never covers app icons), so that
+         fill hides the footage across the sidebar. (The contour sheet is z-index:0,
+         above in-flow backgrounds, which is why contour does not need this clear.)
+         Clear only the slot's DIRECT root while the video host exists; nested *_root
+         components inside the sidebar keep their own backgrounds. Anchors: the
+         ui-sidebar slot's data-slot="sidebar" (display:contents) and the _root
+         SUBSTRING. Why substring, not suffix: SidebarRoot appends state classes to
+         its root (collapsed / fading / railIn / quietBars), so [class$='_root'] stopped
+         matching the moment the sidebar was collapsed — the direct-child slot anchor
+         is what makes the substring safe here. No hash names and no has-selectors. */
+      [data-endfield-video-host] [class$='_sidebarCol'] [data-slot='sidebar'] > [class*='_root'],
+      [data-endfield-video-host] [class$='_sidebarCol'] > [class*='_root'] {
         background: transparent !important;
       }
       [data-endfield-video-host] :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {

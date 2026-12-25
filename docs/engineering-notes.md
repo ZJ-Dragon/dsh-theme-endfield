@@ -1816,3 +1816,35 @@ test:ci 71→72。
   测试 `test/reasoning-header.test.js`：暗/亮 × video on（透明）/ off（保留 bg-base）、contour
   标记、backdrop 标记、折叠状态、video 重开、非 think DisclosureRow 控制组。
 - 版本 1.2.38；build 标记 → `endfield-build/2026-12-25-reasoning-sticky-header`；test:ci 72→73。
+
+## Windows 视频背景被侧边栏遮挡（2026-12-25，v1.2.39，DSH 0.3.0-rc.5）
+
+- 现象：Windows 上视频背景整块被左侧边栏遮住；macOS 正常。
+- 定位：`dsh-client-ui-sidebar/src/client/SidebarRoot.module.css` → `.root { ...
+  background: var(--dsw-specific-sidebar-fill); ... }`，且只有宿主
+  `:global([data-platform='darwin']) .root { background: transparent }` 为 macOS vibrancy 清掉它。
+  Windows 没有该规则；主题的视频「背景让位」清了 `_sidebarCol`（列）、`_centerCol`、`_bottomRow`、
+  `_rightbarCol`、`_sidebarCol _fade`、`_frame`、`_frame::before`、Windows probe，但 `SidebarRoot .root`
+  是列内**另一层**不透明 sidebar-fill，故整块侧栏仍盖住视频。
+- 与等高线对照：等高线 wrapper 是 `position:absolute; z-index:0`，在 in-flow 背景之上（所以即便
+  `.root` 不透明也能显示）；视频为了不盖住应用图标（v1.2.20 的修复）必须是 `z-index:-1`，位于所有
+  in-flow 内容之下，因此必须清掉这层背景。不能把视频 z-index 提到 0（会回退到盖住图标）；可以在视频
+  激活时清 SidebarRoot root 的背景 → 可行，已修。
+- 修复（theme.css，视频 `_fade` 规则之后）：
+  `[data-endfield-video-host] [class$='_sidebarCol'] [data-slot='sidebar'] > [class*='_root']`（及
+  `[class$='_sidebarCol'] > [class*='_root']` 兜底）→ `background: transparent !important`。
+  - 锚点：ui-sidebar 的 single slot 渲染器会在 SidebarRoot 外包一层 `display:contents` 的
+    `<div data-slot="sidebar">`；SidebarRoot 的 class 后缀 `_root`（hash+后缀，主题惯例）。
+  - 坑：**不能用 `[class$='_root']` 后缀**——SidebarRoot 把 `collapsed / fading / railIn / quietBars`
+    状态类加到 root 上（如 `..._root ..._collapsed`），折叠侧栏时后缀立即失配（测试捕获）。用
+    `[class*='_root']` 子串 + `data-slot='sidebar'` 直接子级限定，避免命中外层/嵌套 `*_root`；
+    mock 里 nested `*_root` 控制组保持自带背景。
+  - 只动视频激活时（`data-endfield-video-host` 在视频挂载时写）；视频关时 SidebarRoot 仍是宿主
+    sidebar-fill（Windows 正常纯色侧栏）；不影响等高线/背景底色（它们有自己的 gating）。
+  - 不改宿主文件、不依赖 darwin/win32 平台判断（macOS 上 `.root` 本来就 transparent，规则等价无害）。
+- 测试：新增 `test/video-windows-sidebar.test.js`，复刻 Windows 宿主形状（`data-windows-titlebar`、
+  frame padding-top + frame::before、rounded centerCol、titlebar probe、`[data-slot="sidebar"] >
+  .root [class*=_root]` + collapsed 状态类 + nested root）。修复前 root 暗 `rgb(16,17,16)` / 亮
+  `rgb(232,232,226)` 遮挡、其余已透明；修复后 root 透明、collapsed 透明、nested 保留、视频关恢复
+  sidebar-fill、暗/亮都过；Windows titlebar probe 仍透明。build marker →
+  `endfield-build/2026-12-25-windows-video-sidebar`；version 1.2.39；test:ci 73→74。

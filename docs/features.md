@@ -217,6 +217,24 @@ H.264 CRF 24–26 重编码（1568×882 / 30fps，保留画面内容，去掉约
 
 教训：**「背景层」不能只清外框和列内 root，布局列自身的底色也要清**——等高线能透出来是因为它比这些底色高一层，而真正的背景必须比所有底色低。
 
+### 视频背景修正 #4（v1.2.39）：Windows 上侧边栏挡住视频
+
+Windows 上视频背景会整块被左侧边栏遮住。根因不在布局列，而在**边栏内层**：
+`SidebarRoot.module.css` 给自己的 `.root` 画 `background: var(--dsw-specific-sidebar-fill)`，只有宿主给 macOS 写了
+`[data-platform='darwin'] .root { background: transparent }`（为了原生 vibrancy）；Windows 没有这条规则。
+主题虽然清了 `_sidebarCol` 自身、会话列、右栏、外框、`frame::before` 与 Windows 标题栏 probe，但
+`SidebarRoot .root` 仍是不透明的 sidebar-fill；视频层是 `z-index:-1`（必须在所有 in-flow 内容之下，
+否则会盖住应用图标），所以整块侧栏把视频挡死。
+对照等高线：它的层是 `z-index:0`，会画在 in-flow 背景之上，所以不需要清这个 root；视频不能照搬这个
+z-index（会重新盖住图标），只能在视频激活时把内层 root 的背景清掉。
+
+修法：`[data-endfield-video-host] [class$='_sidebarCol'] [data-slot='sidebar'] > [class*='_root']` 背景
+`transparent !important`（再加直接子级兜底）。只清 sidebar slot 的直接 root，嵌套的 `*_root` 不动；普通
+（视频关）仍用宿主 sidebar-fill。**坑**：必须用子串 `[class*='_root']` 而不是后缀 `[class$='_root']` ——
+SidebarRoot 会把 `collapsed / fading / railIn / quietBars` 状态类追加到 root 的 class 上，折叠侧栏时后缀
+立刻失配；而 `data-slot="sidebar"` 锚点（`display:contents`）的直接子级限定把子串匹配锁死在正确节点上。
+Windows 标题栏 probe、`frame::before` 等既有清除保持原样。测试 `test/video-windows-sidebar.test.js`。
+
 ### 视频背景的深色模式（v1.2.22）
 
 源项目 `EndFieldLOGIN` 的深色模式不是另做一套素材，而是**整帧黑白反色**：
