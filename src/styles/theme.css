@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-18-model-menu-fix — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-25-model-selected-trigger-fix — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -1990,6 +1990,39 @@
         color: #000 !important;
         background: var(--edge-accent) !important;
       }
+      /* ---------- Composer model trigger: no focus ring while the menu opens/closes ----------
+         The DSH 0.3.0-rc.5 ModelSelect owns its focus feedback:
+           .trigger:focus-visible:not([data-selection-focus]) { box-shadow: 0 0 0 2px
+             var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)) }
+         and it sets data-selection-focus after choosing a model to suppress that ring.
+         On open/close from the keyboard (Enter to open, Esc / dismiss returns focus to
+         the trigger in a microtask; also after selecting a model) :focus-visible is
+         true, and the trigger showed TWO strokes:
+           1) the theme's global 2px blue :focus-visible outline (plugin layer) — it
+              also ignored data-selection-focus, so the ring survived the selection;
+           2) the host trigger's 2px box-shadow (host layer), whose colour falls back
+              to --dsw-alias-state-business-primary, which the theme maps to the
+              accent/ink → a yellow ring in dark mode, ink in light.
+         The ask was to delete this stroke. Both are neutralised here in plugin CSS
+         (no host file changed): outline + box-shadow off on the composer model
+         trigger only, and its --dsw-focus-ring-color resolved to transparent for the
+         host rule. Other composer buttons keep the theme keyboard ring (control
+         assertion in test/model-menu.test.js). Semantic anchors: the trigger class
+         suffix + aria-haspopup=menu (the permission chip has no aria-haspopup; the
+         context meter uses aria-haspopup=dialog). Trade-off, stated explicitly: this
+         trigger no longer shows a keyboard focus indicator. */
+      /* Specificity note: the global :focus-visible rule above is (0,4,3) because
+         each :not() adds its argument's specificity (three type + three attr).
+         The html/body/button/[aria-expanded] additions here take this rule to
+         (0,5,3) for the focused state, so it wins on both layers without !important
+         escalation beyond the properties below. */
+      html body [data-composer-card] button[class$='_trigger'][aria-haspopup='menu'][aria-expanded],
+      html body [data-composer-card] button[class$='_trigger'][aria-haspopup='menu'][aria-expanded]:focus,
+      html body [data-composer-card] button[class$='_trigger'][aria-haspopup='menu'][aria-expanded]:focus-visible {
+        outline: none !important;
+        box-shadow: none !important;
+        --dsw-focus-ring-color: transparent !important;
+      }
       /* ---------- Agent-preset header chip: accent fill, stock geometry ---------- */
       /* Hash-free scope for the old .SVAs4q_label: the chip is the preset label the
          agent-preset plugin registers into the "conversation.session.header.actions"
@@ -2369,13 +2402,25 @@
       }
       /* ================= dark mode: selected rows = solid signal-yellow + black text ================= */
       /* The translucent yellow wash makes white text look muddy olive; the reference
-         inverts to black-on-signal-yellow, so selected rows get the full inversion. */
-      body[data-ds-dark-theme] [class*='selected' i]:not([class*='unselected' i]) {
+         inverts to black-on-signal-yellow, so selected rows get the full inversion.
+
+         EXCEPT model-select rows (DSH 0.3.0-rc.5): the current model option carries
+         '_selected' ('htuFrW_selected') purely to mean "this is the value in use" —
+         the app's own rule is '.selected { background: transparent }', with the
+         hover/keyboard wash coming from '_optionActive'. This broad rule painted
+         that row solid accent + black text, and its badge rule also matched the
+         '_badgedName' wrapper (the substring '_badge') → the model name and the
+         1214 badge went accent-on-ink inside a solid-yellow row. That is the
+         "selected DeepSeek-V4.1-Flash 1214 is wrongly highlighted" report.
+         Exclude '_modelOption' (and '_badgedName' from the badge rule, like the
+         hover rules above); real selected rows (ask_user options, sidebar rows,
+         the control '.Sx_selected' in test/model-menu.test.js) keep the inversion. */
+      body[data-ds-dark-theme] [class*='selected' i]:not([class*='unselected' i]):not([class*='_modelOption']) {
         color: #000 !important;
         background: var(--edge-accent) !important;
         border-color: var(--edge-accent) !important;
       }
-      body[data-ds-dark-theme] [class*='selected' i]:not([class*='unselected' i]) *:not(svg):not(path) {
+      body[data-ds-dark-theme] [class*='selected' i]:not([class*='unselected' i]):not([class*='_modelOption']) *:not(svg):not(path) {
         color: #000 !important;
       }
       /* ================= ask_user_question option chips ================= */
@@ -2397,7 +2442,7 @@
       }
       /* On a selected row the row itself is already solid signal yellow, so the chip
          inverts to keep its edge instead of dissolving into the row. */
-      body[data-ds-dark-theme] [class*='selected' i]:not([class*='unselected' i]) [class*='badge' i] {
+      body[data-ds-dark-theme] [class*='selected' i]:not([class*='unselected' i]):not([class*='_modelOption']) [class*='badge' i]:not([class*='_badgedName' i]):not([data-model-id] *) {
         color: var(--edge-accent) !important;
         background: #101110 !important;
       }
@@ -2408,7 +2453,7 @@
             near-black: measured 1.25:1, i.e. the numbering vanished on the selected
             row. Wash the chip rather than filling it, so the digit reads on yellow
             and the chip still looks like a chip. */
-      body[data-ds-dark-theme] [class*='selected' i]:not([class*='unselected' i]) [class*='number' i] {
+      body[data-ds-dark-theme] [class*='selected' i]:not([class*='unselected' i]):not([class*='_modelOption']) [class*='number' i] {
         color: #101110 !important;
         background: rgba(16, 17, 16, 0.16) !important;
       }

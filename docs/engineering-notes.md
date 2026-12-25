@@ -1619,7 +1619,7 @@ locale 新增 `tunePresetRefreshPickPrompt / PickHint / PickEmpty / PickConfirm 
    `tuneWrite()` + `setTune(readTune())` + `syncTune()`，全部在事件里同步执行。
 2. `setTune(readTune())` 让**整个设置页组件**重新渲染（该组件是一个巨型函数组件，30+ 行、上百
    个元素每次重建），受控 range 的 `value` 又来自这次渲染——渲染越慢，滑块拇指越跟不上指针。
-3. `tuneWrite()` 每个 tick：`prefsGet` 读串 → `JSON.parse` 整份档案 → `tunePredictFrom` → 
+3. `tuneWrite()` 每个 tick：`prefsGet` 读串 → `JSON.parse` 整份档案 → `tunePredictFrom` →
    `JSON.stringify` → `prefsSet('tintProfiles', …)`；`prefsSet` 经 `prefsCommit` → `prefsWriteField`
    直接 `scope.set(field, value)`，即**每个滑块 tick 都发一次 Host 设置写**（无 debounce/合并），
    返回的 Promise 回调与 Host 回显还会触发 store 的订阅 → `prefsEmit` / `reconcileFromPrefs` →
@@ -1642,3 +1642,56 @@ locale 新增 `tunePresetRefreshPickPrompt / PickHint / PickEmpty / PickConfirm 
 测试：新增 `test/preset-refresh-dialog.test.js`（状态化 React 桩驱动真实设置面板：点刷新→弹窗文案与
 预设列表→选目标→确认写入→其它预设不变→取消不写→删目标报错；空列表提示；圆角/直角切换下方角、
 弹窗行、确认/取消按钮的 borderRadius 变化）。`settings-rows` 相应更新。test:ci 69→70。
+
+## 模型菜单：选中态误高亮 + 模型 trigger 焦点描边（2026-12-25，v1.2.35，DSH 0.3.0-rc.5）
+
+### 1. 选中模型行被通用暗色 selected 规则误伤
+
+DSH 0.3.0 的模型选项：`<button class="option modelOption [selected] [optionActive]">`，当前使用中的
+模型行带 `htuFrW_selected`（app 自己的样式只是 `.selected{background:transparent}`，悬停/键盘高亮
+来自 `.optionActive` 的半透明 wash）。主题从 0.1.x 起有一条暗色通用规则把任意
+`[class*='selected' i]:not([class*='unselected' i])` 整行刷成 `--edge-accent` + 黑字，并让后代文字变黑、
+`[class*='badge' i]` 反转为 accent 字 + `#101110` 底。于是「选中 DeepSeek-V4.1-Flash 1214」后：
+
+- 整行背景 = 实心 accent（用户微调 alpha 79% 下仍是亮黄绿），文字黑；
+- `_badgedName` 包裹层（类名含 `_badge`）被 badge 规则命中 → 模型名变 accent 字 + 深色底；
+- 1214 标签（`_badge`）也变深色底 + accent 字。
+
+`model-menu.test.js` 复现：修复前 selected 行 `rgb(255,245,0)`、nameFg accent、tag `rgb(16,17,16)`；
+修复后 selected 行保持 `rgba(255,245,0,0.18)`、nameFg label-primary、tag 中性。
+
+修复（theme.css）：暗色 selected 四条规则（行、后代、badge、number）在父级加
+`:not([class*='_modelOption'])`；badge 规则再加 `:not([class*='_badgedName' i]):not([data-model-id] *)`
+（与 hover 规则一致）。控制组 `.Sx_row.Sx_selected`（非模型）仍得到实心黄 + 黑字，证明通用规则没删。
+
+### 2. 模型选择 trigger 的焦点描边（两层）
+
+`ModelSelect.tsx`（0.3.0-rc.5）：`show()` 里 `triggerRef.current?.focus()`；`close(restoreFocus)` 在
+`queueMicrotask` 里 focus trigger；`submit()` 设 `selectionFocus=true` 后 focus trigger；
+`data-selection-focus` 只用来让宿主自己的
+`.trigger:focus-visible:not([data-selection-focus]){box-shadow:0 0 0 2px var(--dsw-focus-ring-color,
+var(--dsw-alias-state-business-primary))}` 闭嘴。键盘模态下（Enter 打开、Esc 关闭、键盘选中）trigger
+命中 `:focus-visible`，实测同时出现：
+
+1. 主题全局 `:focus-visible:not(input)…` 的 `outline: 2px solid #7aaaff`（暗色；亮色 #4176e6）——插件层，
+   且**不看** `data-selection-focus`，选中后仍描边；
+2. 宿主 trigger 的 2px box-shadow——宿主层规则；`--dsw-focus-ring-color` 未全局定义，回退到
+   `--dsw-alias-state-business-primary`，而主题把该 token 映射成 accent（暗色黄）/ink（亮色）→ 黄色环
+   （mock 实测 `rgb(255, 245, 0) 0 0 0 2px`）。
+
+另：`show()`/`close()` 的程序化 focus 在纯鼠标点击后 `:focus-visible=false`，所以指针打开时通常看不到环；
+问题集中在键盘打开/退出与选中后的 `data-selection-focus` 状态。
+
+修复选择：按用户要求删除该描边，两层都在插件 CSS 里处理（不改宿主文件）——对
+`html body [data-composer-card] button[class$='_trigger'][aria-haspopup='menu'][aria-expanded]`
+（以及 `:focus` / `:focus-visible` 变体）设 `outline:none!important; box-shadow:none!important;
+--dsw-focus-ring-color:transparent!important`。**特异度坑**：全局 `:focus-visible` 的六个 `:not()`
+各自贡献参数特异度 → (0,4,3)；最初写的 `[data-composer-card] …[aria-haspopup='menu']:focus-visible`
+只有 (0,4,0)，即使带 !important 也被压过，仍显示蓝环；加 `html body … button … [aria-expanded]`
+后到 (0,5,3) 才真正生效（CDP `CSS.getMatchedStylesForNode` 验证）。语义限定：权限 chip 无
+aria-haspopup；上下文表用 dialog；只有模型 trigger 是 `_trigger` + `aria-haspopup=menu`；作用域限定在
+composer card 内。代价：该 trigger 不再有键盘焦点指示（其它按钮仍有主题 2px 蓝环，测试有控制组）。
+
+测试：`test/model-menu.test.js` 扩展为 3 类回归（hover 误伤、selected 误伤 + 非模型控制组、trigger
+焦点环：键盘 Tab 焦点无 outline/box-shadow、data-selection-focus 状态无环、其它 composer 按钮仍有环；
+亮色 selected 行走检查）。`endfield-build` 标记同步为 `2026-12-25-model-selected-trigger-fix`。
