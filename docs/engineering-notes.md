@@ -1754,3 +1754,43 @@ composer card 内。代价：该 trigger 不再有键盘焦点指示（其它按
 
 `test:ci` 70→71（新增 plugin-page），`endfield-build` 标记 →
 `2026-12-25-plugin-page-video-accent`。
+
+## 会话表格悬浮高亮：从绑定强调色到独立微调角色（2026-12-25，v1.2.37）
+
+需求是先确认「表格等区块的鼠标悬浮高亮」绑定了什么，若绑定现有微调参数就暂停等决策；用户选择
+「新建一个微调参数专门控制这个板块」。
+
+查到的绑定：`theme.css` 的 Tables 块（`tbody tr:hover` / `[class*='table' i] tbody tr:hover` /
+`[class*='tableScroll' i] tbody tr:hover` 及其 `*` 后代）原来写死
+`background: color-mix(in srgb, var(--edge-accent) 15%, var(--dsw-alias-bg-base)) !important`。
+`--edge-accent` 就是微调「强调色 accent」的运行时变量（17-tune.js `syncTune` 按 hex/bright/alpha
+写入；配色表也写它）。所以表格 hover 直接跟随强调色，没有自己的参数；宿主 MarkdownText 的
+表样式本身没有 hover 底色，这条高亮完全是主题加的。规则是全局 `tbody tr:hover`（含插件/轨迹
+里的表格），不只会话内 Markdown 表。
+
+新参数设计——微调角色 `tableHover`（中文行名「表格悬浮」）：
+
+- 维度：**颜色 hex + 不透明度 alpha**（无亮度）；默认 `hex:''`、`alpha:15`、`src:'auto'`。
+- `hex:''` 时跟随主题：`--edge-table-hover` 写
+  `color-mix(in srgb, var(--edge-accent) <alpha>%, var(--dsw-alias-bg-base))`；alpha=15 时
+  干脆不写内联变量，CSS 兜底就是旧规则（`var(--edge-table-hover, color-mix(accent 15%, bg-base))`）
+  → 未动过的安装外观与升级前逐像素一致。alpha 单独可调 = 强调色占比（0 无高亮，100 满色）。
+- `hex` 非空：`--edge-table-hover = tuneWithAlpha(hex, alpha)` → `rgba(hex, alpha%)`，与强调色
+  完全脱钩；只作用于表格 hover 规则。
+- 重置：`tuneEmptyModel()` 里回到 hex '' / alpha 15 → 内联变量移除 → 回退 CSS 兜底。
+- 预测：`tunePredictColour` 把 tableHover 归入 accent/caret/focus/mask 的「明度位移」组；
+  `tunePredictFrom` 循环加入 tableHover，另一模式按同一 alpha 预测合适颜色；`hex:''` 的
+  自动槽位预测保持 hex '' 并带上 alpha。
+- `tuneModelHasValues` 现在也把「只动 alpha」的 tableHover（以及 mask 的 alpha/bright）算作
+  自定义：否则只拖强度不会显示「已微调」、预设匹配也会错。`tuneSlotHasOwnChoice()` 是新助手。
+- 实现位置：`17-tune.js`（TUNE_ROLES/DIMS/DEFAULTS/VARS/TUNE_WRITE/prediction/syncTune）、
+  `51-settings-page.js`（tune-mask 与 tune-decor 之间新增 `tune-table-hover` 行，hasBright=false）、
+  `50-settings-copy.js`（`tuneTableHoverRow/Hint` zh+en）、`theme.css` 表格块改用
+  `var(--edge-table-hover, …)`。无新 host schema 字段（仍存 `tintProfiles` JSON，旧档案/旧预设
+  读取时由 `tuneSlot` 自动补默认 auto 槽位，签名兼容）。
+
+测试：新增 `test/table-hover.test.js`（真实主题 + 真实 hover 计算样式）：默认 = 旧 15% 混合；
+alpha 0 / 40 自动模式；自定义 #3366ff+alpha 40 与改 accent 无关；重置回跟随 accent；深色自定义
+预测浅色 `#002699` 并随模式翻转生效；非表格段落不受影响。`settings-rows` 52 行（+tune-table-hover）；
+`tune-colors` TUNE_ROLES 变为九个。build 标记 → `endfield-build/2026-12-25-table-hover-tune`。
+test:ci 71→72。

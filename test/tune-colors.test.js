@@ -443,7 +443,7 @@ async function main() {
     if (shade === '#404040') pass('tuneShade 按 50% 缩放通道')
     else fail('tuneShade expected #404040, got ' + shade)
     const roles = await browser.evaluate("window.__exports.__tune.TUNE_ROLES.join(',')")
-    if (roles === 'backdrop,accent,caret,focus,ink,paper,line,mask') pass('TUNE_ROLES 覆盖全部八个颜色角色（含视频蒙版）')
+    if (roles === 'backdrop,accent,caret,focus,ink,paper,line,mask,tableHover') pass('TUNE_ROLES 覆盖全部九个颜色角色（含视频蒙版与表格悬浮）')
     else fail('TUNE_ROLES wrong: ' + roles)
 
     /* ---- 视频蒙版：关系型默认值 + 跨模式预测 + 实际渲染 ---- */

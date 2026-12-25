@@ -1891,6 +1891,9 @@
                 /* 视频蒙版：参数不与被遮的素材或主题共用——颜色默认取强调色、亮度
                    默认对齐主题背景、不透明度默认 20%，三项都能单独改，且浅/深各一套。 */
                 row('tune-mask', false, tuneRow('mask', 'tuneMaskRow', 'tuneMaskHint', true)),
+                /* 表格悬浮（v1.2.37）：专门控制会话表格行 hover 的淡染；默认跟随主题
+                   （强调色 15%），不透明度即强度，选自定义颜色后与强调色脱钩。 */
+                row('tune-table-hover', false, tuneRow('tableHover', 'tuneTableHoverRow', 'tuneTableHoverHint', false)),
                 row('tune-decor', false, tuneRow('decor', 'tuneDecorRow', 'tuneDecorHint', false)),
                 row('tune-reset', true, [
                   R.createElement('span', { style: labelStyle },

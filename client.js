@@ -47,7 +47,7 @@ window.__ModuleLoader__.load({
    through and re-install. The marker also rides in the sheet as a comment, so
    which build is mounted can be read straight out of devtools. Bump it whenever
    the stylesheet changes. */
-const SHEET_MARKER = 'endfield-build/2026-12-25-plugin-page-video-accent'
+const SHEET_MARKER = 'endfield-build/2026-12-25-table-hover-tune'
 
 function insertCss(css) {
   // Dynamic Cordis runner provides the `styles` global; standalone bundle does not.
@@ -1986,7 +1986,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     const APPROVAL_NATIVE_KEY = 'dsh-theme-endfield-approval-native'
     const TUNE_SCHEMES = ['light', 'dark']
     /* Playback / render order, also the row order of the 06 group. */
-    const TUNE_ROLES = ['backdrop', 'accent', 'caret', 'focus', 'ink', 'paper', 'line', 'mask']
+    const TUNE_ROLES = ['backdrop', 'accent', 'caret', 'focus', 'ink', 'paper', 'line', 'mask', 'tableHover']
     /* Which knobs a role actually has. A caret has no "brightness" because it is
        a 1px stroke: scaling it would only change its contrast by accident. */
     const TUNE_ROLE_DIMS = {
@@ -2003,12 +2003,20 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          and brightness (100 = match the theme background's luminance) are
          relational. See TUNE_ROLE_DEFAULTS. */
       mask: ['hex', 'bright', 'alpha'],
+      /* 表格悬浮（v1.2.37）: the hover wash of table rows in conversations.
+         hex '' = follow the theme: color-mix(in srgb, var(--edge-accent) <alpha>%,
+         var(--dsw-alias-bg-base)) — alpha 15 is exactly the old fixed 15% wash.
+         So the opacity knob alone can soften/strengthen the wash without touching
+         the accent; once a custom colour is picked the wash becomes that colour
+         at <alpha>% opacity and no longer follows the accent at all. */
+      tableHover: ['hex', 'alpha'],
     }
     /* Per-role defaults, so the mask can ship at 20% opacity while every other
        role keeps the '' / 100 / 100 "no opinion" shape. Read by tuneSlot and by
        every reset path, so a reset cannot leave the mask at the generic 100%. */
     const TUNE_ROLE_DEFAULTS = {
       mask: { alpha: 20 },
+      tableHover: { alpha: 15 },
     }
     const tuneRoleDefault = (role, part, fallback) => {
       const defaults = TUNE_ROLE_DEFAULTS[role]
@@ -2028,7 +2036,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
     const TUNE_VARS = [
       '--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper',
       '--edge-caret', '--edge-focus-ring', '--edge-wm-alpha', '--edge-backdrop',
-      '--edge-video-mask',
+      '--edge-video-mask', '--edge-table-hover',
     ]
     const tuneIsDark = () => {
       if (typeof document === 'undefined' || document.body === null) return false
@@ -2161,8 +2169,21 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       for (const scheme of TUNE_SCHEMES) model[scheme] = tuneEmptyProfile()
       return model
     }
+    const tuneSlotHasOwnChoice = (role, slot) => {
+      if (slot.hex !== '') return true
+      /* mask and tableHover keep meaningful knobs in "follow the theme" mode:
+         the mask's opacity/brightness, and tableHover's wash strength (alpha is
+         the accent share until a custom colour is chosen). Without counting
+         these, alpha-only edits would never read as 已微调 / match a preset. */
+      if (role === 'mask') {
+        return slot.alpha !== tuneRoleDefault(role, 'alpha', 100)
+          || slot.bright !== tuneRoleDefault(role, 'bright', 100)
+      }
+      if (role === 'tableHover') return slot.alpha !== tuneRoleDefault(role, 'alpha', 100)
+      return false
+    }
     const tuneModelHasValues = (model) => TUNE_SCHEMES.some((scheme) =>
-      TUNE_ROLES.some((role) => model[scheme][role].hex !== ''))
+      TUNE_ROLES.some((role) => tuneSlotHasOwnChoice(role, model[scheme][role])))
 
     /* Installations that tuned on v1.2.11–v1.2.13 wrote flat keys. They are no
        longer declared by the schema, so they are only readable through the RAW
@@ -2281,7 +2302,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
      */
     const tunePredictColour = (role, hex, target, paperHex) => {
       const hsl = tuneToHsl(hex)
-      if (role === 'accent' || role === 'caret' || role === 'focus' || role === 'mask') {
+      if (role === 'accent' || role === 'caret' || role === 'focus' || role === 'mask' || role === 'tableHover') {
         const neutral = hsl.s < 0.15
         const shifted = target === 'dark'
           ? Math.min(0.96, Math.max(0.45, hsl.l + 0.3))
@@ -2323,7 +2344,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       const paperHex = paperSlot.hex === ''
         ? TUNE_BASE_PAPER[other]
         : tuneShade(paperSlot.hex, paperSlot.bright)
-      for (const role of ['line', 'ink', 'accent', 'caret', 'focus']) {
+      for (const role of ['line', 'ink', 'accent', 'caret', 'focus', 'tableHover']) {
         if (model[other][role].src !== 'user') model[other][role] = tunePredictSlot(role, model[authored][role], other, paperHex)
       }
       return model
@@ -2341,6 +2362,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       /* 视频蒙版 lives in the same archive as the other roles; without this entry the
          06 调整 sliders would render but tuneWrite() returns early — a silent no-op. */
       mask: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
+      /* 表格悬浮: colour + opacity only (no brightness dimension). alpha is both
+         the follow-the-theme accent share and the custom colour's opacity. */
+      tableHover: { hex: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
       decor: { alpha: TUNE_DECOR_KEY },
     }
     /** Write the archive back. One key, so the two schemes can never drift apart. */
@@ -2636,6 +2660,22 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       const maskLuminance = Math.min(0.98, Math.max(0.004, tuneLuminance(backgroundHex) * (mask.bright / 100)))
       tuneVar(style, '--edge-video-mask', tuneWithAlpha(tuneColourAtLuminance(maskBase, maskLuminance), mask.alpha))
 
+      /* 表格悬浮（v1.2.37）: the table-row hover wash used to be a fixed
+         color-mix(accent 15%, bg-base) that only followed 强调色. It is now driven
+         by its own role:
+           - hex '' + alpha 15 (default): no inline var → the stylesheet fallback is
+             the exact old color-mix(accent 15%, bg-base);
+           - hex '' + other alpha: same accent-derived mix, with alpha as the share;
+           - custom hex: <hex> at <alpha>% opacity, independent of the accent.
+         Only this wash changes; every other accent consumer is untouched. */
+      const tableHover = active.tableHover
+      if (tableHover.hex !== '') {
+        tuneVar(style, '--edge-table-hover', tuneWithAlpha(tableHover.hex, tableHover.alpha))
+      } else if (tableHover.alpha !== tuneRoleDefault('tableHover', 'alpha', 100)) {
+        tuneVar(style, '--edge-table-hover', 'color-mix(in srgb, var(--edge-accent) ' + String(tableHover.alpha) + '%, var(--dsw-alias-bg-base))')
+      } else {
+        tuneVar(style, '--edge-table-hover', null)
+      }
       if (tune.decor >= 100) {
         tuneVar(style, '--edge-wm-alpha', null)
       } else {
@@ -8093,7 +8133,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         font-display: block;
         src: url("data:font/ttf;base64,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ABUAFgAXABgAGQAaABsAHAAdAB4AHwAgACEAIgAjACQAJQAmACcAKAApACoAKwAsAC0ALgAvADAAMQAyADMANAA1ADYANwA4ADkAOgA7ADwAPQA+AD8AQABBAEIAQwBEAEUARgBHAEgASQBKAEsATABNAE4ATwBQAFEAUgBTAFQAVQBWAFcAWABZAFoAWwBcAF0AXgBfAGAAYQCjAIQAhQC9AJYA6ACGAI4AiwCdAQMApACKANoAgwCTAPIA8wCNAJcAiADDAN4A8QCeAQQA9QD0APYAogCtAMkAxwCuAGIAYwCQAGQAywBlAMgAygDPAMwAzQDOAOkAZgDTANAA0QCvAGcA8ACRANYA1ADVAGgA6wDtAIkAagBpAGsAbQBsAG4AoABvAHEAcAByAHMAdQB0AHYAdwDqAHgAegB5AHsAfQB8ALgAoQB/AH4AgACBAOwA7gC6AQUBBgEHAQgBCQEKAQsBDAENAQ4BDwCyALMAtgC3AMQAtAC1AMUAggDCAIcAqwC+AL8AvAEQAREBEgETARQAjAEVARYBFwEYAO8BGQCSAJwBGgEbARwAwADBC2h5cGhlbm1pbnVzDWd1aWxsZW1ldGxlZnQOZ3VpbGxlbWV0cmlnaHQIaWRvdGxlc3MJZ3JhdmVjb21iCWFjdXRlY29tYg5jaXJjdW1mbGV4Y29tYgl0aWxkZWNvbWIKbWFjcm9uY29tYg1kb3RhY2NlbnRjb21iDGRpZXJlc2lzY29tYghyaW5nY29tYgljYXJvbmNvbWILY2VkaWxsYWNvbWIPZnJlbmNoZnJhbmNzaWduCGxpcmFzaWduCnBlc2V0YXNpZ24EZXVybwpudW1lcm9zaWduE3BhcnRpYWxkaWZmZXJlbnRpYWwJaW5jcmVtZW50C25hcnlwcm9kdWN0DW5hcnlzdW1tYXRpb24Kc3F1YXJlcm9vdA1hbG1vc3RlcXVhbHRvEWxlc3N0aGFub3JlcXVhbHRvFGdyZWF0ZXJ0aGFub3JlcXVhbHRvAAEAAf//AA8AAAAAAAAAAAAAAAAAAAAAAAAAAACPAI8BZQH0AfQD6AV4AAAD6APoAAAAAAV4AAAD6APoAAAAALAALCCwAFVYRVkgIEu4AA5RS7AGU1pYsDQbsChZYGYgilVYsAIlYbkIAAgAY2MjYhshIbAAWbAAQyNEsgABAENgQi2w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OCFZsTABFCstsEcssQA6Ky6xMAEUKy2wSCyxADsrISMgIDywBiNCIzixMAEUK7AGQy6wMCstsEkssAAVIEewACNCsgABARUUEy6wNiotsEossAAVIEewACNCsgABARUUEy6wNiotsEsssQABFBOwNyotsEwssDkqLbBNLLAAFkUjIC4gRoojYTixMAEUKy2wTiywCiNCsE0rLbBPLLIAAEYrLbBQLLIAAUYrLbBRLLIBAEYrLbBSLLIBAUYrLbBTLLIAAEcrLbBULLIAAUcrLbBVLLIBAEcrLbBWLLIBAUcrLbBXLLMAAABDKy2wWCyzAAEAQystsFksswEAAEMrLbBaLLMBAQBDKy2wWyyzAAABQystsFwsswABAUMrLbBdLLMBAAFDKy2wXiyzAQEBQystsF8ssgAARSstsGAssgABRSstsGEssgEARSstsGIssgEBRSstsGMssgAASCstsGQssgABSCstsGUssgEASCstsGYssgEBSCstsGcsswAAAEQrLbBoLLMAAQBEKy2waSyzAQAARCstsGosswEBAEQrLbBrLLMAAAFEKy2wbCyzAAEBRCstsG0sswEAAUQrLbBuLLMBAQFEKy2wbyyxADwrLrEwARQrLbBwLLEAPCuwQCstsHEssQA8K7BBKy2wciywABaxADwrsEIrLbBzLLEBPCuwQCstsHQssQE8K7BBKy2wdSywABaxATwrsEIrLbB2LLEAPSsusTABFCstsHcssQA9K7BAKy2weCyxAD0rsEErLbB5LLEAPSuwQistsHossQE9K7BAKy2weyyxAT0rsEErLbB8LLEBPSuwQistsH0ssQA+Ky6xMAEUKy2wfiyxAD4rsEArLbB/LLEAPiuwQSstsIAssQA+K7BCKy2wgSyxAT4rsEArLbCCLLEBPiuwQSstsIMssQE+K7BCKy2whCyxAD8rLrEwARQrLbCFLLEAPyuwQCstsIYssQA/K7BBKy2whyyxAD8rsEIrLbCILLEBPyuwQCstsIkssQE/K7BBKy2wiiyxAT8rsEIrLbCLLLILAANFUFiwBhuyBAIDRVgjIRshWVlCK7AIZbADJFB4sQUBFUVYMFktAEu4AMhSWLEBAY5ZsAG5CAAIAGNwsQAHQrIZAQAqsQAHQrMNCQEKKrEAB0KzFgYBCiqxAAhCugOAAAEACyqxAAlCugCAAAEACyq5AAMAAESxJAGIUViwQIhYuQADAGREsSgBiFFYuAgAiFi5AAMAAERZG7EnAYhRWLoIgAABBECIY1RYuQADAABEWVlZWVmzEAYBDiq4Af+FsASNsQIARLMFZAYAREQA") format("truetype");
       }
-      /* endfield-build/2026-12-25-plugin-page-video-accent — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-25-table-hover-tune — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -10016,6 +10056,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       [class*='table' i] td {
         border-bottom-color: var(--edge-line) !important;
       }
+      /* v1.2.37: the wash now comes from the dedicated 微调「表格悬浮」role
+         (--edge-table-hover, written by syncTune 17-tune.js). The var() fallback
+         is the exact old behavior (accent at 15% over bg-base) so an untouched
+         install looks identical; the role can change the strength (alpha) or
+         pick a custom colour without touching 强调色. */
       tbody tr:hover,
       tbody tr:hover *,
       [class*='table' i] tbody tr:hover,
@@ -10023,7 +10068,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       [class*='tableScroll' i] tbody tr:hover,
       [class*='tableScroll' i] tbody tr:hover * {
         color: var(--dsw-alias-label-primary) !important;
-        background: color-mix(in srgb, var(--edge-accent) 15%, var(--dsw-alias-bg-base)) !important;
+        background: var(--edge-table-hover, color-mix(in srgb, var(--edge-accent) 15%, var(--dsw-alias-bg-base))) !important;
       }
       /* Text selection keeps the full accent, visibly distinct from row hover. */
       /* ---------- New session button (sidebar) ---------- */
@@ -12116,6 +12161,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tunePaperHint: '页面、面板与弹层的底色；层级按选中色调自动派生',
       tuneMaskRow: '视频蒙版',
       tuneMaskHint: '压在视频上的那一层；不透明度默认 20%，亮度默认对齐主题背景、颜色默认取强调色，两者独立可调',
+      tuneTableHoverRow: '表格悬浮',
+      tuneTableHoverHint: '会话里表格行的鼠标悬浮高亮；默认取强调色 15% 的淡染，不透明度可单独调浓淡，选自定义颜色后与强调色脱钩、只影响这类高亮',
       tuneLineRow: '描边',
       tuneLineHint: '分隔线与输入框、卡片的 1px 描边',
       tuneDecorRow: '装饰强度',
@@ -12418,6 +12465,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tunePaperHint: 'Page, panel and overlay surfaces; layer steps derive from the chosen tone',
       tuneMaskRow: 'Video mask',
       tuneMaskHint: 'The veil over the footage: 20% opacity by default, brightness matched to the theme background and colour taken from the accent — both independently adjustable',
+      tuneTableHoverRow: 'Table hover',
+      tuneTableHoverHint: 'Hover wash for table rows in conversations: 15% of the accent by default; opacity tunes the strength independently, and a custom colour detaches it from the accent',
       tuneLineRow: 'Borders',
       tuneLineHint: 'Dividers and the 1px keylines on cards and fields',
       tuneDecorRow: 'Decor strength',
@@ -14386,6 +14435,9 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
                 /* 视频蒙版：参数不与被遮的素材或主题共用——颜色默认取强调色、亮度
                    默认对齐主题背景、不透明度默认 20%，三项都能单独改，且浅/深各一套。 */
                 row('tune-mask', false, tuneRow('mask', 'tuneMaskRow', 'tuneMaskHint', true)),
+                /* 表格悬浮（v1.2.37）：专门控制会话表格行 hover 的淡染；默认跟随主题
+                   （强调色 15%），不透明度即强度，选自定义颜色后与强调色脱钩。 */
+                row('tune-table-hover', false, tuneRow('tableHover', 'tuneTableHoverRow', 'tuneTableHoverHint', false)),
                 row('tune-decor', false, tuneRow('decor', 'tuneDecorRow', 'tuneDecorHint', false)),
                 row('tune-reset', true, [
                   R.createElement('span', { style: labelStyle },

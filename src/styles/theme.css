@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-25-plugin-page-video-accent — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-25-table-hover-tune — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -1921,6 +1921,11 @@
       [class*='table' i] td {
         border-bottom-color: var(--edge-line) !important;
       }
+      /* v1.2.37: the wash now comes from the dedicated 微调「表格悬浮」role
+         (--edge-table-hover, written by syncTune 17-tune.js). The var() fallback
+         is the exact old behavior (accent at 15% over bg-base) so an untouched
+         install looks identical; the role can change the strength (alpha) or
+         pick a custom colour without touching 强调色. */
       tbody tr:hover,
       tbody tr:hover *,
       [class*='table' i] tbody tr:hover,
@@ -1928,7 +1933,7 @@
       [class*='tableScroll' i] tbody tr:hover,
       [class*='tableScroll' i] tbody tr:hover * {
         color: var(--dsw-alias-label-primary) !important;
-        background: color-mix(in srgb, var(--edge-accent) 15%, var(--dsw-alias-bg-base)) !important;
+        background: var(--edge-table-hover, color-mix(in srgb, var(--edge-accent) 15%, var(--dsw-alias-bg-base))) !important;
       }
       /* Text selection keeps the full accent, visibly distinct from row hover. */
       /* ---------- New session button (sidebar) ---------- */

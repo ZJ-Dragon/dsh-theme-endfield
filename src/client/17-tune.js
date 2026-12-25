@@ -57,7 +57,7 @@
     const APPROVAL_NATIVE_KEY = 'dsh-theme-endfield-approval-native'
     const TUNE_SCHEMES = ['light', 'dark']
     /* Playback / render order, also the row order of the 06 group. */
-    const TUNE_ROLES = ['backdrop', 'accent', 'caret', 'focus', 'ink', 'paper', 'line', 'mask']
+    const TUNE_ROLES = ['backdrop', 'accent', 'caret', 'focus', 'ink', 'paper', 'line', 'mask', 'tableHover']
     /* Which knobs a role actually has. A caret has no "brightness" because it is
        a 1px stroke: scaling it would only change its contrast by accident. */
     const TUNE_ROLE_DIMS = {
@@ -74,12 +74,20 @@
          and brightness (100 = match the theme background's luminance) are
          relational. See TUNE_ROLE_DEFAULTS. */
       mask: ['hex', 'bright', 'alpha'],
+      /* 表格悬浮（v1.2.37）: the hover wash of table rows in conversations.
+         hex '' = follow the theme: color-mix(in srgb, var(--edge-accent) <alpha>%,
+         var(--dsw-alias-bg-base)) — alpha 15 is exactly the old fixed 15% wash.
+         So the opacity knob alone can soften/strengthen the wash without touching
+         the accent; once a custom colour is picked the wash becomes that colour
+         at <alpha>% opacity and no longer follows the accent at all. */
+      tableHover: ['hex', 'alpha'],
     }
     /* Per-role defaults, so the mask can ship at 20% opacity while every other
        role keeps the '' / 100 / 100 "no opinion" shape. Read by tuneSlot and by
        every reset path, so a reset cannot leave the mask at the generic 100%. */
     const TUNE_ROLE_DEFAULTS = {
       mask: { alpha: 20 },
+      tableHover: { alpha: 15 },
     }
     const tuneRoleDefault = (role, part, fallback) => {
       const defaults = TUNE_ROLE_DEFAULTS[role]
@@ -99,7 +107,7 @@
     const TUNE_VARS = [
       '--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper',
       '--edge-caret', '--edge-focus-ring', '--edge-wm-alpha', '--edge-backdrop',
-      '--edge-video-mask',
+      '--edge-video-mask', '--edge-table-hover',
     ]
     const tuneIsDark = () => {
       if (typeof document === 'undefined' || document.body === null) return false
@@ -232,8 +240,21 @@
       for (const scheme of TUNE_SCHEMES) model[scheme] = tuneEmptyProfile()
       return model
     }
+    const tuneSlotHasOwnChoice = (role, slot) => {
+      if (slot.hex !== '') return true
+      /* mask and tableHover keep meaningful knobs in "follow the theme" mode:
+         the mask's opacity/brightness, and tableHover's wash strength (alpha is
+         the accent share until a custom colour is chosen). Without counting
+         these, alpha-only edits would never read as 已微调 / match a preset. */
+      if (role === 'mask') {
+        return slot.alpha !== tuneRoleDefault(role, 'alpha', 100)
+          || slot.bright !== tuneRoleDefault(role, 'bright', 100)
+      }
+      if (role === 'tableHover') return slot.alpha !== tuneRoleDefault(role, 'alpha', 100)
+      return false
+    }
     const tuneModelHasValues = (model) => TUNE_SCHEMES.some((scheme) =>
-      TUNE_ROLES.some((role) => model[scheme][role].hex !== ''))
+      TUNE_ROLES.some((role) => tuneSlotHasOwnChoice(role, model[scheme][role])))
 
     /* Installations that tuned on v1.2.11–v1.2.13 wrote flat keys. They are no
        longer declared by the schema, so they are only readable through the RAW
@@ -352,7 +373,7 @@
      */
     const tunePredictColour = (role, hex, target, paperHex) => {
       const hsl = tuneToHsl(hex)
-      if (role === 'accent' || role === 'caret' || role === 'focus' || role === 'mask') {
+      if (role === 'accent' || role === 'caret' || role === 'focus' || role === 'mask' || role === 'tableHover') {
         const neutral = hsl.s < 0.15
         const shifted = target === 'dark'
           ? Math.min(0.96, Math.max(0.45, hsl.l + 0.3))
@@ -394,7 +415,7 @@
       const paperHex = paperSlot.hex === ''
         ? TUNE_BASE_PAPER[other]
         : tuneShade(paperSlot.hex, paperSlot.bright)
-      for (const role of ['line', 'ink', 'accent', 'caret', 'focus']) {
+      for (const role of ['line', 'ink', 'accent', 'caret', 'focus', 'tableHover']) {
         if (model[other][role].src !== 'user') model[other][role] = tunePredictSlot(role, model[authored][role], other, paperHex)
       }
       return model
@@ -412,6 +433,9 @@
       /* 视频蒙版 lives in the same archive as the other roles; without this entry the
          06 调整 sliders would render but tuneWrite() returns early — a silent no-op. */
       mask: { hex: TUNE_PROFILES_KEY, bright: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
+      /* 表格悬浮: colour + opacity only (no brightness dimension). alpha is both
+         the follow-the-theme accent share and the custom colour's opacity. */
+      tableHover: { hex: TUNE_PROFILES_KEY, alpha: TUNE_PROFILES_KEY },
       decor: { alpha: TUNE_DECOR_KEY },
     }
     /** Write the archive back. One key, so the two schemes can never drift apart. */
@@ -707,6 +731,22 @@
       const maskLuminance = Math.min(0.98, Math.max(0.004, tuneLuminance(backgroundHex) * (mask.bright / 100)))
       tuneVar(style, '--edge-video-mask', tuneWithAlpha(tuneColourAtLuminance(maskBase, maskLuminance), mask.alpha))
 
+      /* 表格悬浮（v1.2.37）: the table-row hover wash used to be a fixed
+         color-mix(accent 15%, bg-base) that only followed 强调色. It is now driven
+         by its own role:
+           - hex '' + alpha 15 (default): no inline var → the stylesheet fallback is
+             the exact old color-mix(accent 15%, bg-base);
+           - hex '' + other alpha: same accent-derived mix, with alpha as the share;
+           - custom hex: <hex> at <alpha>% opacity, independent of the accent.
+         Only this wash changes; every other accent consumer is untouched. */
+      const tableHover = active.tableHover
+      if (tableHover.hex !== '') {
+        tuneVar(style, '--edge-table-hover', tuneWithAlpha(tableHover.hex, tableHover.alpha))
+      } else if (tableHover.alpha !== tuneRoleDefault('tableHover', 'alpha', 100)) {
+        tuneVar(style, '--edge-table-hover', 'color-mix(in srgb, var(--edge-accent) ' + String(tableHover.alpha) + '%, var(--dsw-alias-bg-base))')
+      } else {
+        tuneVar(style, '--edge-table-hover', null)
+      }
       if (tune.decor >= 100) {
         tuneVar(style, '--edge-wm-alpha', null)
       } else {

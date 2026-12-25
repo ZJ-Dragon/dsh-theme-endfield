@@ -190,12 +190,12 @@ const buttons = nodes.filter((n) => n.type === 'button')
    credit readout) and the 11 audio rows. The count is asserted below against the
    rendered tree as well, so a row that exists in the page but not in this list
    still fails. */
-const ROW_KEYS = ['theme', 'palette', 'glass', 'radius', 'approval', 'contour', 'contour-anim', 'contour-trail', 'contour-renderer', 'contour-fps', 'contour-speed', 'contour-scroll-pause', 'scroll-anim', 'scroll-anim-level', 'watermark', 'watermark-persist', 'video', 'video-sound', 'loader', 'boot-audio', 'boot-volume', 'thunder', 'thunder-anim', 'thunder-text', 'balance-capsule', 'balance-capsule-position', 'balance-capsule-sidebar-hide', 'balance-capsule-hover-hide', 'credit-display', 'audio', 'audio-boot', 'audio-start', 'audio-done', 'audio-volume', 'audio-attention', 'audio-fail', 'audio-source', 'audio-dir', 'audio-human', 'audio-diag', 'tune-preset', 'tune-backdrop', 'tune-accent', 'tune-caret', 'tune-focus', 'tune-ink', 'tune-paper', 'tune-line', 'tune-mask', 'tune-decor', 'tune-reset']
+const ROW_KEYS = ['theme', 'palette', 'glass', 'radius', 'approval', 'contour', 'contour-anim', 'contour-trail', 'contour-renderer', 'contour-fps', 'contour-speed', 'contour-scroll-pause', 'scroll-anim', 'scroll-anim-level', 'watermark', 'watermark-persist', 'video', 'video-sound', 'loader', 'boot-audio', 'boot-volume', 'thunder', 'thunder-anim', 'thunder-text', 'balance-capsule', 'balance-capsule-position', 'balance-capsule-sidebar-hide', 'balance-capsule-hover-hide', 'credit-display', 'audio', 'audio-boot', 'audio-start', 'audio-done', 'audio-volume', 'audio-attention', 'audio-fail', 'audio-source', 'audio-dir', 'audio-human', 'audio-diag', 'tune-preset', 'tune-backdrop', 'tune-accent', 'tune-caret', 'tune-focus', 'tune-ink', 'tune-paper', 'tune-line', 'tune-mask', 'tune-table-hover', 'tune-decor', 'tune-reset']
 const rows = nodes.filter((n) => n.type === 'div' && n.props && ROW_KEYS.includes(n.props.key))
 const groups = (tree.children || []).filter((c) => c && c.type === 'div' && c.props && /^group-/.test(c.props.key))
 
-if (rows.length === 51) pass('panel has all 51 setting rows')
-else fail('expected 51 rows, found ' + rows.length)
+if (rows.length === 52) pass('panel has all 52 setting rows')
+else fail('expected 52 rows, found ' + rows.length)
 
 /* Count the rows the way the PAGE defines them. Since the folding subsections
    landed, a row is no longer a DIRECT child of its group container — it sits
