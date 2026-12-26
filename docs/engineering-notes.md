@@ -1698,6 +1698,10 @@ composer card 内。代价：该 trigger 不再有键盘焦点指示（其它按
 
 ## 一级子页面不显示视频 + 「添加插件」hover 错误高亮（2026-12-25，v1.2.36，DSH 0.3.0-rc.5）
 
+> **2026-12-26 更新（v1.2.40）：本文的「一级子页面不显示视频」策略已被下文
+> 「一级主面板切换视频续播」取代。** 现在的行为：视频层不销毁、侧栏继续播放，
+> 一级界面/右栏/底栏/Windows caption 条恢复纯色；返回会话不重播。下文保留作历史记录。
+
 ### 1. 插件页标题栏纯色：为什么不能只让视频覆盖那里
 
 - 插件页（`dsh-client-ui-plugin-manager`）根 `<section class="…_page" data-plugin-panel>` 与
@@ -1848,3 +1852,86 @@ test:ci 71→72。
   `rgb(232,232,226)` 遮挡、其余已透明；修复后 root 透明、collapsed 透明、nested 保留、视频关恢复
   sidebar-fill、暗/亮都过；Windows titlebar probe 仍透明。build marker →
   `endfield-build/2026-12-25-windows-video-sidebar`；version 1.2.39；test:ci 73→74。
+
+## 一级主面板切换视频续播：为什么重播、如何保留侧栏播放（2026-12-26，v1.2.40）
+
+### 为什么切一级主面板再回来会重播
+
+v1.2.36 定下的策略是「一级子页面不挂视频层」。`24-video-bg.js` 的
+`videoSyncFromPage()` / `syncVideo()` 在 `videoOnFirstLevelPanel()`（存在
+`[data-global-panel]`）时调用 `videoDestroy()`：
+- 暂停 4 个 clip、`removeAttribute('src')`、`load()` 释放解码器、移除 wrapper；
+- 删除 `data-endfield-video-host` / `data-endfield-video-on`；
+- 暂停并丢弃 `videoAudio`（音乐对象置 null）；
+- 把 `videoPhase='idle'`、`videoDesired=null`、`videoPending=null` 等全部状态清空。
+
+回到会话时 `videoSyncFromPage()` → `videoMount()` **重建** 4 个 `<video>` 与新的
+`Audio`，随即执行 `videoStart(videoPageState()==='session' ? 'C' : 'A')`；
+`videoStart()` 把 `clip.currentTime = 0` 再 `play()`（`24-video-bg.js:406-425`）。所以无论
+离开前是 A 循环还是 C 末帧、停在哪个时间点，回来都从 0 重新播放；音乐也从 0 重新开始
+（开机延迟/渐强只在第一次消耗，所以回来通常立刻响）。这不是独立 bug，而是 v1.2.36
+「拆层 → 重挂」策略的必然结果。
+
+### 评估：能不能「保留侧栏播放视频、仅一级界面纯色」——可以
+
+视频层是一个 `position:absolute; inset:0; z-index:-1` 的整框层，位于所有 in-flow 内容
+之下。侧栏透明规则（`_sidebarCol` + v1.2.39 的 SidebarRoot `.root` 清除）让视频在侧栏
+可见；只要在面板激活时把**内容区**用不透明纸底盖住即可，不必拆视频层、也不必把视频
+clip 裁成侧栏宽度。
+
+对比过的做法：
+- **只改 z-index 学等高线**：不行。等高线是 z-index:0（画在 in-flow 背景之上）；视频若
+  提到 0 会重新盖住应用图标（v1.2.20 修过的问题）。
+- **拆层但保存/恢复 currentTime & phase（进面板暂停、回来续播）**：能避免重播，但侧栏
+  在面板期间是静止/纯色，不符合「保留侧边栏播放视频」；作为低开销备选已向用户提出。
+- **只清 mainPanel（CSS-only：`[data-global-panel]{background:bg-base}`）**：可行且改动
+  最小，但右栏（若会话右侧面板仍开着）与底部条/Windows caption 条仍会露出视频，不满足
+  「仅一级界面纯色」的完整表达；且 Windows 圆角中心列的细节不如恢复 `_centerCol`。
+- **推荐并采用的方案**：保留视频层不销毁；JS 在 `<html>` 写 `data-endfield-video-panel`；
+  CSS 在该标记下恢复非左栏内容区的宿主纸底，Windows caption 条恢复 sidebar-fill。用户
+  选择了「caption 条也纯色」（仅左侧栏内容区显示视频）。
+
+### 实现（v1.2.40）
+
+`src/client/24-video-bg.js`：
+- 删除 `syncVideo()` 与 `videoSyncFromPage()` 里的 `videoOnFirstLevelPanel()` 早退/拆层
+  分支；`videoDestroy` 也不再被面板触发。视频层、`videoPhase`、`videoDesired`、
+  `videoAudio` 在面板期间原样保留。
+- 新增 `VIDEO_PANEL_ATTR = 'data-endfield-video-panel'` 与 `videoSyncPanelMarker()`：
+  `videoWrap !== null && videoOnFirstLevelPanel()` 时给 `<html>` 写该属性，否则移除；
+  在 `syncVideo` / `videoSyncFromPage`（每次 observer tick 后）调用，`videoDestroy()` 里
+  一并 `removeAttribute`。observer 的 `attributeFilter` 仍包含 `data-global-panel`，
+  所以面板属性变化会及时触发一次 sync。
+- 面板页上 `videoPageState()` 返回 null（无 `_root[data-phase]`/会话滚动体）→ 相位机
+  不动：当前 clip 继续播（A 循环/转场中 B/C 继续走完，C 播完照常停在末帧）。`videoDesired`
+  也不被改写：若离开前在会话（desired='session'），回来仍是 session → `videoApplyDesired`
+  不会触发 → **无 currentTime 重置、无 play() 调用**；若从 hero 进面板再点了某个会话，
+  回来 desired hero→session 是真正的页面状态转换，会照旧播 B→C（不是重播）。
+- 直接从一级面板启动（video on）：`videoMount()` 无会话状态 → 走 `A` 循环，侧栏可见，
+  主内容被纸底盖住；`syncVideo` 的 `desired===null && phase==='idle'→hero` 仅首次。
+- 视频开关在面板期间关闭：`syncVideo` → `videoDestroy()` → 层/标记/`data-endfield-video-on`
+  清理，sidebar root 随 `[data-endfield-video-host]` 消失恢复 sidebar-fill；再打开则重新
+  挂载并补标记。
+
+`src/styles/theme.css`（视频块末尾新增，位于透明清除规则之后、优先级更高）：
+- `html[data-endfield-video-panel] [class$='_centerCol'] { background: var(--dsw-alias-bg-base) !important; }`
+- `html[data-endfield-video-panel] [class$='_rightbarCol'], html[data-endfield-video-panel] [class$='_bottomRow'] { background: var(--dsw-alias-bg-base) !important; }`
+- `html[data-endfield-video-panel] [data-endfield-video-host]::before { background: var(--dsw-specific-sidebar-fill) !important; }`
+  —— 恢复 Windows caption strip（frame padding-top 那 32px）的纯色；OS titlebar probe
+  仍透明，所以 `setTitleBarOverlay` 不盖住页面画出的纯色条，窗口按钮颜色不变。
+- 左侧栏的透明规则（`_sidebarCol`、`_fade`、SidebarRoot `.root`）不恢复 → 左侧栏内容
+  区域继续显示视频。`_frame` 本身保持透明（视频在其上、sidebar 透明露出来）。
+- 插件页 sticky 标题栏 / 自动化任务 `.page` 的纯色底与新恢复的 `_centerCol` 纸底一致；
+  右栏打开时也恢复 `bg-base`；底栏 seat 同样恢复。
+- 无 `:has()`，无宿主文件改动。注意 CSS 注释里也不能出现 `:has(` 字样（静态守卫会扫）。
+
+测试：
+- `test/plugin-page.test.js` 第 1 段改为新策略：插件页启动有视频层+marker、中心列纯底、
+  切会话同 clip、切自动化任务同 clip 且页面纯色、回会话同 clip+透明。
+- 新增 `test/video-panel-continuity.test.js`（Windows 形状 mock：`data-windows-titlebar`、
+  padding frame+`::before`、圆角 centerCol、slot sidebar root、rightbar、bottomRow）：
+  进入插件页同一 `<video>`/wrapper 节点不变、`videoPhase` 仍为 C、`HTMLMediaElement.play`
+  零次新调用；侧栏透明可见视频、caption 条=sidebar-fill、中心列/右栏/底栏=bg-base；
+  回会话同节点、零 play、内容区透明；自动化任务页同理；面板期间关/开视频时 marker 与
+  层清理干净、sidebar 恢复/重新透明。`test/video-windows-sidebar.test.js` 继续覆盖左栏
+  root 清除。test:ci 74→75；build marker → `endfield-build/2026-12-26-panel-video-continuity`。

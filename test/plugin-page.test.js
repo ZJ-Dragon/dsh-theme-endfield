@@ -1,15 +1,13 @@
 /**
  * plugin-page.test.js — 两个插件页交互回归（DSH 0.3.0-rc.5）：
  *
- * 1. 一级子页面不显示视频背景。
- *    「插件」页标题栏的纯色来自宿主自己的
- *      PluginManagerPage.module.css: .pageBar[data-natural]::before { background: var(--dsw-alias-bg-base) }
- *    （sticky 顶栏底；页体本身透明，所以以前只有标题栏是一条纯色），「自动化任务」
- *    页更彻底：TaskManagerPage.module.css 的 .page 根节点就画 bg-base。要硬让视频
- *    覆盖标题栏就得拆掉 sticky 底（滚动时卡片会穿到标题下面）以及整页底色，因此
- *    统一策略：所有一级主面板（ui-layout 在 mainPanel 上标 data-global-panel 的
- *    插件 / 自动化任务 / 任何插件贡献的主面板）一律不挂视频层；离开面板回到会话
- *    再恢复。video 的 observer 在面板期间保持安装，并监听 data-global-panel 变化。
+ * 1. 一级子页面的视频策略（v1.2.40 起）：保留视频层跨面板继续播放，仅一级界面纯色。
+ *    v1.2.36 曾在一级主面板（mainPanel[data-global-panel]）期间拆掉视频层，返回时
+ *    视频重新挂载 → 重播。现在不拆：video 层/相位/音乐跨面板连续，JS 在 <html> 写
+ *    data-endfield-video-panel，CSS 在主面板激活时把 _centerCol / _rightbarCol /
+ *    _bottomRow 恢复纸底（Windows 的 caption 条也恢复 sidebar-fill），左侧栏继续
+ *    透明显示视频。插件页 sticky 标题栏 / 自动化任务页的 bg-base 因此仍然是纯色，
+ *    只是背景不再是"没有视频"，而是视频在侧边栏可见、内容区被纸底盖住。
  *
  * 2. 插件页「添加插件」primary 按钮 hover 时错误高亮。
  *    用户微调把暗色 accent 调成 #fff952、亮度 97、alpha 79%。--edge-accent 是
@@ -114,36 +112,47 @@ async function boot(browser, html, prefs) {
 const VIDEO_STATE = `(() => {
   const frame = document.getElementById('frame')
   const col = document.getElementById('centerCol')
+  const probe = document.createElement('div')
+  probe.style.background = 'var(--dsw-alias-bg-base)'
+  probe.style.position = 'absolute'; probe.style.visibility = 'hidden'
+  document.body.appendChild(probe)
+  const base = getComputedStyle(probe).backgroundColor
+  probe.remove()
+  const clip = document.querySelector('[data-endfield-video-clip]')
   return {
     exists: document.querySelector('[data-endfield-video]') !== null,
     clips: document.querySelectorAll('[data-endfield-video-clip]').length,
     host: frame.hasAttribute('data-endfield-video-host'),
     htmlOn: document.documentElement.hasAttribute('data-endfield-video-on'),
+    panelMarker: document.documentElement.hasAttribute('data-endfield-video-panel'),
     colBg: getComputedStyle(col).backgroundColor,
+    bgBase: base,
     titleBg: document.querySelector('.T1_pageBar') ? getComputedStyle(document.querySelector('.T1_pageBar'), '::before').backgroundColor : null,
     pageBg: document.querySelector('.T1_page') ? getComputedStyle(document.querySelector('.T1_page')).backgroundColor : null,
     panel: window.__exports.__video.videoOnFirstLevelPanel(),
     phase: window.__exports.__video.videoPhase(),
     state: window.__exports.__video.videoPageState(),
+    sameClip: window.__clip !== undefined && clip === window.__clip,
   }
 })()`
 
 ;(async () => {
   const browser = await launch()
   try {
-    /* ================= 1. first-level panels: no video layer ================= */
+    /* ============ 1. first-level panels: keep video playing, make content solid ============ */
     await boot(browser, PANEL_PAGE, { enabled: '1', loader: '0', video: '1', videoSound: '0', watermark: '0', contour: '0', palette: 'valley' })
     const p0 = await browser.evaluate(VIDEO_STATE)
-    if (!p0.exists && !p0.host && !p0.htmlOn && p0.panel) {
-      pass('booted on the Plugins panel: no video wrapper, no host/html markers')
-    } else fail('video layer mounted on the Plugins panel: ' + JSON.stringify(p0))
-    if (p0.colBg !== 'rgba(0, 0, 0, 0)' && p0.colBg !== 'transparent') {
-      pass('Plugins panel: center column keeps its opaque bg-base (no video host clearing): ' + p0.colBg)
-    } else fail('Plugins panel center column was left transparent: ' + JSON.stringify(p0))
-    if (p0.titleBg && p0.titleBg !== 'rgba(0, 0, 0, 0)') pass('Plugins titlebar keeps its solid host backdrop: ' + p0.titleBg)
+    await browser.evaluate("window.__clip = document.querySelector('[data-endfield-video-clip]')")
+    if (p0.exists && p0.clips === 4 && p0.host && p0.htmlOn && p0.panel && p0.panelMarker && p0.phase !== 'idle') {
+      pass('booted on the Plugins panel: the video layer is mounted and the panel marker is set (no teardown)')
+    } else fail('video should be mounted + marked on the Plugins panel: ' + JSON.stringify(p0))
+    if (p0.colBg !== 'rgba(0, 0, 0, 0)' && p0.colBg === p0.bgBase) {
+      pass('Plugins panel: centre column is solid bg-base (' + p0.colBg + '), covering the video in the content area')
+    } else fail('Plugins panel centre column not solid bg-base: ' + JSON.stringify({ colBg: p0.colBg, bgBase: p0.bgBase }))
+    if (p0.titleBg && p0.titleBg !== 'rgba(0, 0, 0, 0)') pass('Plugins titlebar keeps its solid backdrop: ' + p0.titleBg)
     else fail('plugins titlebar not solid: ' + JSON.stringify(p0.titleBg))
 
-    /* switch to a conversation: video must mount */
+    /* switch to a conversation: same layer, no remount, content transparent again */
     await browser.evaluate(`(() => {
       const mp = document.getElementById('mainPanel')
       mp.removeAttribute('data-global-panel')
@@ -151,13 +160,13 @@ const VIDEO_STATE = `(() => {
     })()`)
     await browser.sleep(550)
     const c1 = await browser.evaluate(VIDEO_STATE)
-    if (c1.exists && c1.clips === 4 && c1.host && c1.htmlOn && !c1.panel && c1.state === 'session') {
-      pass('back to a conversation: video layer remounts (4 clips, host + html markers restored)')
-    } else fail('video did not remount on conversation: ' + JSON.stringify(c1))
-    if (c1.colBg === 'rgba(0, 0, 0, 0)') pass('conversation: center column is transparent for the video again')
-    else fail('conversation center column still opaque: ' + JSON.stringify(c1.colBg))
+    if (c1.exists && c1.clips === 4 && c1.host && c1.htmlOn && !c1.panel && c1.state === 'session' && !c1.panelMarker && c1.sameClip) {
+      pass('back to a conversation: the SAME video layer stays mounted (no remount/reload), panel marker cleared')
+    } else fail('conversation switch after panel wrong: ' + JSON.stringify(c1))
+    if (c1.colBg === 'rgba(0, 0, 0, 0)') pass('conversation: centre column is transparent for the video again')
+    else fail('conversation centre column still opaque: ' + JSON.stringify(c1.colBg))
 
-    /* switch to the Schedules panel (opaque root page): video must tear down */
+    /* switch to the Schedules panel: layer stays, content becomes solid again */
     await browser.evaluate(`(() => {
       const mp = document.getElementById('mainPanel')
       mp.setAttribute('data-global-panel', 'true')
@@ -165,13 +174,15 @@ const VIDEO_STATE = `(() => {
     })()`)
     await browser.sleep(550)
     const s1 = await browser.evaluate(VIDEO_STATE)
-    if (!s1.exists && !s1.host && !s1.htmlOn && s1.panel && s1.phase === 'idle') {
-      pass('switching to the Schedules panel tears the video layer down (clips removed, markers cleared, phase idle)')
-    } else fail('video survived switching to Schedules: ' + JSON.stringify(s1))
+    if (s1.exists && s1.clips === 4 && s1.host && s1.htmlOn && s1.panel && s1.panelMarker && s1.phase !== 'idle' && s1.sameClip) {
+      pass('switching to the Schedules panel keeps the same video layer playing (no teardown, no remount)')
+    } else fail('video layer not kept on Schedules: ' + JSON.stringify(s1))
+    if (s1.colBg !== 'rgba(0, 0, 0, 0)' && s1.colBg === s1.bgBase) pass('Schedules panel: centre column restored to solid bg-base (' + s1.colBg + ')')
+    else fail('Schedules centre column not solid: ' + JSON.stringify({ colBg: s1.colBg, bgBase: s1.bgBase }))
     if (s1.pageBg && s1.pageBg !== 'rgba(0, 0, 0, 0)') pass('Schedules page root keeps its host bg-base (opaque, no video behind): ' + s1.pageBg)
     else fail('Schedules page root not opaque: ' + JSON.stringify(s1.pageBg))
 
-    /* and back to the conversation again */
+    /* and back to the conversation again: still the same layer */
     await browser.evaluate(`(() => {
       const mp = document.getElementById('mainPanel')
       mp.removeAttribute('data-global-panel')
@@ -179,8 +190,9 @@ const VIDEO_STATE = `(() => {
     })()`)
     await browser.sleep(550)
     const c2 = await browser.evaluate(VIDEO_STATE)
-    if (c2.exists && c2.host && c2.htmlOn && !c2.panel) pass('Schedules -> conversation: video layer comes back')
-    else fail('video did not come back from Schedules: ' + JSON.stringify(c2))
+    if (c2.exists && c2.host && c2.htmlOn && !c2.panel && !c2.panelMarker && c2.sameClip && c2.colBg === 'rgba(0, 0, 0, 0)') {
+      pass('Schedules -> conversation: same video layer, transparent centre, marker cleared')
+    } else fail('Schedules -> conversation state wrong: ' + JSON.stringify(c2))
 
     /* ================= 2. Add plugin hover: translucent accent must stay translucent ================= */
     await boot(browser, TUNE_PAGE, { enabled: '1', loader: '0', video: '0', watermark: '0', contour: '0', palette: 'valley' })

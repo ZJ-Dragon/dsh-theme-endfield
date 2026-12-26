@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-25-windows-video-sidebar — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-26-panel-video-continuity — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -714,6 +714,35 @@
       }
       [data-endfield-video-host] [class$='_sidebarCol'] [class$='_fade'] {
         background: transparent !important;
+      }
+      /* First-level panel + video (v1.2.40): the layer stays mounted and keeps
+         playing (no remount/replay), and the sidebar keeps showing the footage —
+         but the non-sidebar content areas get the host paper back so the
+         first-level interface is solid. JS writes data-endfield-video-panel on
+         <html> only while a [data-global-panel] is active AND the video wrap is
+         mounted (removed on destroy); these selectors are more specific than
+         the transparent clears above and come later, so they win under
+         video-host gating. Restores:
+           - _centerCol (and therefore the plugin/schedule mainPanel page area;
+             also restores Windows' rounded top-left corner and paper colour);
+           - _rightbarCol and _bottomRow (if a right sidebar is open on a global
+             panel, or a bottom seat is present, those stay solid too);
+           - Windows caption strip: host paints frame::before with sidebar-fill
+             and theme clears it under video; restore that fill so the caption
+             strip is solid and only the left sidebar content area shows video
+             (the OS titlebar probe stays transparent, its symbols keep their
+             colour and the page-painted solid strip shows through instead).
+         Left sidebar column/root/fade stay transparent (see rules above), so
+         the video is visible there. No has-selectors — the marker is written by 24-video-bg.js. */
+      html[data-endfield-video-panel] [class$='_centerCol'] {
+        background: var(--dsw-alias-bg-base) !important;
+      }
+      html[data-endfield-video-panel] [class$='_rightbarCol'],
+      html[data-endfield-video-panel] [class$='_bottomRow'] {
+        background: var(--dsw-alias-bg-base) !important;
+      }
+      html[data-endfield-video-panel] [data-endfield-video-host]::before {
+        background: var(--dsw-specific-sidebar-fill) !important;
       }
       /* Windows/Linux sidebar root (v1.2.39): ui-sidebar paints its own
          background: var(--dsw-specific-sidebar-fill) on SidebarRoot.module.css .root.

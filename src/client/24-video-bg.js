@@ -62,20 +62,30 @@
 
     /* DSH first-level subpages (插件 / 自动化任务 and every plugin-contributed main
        panel) render into the same mainPanel slot; ui-layout marks that wrapper
-       with data-global-panel whenever an active panel id is set. Video is a
-       conversation backdrop only: the plugin page's sticky titlebar paints
-       bg-base in PluginManagerPage (pageBar[data-natural]::before), the schedule
-       page paints bg-base on its root .page, and the content under those surfaces
-       is dense app UI — letting the footage through would mean stripping those
-       host protections and putting text over the film. So all first-level
-       panels get NO video layer: sync tears the layer down (clips paused, src
-       removed, markers cleared, music paused) while a global panel is active and
-       rebuilds it when the conversation returns. The observer stays installed so
-       the panel -> conversation transition is detected even without relying on
-       the watermark observer. */
+       with data-global-panel whenever an active panel id is set.
+       Since v1.2.40 the video layer is NOT torn down here any more: the layer,
+       its clips, current phase/position and the music keep running across
+       panel <-> conversation switches (v1.2.36 destroyed it and videoMount()
+       restarted C/A from currentTime 0 on return — the observed replay).
+       While a first-level panel is active we instead mark <html> with
+       data-endfield-video-panel; theme.css then paints the host paper back on
+       the non-sidebar content areas (centre column, rightbar, bottom row and —
+       on Windows — the caption strip via _frame::before). The left sidebar
+       stays transparent and keeps showing the footage. This gives "sidebar
+       keeps playing, first-level interface stays solid" with zero remount and
+       no currentTime reset. The panel state is still detected on every page
+       observer tick; the marker is only written while the layer is mounted. */
+    const VIDEO_PANEL_ATTR = 'data-endfield-video-panel'
     const videoOnFirstLevelPanel = () => {
       if (typeof document === 'undefined' || document.body === null) return false
       try { return document.querySelector('[data-global-panel]') !== null } catch (e) { return false }
+    }
+    const videoSyncPanelMarker = () => {
+      if (typeof document === 'undefined' || !document.documentElement) return
+      const root = document.documentElement
+      if (typeof root.setAttribute !== 'function' || typeof root.removeAttribute !== 'function') return
+      if (videoWrap !== null && videoOnFirstLevelPanel()) root.setAttribute(VIDEO_PANEL_ATTR, '')
+      else root.removeAttribute(VIDEO_PANEL_ATTR)
     }
 
     /* ---- music, phase-locked ---- */
@@ -461,16 +471,15 @@
     }
     const videoSyncFromPage = () => {
       if (!isEnabled() || !isVideoBgOn()) return
-      if (videoOnFirstLevelPanel()) {
-        if (videoWrap !== null) {
-          videoDestroy()
-          installVideoObserver()
-        }
+      if (videoWrap === null && !videoMount()) {
+        videoSyncPanelMarker()
         return
       }
-      if (videoWrap === null && !videoMount()) return
+      /* On a first-level panel videoPageState() is null → no phase change; the
+         current clip simply keeps playing while the sidebar stays visible. */
       const desired = videoPageState()
       if (desired !== null && desired !== videoDesired) videoApplyDesired(desired)
+      videoSyncPanelMarker()
     }
     const videoScheduleSync = () => {
       if (videoRaf !== null) return
@@ -535,6 +544,7 @@
       if (typeof document !== 'undefined' && document.documentElement
         && typeof document.documentElement.removeAttribute === 'function') {
         document.documentElement.removeAttribute('data-endfield-video-on')
+        document.documentElement.removeAttribute(VIDEO_PANEL_ATTR)
       }
       if (videoAudio !== null) {
         try { videoAudio.loop.pause(); videoAudio.rest.pause() } catch (e) { /* already gone */ }
@@ -567,16 +577,11 @@
         videoDestroy()
         return
       }
-      if (videoOnFirstLevelPanel()) {
-        /* First-level subpage: no footage. Keep the observer alive so returning
-           to the conversation remounts the layer even if the page-wide observer
-           were unavailable. */
-        if (videoWrap !== null) videoDestroy()
-        installVideoObserver()
+      installVideoObserver()
+      if (!videoMount()) {
+        videoSyncPanelMarker()
         return
       }
-      installVideoObserver()
-      if (!videoMount()) return
       videoApplyVolume()
       if (!isVideoSoundOn()) {
         if (videoAudio !== null) {
@@ -588,6 +593,7 @@
       const desired = videoPageState()
       if (desired !== null) videoApplyDesired(desired)
       else if (videoPhase === 'idle') videoApplyDesired('hero')
+      videoSyncPanelMarker()
     }
     /* Let the page observer declared in 16-watermark re-attach the layer as the
        app renders (it already fans out to contour and scroll-anim). */
