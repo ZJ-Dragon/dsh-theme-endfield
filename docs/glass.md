@@ -24,7 +24,10 @@ this feature is not a performance optimization and does not promise video FPS.
 Table hover and text selection share the dedicated tableHover wash (default 15%
 accent tint over the base surface) with label-primary text; since v1.2.42 one
 "表格悬浮" tune role moves both, and selection is no longer the full accent with
-forced black text. This addresses issue #18 independently of whether glass is
+forced black text. Since v1.2.43 selection uses the same colour at 2× opacity,
+capped at 100% (default 15% → 30%): the table rule paints its translucent wash
+on the row and every descendant (so those layers compound), while selection is
+painted once. This addresses issue #18 independently of whether glass is
 enabled.
 
 Validation: `npm run test:glass` (Node 22+, Chrome/Edge; `CHROME_PATH` supported)

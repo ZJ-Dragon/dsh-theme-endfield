@@ -15,9 +15,13 @@
  *   默认 = 15% accent 混合 → alpha 0 → alpha 40 → 自定义色 #3366ff/40% → 改 accent 不影响它
  *   → 重置回到跟随 accent → 深色自定义预测浅色并随模式翻转生效。
  *
- * v1.2.42 起，鼠标选中文本的 ::selection 背景也绑定同一个 --edge-table-hover 淡染（默认
- * 15% accent 混合；文字为 label-primary 而不再是固定黑字），所以同一套断言每一步都额外
- * 校验未 hover 的段落 #para 的 ::selection 背景/文字与 tableHover 当前值一致。
+ * v1.2.42 起，鼠标选中文本的 ::selection 背景也绑定表格悬浮；v1.2.43 起带固定 2× 不透明度
+ * 权重（同色；不透明度 = min(100, tableHover.alpha × 2)，无独立设置，超过 100% 收敛到 100%），
+ * 因为表格 hover 把半透明 wash 叠在 tr + 所有后代上（alpha 叠加），选区只画一层。
+ * 所以每一步都额外校验未 hover 的段落 #para 的 ::selection：
+ *   默认 15 → 30%（auto 30% mix）；alpha 0 → 0；alpha 40 → 80%；自定义 #3366ff/40% →
+ *   rgba(51,102,255,0.8)；alpha 60 → 100% 封顶；重置 → auto 15×2；浅色预测 40% → 0.8；
+ *   文字为 label-primary（不是固定黑字）。
  *
  * Usage: node test/table-hover.test.js
  */
@@ -120,8 +124,10 @@ const READ = `(() => {
     rowBg: cs(row).backgroundColor, cellBg: cs(cell).backgroundColor,
     accent, bg, tableVar: body.getPropertyValue('--edge-table-hover').trim(),
     auto15: probe('color-mix(in srgb, ' + accent + ' 15%, ' + bg + ')'),
+    auto30: probe('color-mix(in srgb, ' + accent + ' 30%, ' + bg + ')'),
     auto0: probe('color-mix(in srgb, ' + accent + ' 0%, ' + bg + ')'),
     auto40: probe('color-mix(in srgb, ' + accent + ' 40%, ' + bg + ')'),
+    auto80: probe('color-mix(in srgb, ' + accent + ' 80%, ' + bg + ')'),
     label: cs(row).color,
     selectionBg: sel.backgroundColor, selectionInk: sel.color, paraColor: cs(para).color,
   }
@@ -151,8 +157,8 @@ const sleep = (browser, ms) => browser.sleep(ms)
     } else fail('default hover wash mismatch: ' + JSON.stringify({ hover: d.hover, rowBg: d.rowBg, cellBg: d.cellBg, expected: d.auto15 }))
     if (d.label === 'rgb(245, 245, 240)') pass('default hover keeps the label-primary text colour')
     else fail('hover text colour changed: ' + d.label)
-    if (d.selectionBg === d.auto15) pass('default ::selection background = the tableHover auto wash (accent 15% over bg-base): ' + d.selectionBg)
-    else fail('default selection background is not the tableHover wash: ' + JSON.stringify({ selection: d.selectionBg, auto15: d.auto15 }))
+    if (d.selectionBg === d.auto30) pass('default ::selection background = tableHover 15% × 2 = accent 30% over bg-base: ' + d.selectionBg)
+    else fail('default selection background is not the 2× tableHover wash: ' + JSON.stringify({ selection: d.selectionBg, auto30: d.auto30 }))
     if (d.selectionInk === d.label && d.selectionInk !== 'rgb(0, 0, 0)') pass('default ::selection text = label-primary (not the old forced black): ' + d.selectionInk)
     else fail('selection text colour wrong: ' + JSON.stringify({ selectionInk: d.selectionInk, label: d.label }))
 
@@ -176,8 +182,8 @@ const sleep = (browser, ms) => browser.sleep(ms)
     if (a40.tableVar.startsWith('color-mix(in srgb,') && a40.tableVar.includes('40%') && a40.rowBg === a40.auto40) {
       pass('auto + alpha 40: hover follows the accent at a 40% share: ' + a40.rowBg)
     } else fail('alpha 40 auto hover wrong: ' + JSON.stringify({ var: a40.tableVar, rowBg: a40.rowBg, expected: a40.auto40 }))
-    if (a40.selectionBg === a40.auto40) pass('selection follows tableHover alpha 40 → same 40% accent wash: ' + a40.selectionBg)
-    else fail('selection did not follow tableHover alpha 40: ' + JSON.stringify({ selection: a40.selectionBg, auto40: a40.auto40 }))
+    if (a40.selectionBg === a40.auto80) pass('selection follows tableHover alpha 40 × 2 → 80% accent wash: ' + a40.selectionBg)
+    else fail('selection did not get tableHover alpha 40 × 2: ' + JSON.stringify({ selection: a40.selectionBg, auto80: a40.auto80 }))
     const model40 = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.tuneReadModel())"))
     if (model40.dark.tableHover.alpha === 40 && model40.light.tableHover.alpha === 40 && model40.light.tableHover.src === 'auto' && model40.light.tableHover.hex === '') {
       pass('alpha-only edit predicts the same alpha to the other scheme (auto, still follows accent)')
@@ -190,8 +196,8 @@ const sleep = (browser, ms) => browser.sleep(ms)
     if (custom.rowBg === 'rgba(51, 102, 255, 0.4)' && custom.cellBg === 'rgba(51, 102, 255, 0.4)') {
       pass('custom colour + alpha 40: hover = rgba(51,102,255,0.4) regardless of the accent')
     } else fail('custom colour hover wrong: ' + JSON.stringify({ var: custom.tableVar, rowBg: custom.rowBg, cellBg: custom.cellBg }))
-    if (custom.selectionBg === custom.rowBg) pass('selection follows the custom tableHover colour + alpha: ' + custom.selectionBg)
-    else fail('selection did not follow the custom tableHover colour: ' + JSON.stringify({ selection: custom.selectionBg, row: custom.rowBg }))
+    if (custom.selectionBg === 'rgba(51, 102, 255, 0.8)') pass('selection uses the custom tableHover colour at 2× alpha 40 → rgba(51,102,255,0.8) (row stays 0.4): ' + custom.selectionBg)
+    else fail('custom selection colour/weight wrong: ' + JSON.stringify({ selection: custom.selectionBg, row: custom.rowBg }))
     if (custom.accent === '#fff500') pass('accent itself stayed #fff500 while the hover colour was overridden')
     else fail('custom table hover changed the accent: ' + custom.accent)
 
@@ -202,8 +208,16 @@ const sleep = (browser, ms) => browser.sleep(ms)
     if (accentChg.accent === '#ff0000' && accentChg.rowBg === 'rgba(51, 102, 255, 0.4)') {
       pass('after accent → #ff0000, custom table hover stays rgba(51,102,255,0.4) (independent)')
     } else fail('custom table hover followed the accent change: ' + JSON.stringify({ accent: accentChg.accent, rowBg: accentChg.rowBg }))
-    if (accentChg.selectionBg === accentChg.rowBg) pass('after accent → #ff0000, selection stays with the custom tableHover too (detached from accent)')
+    if (accentChg.selectionBg === 'rgba(51, 102, 255, 0.8)') pass('after accent → #ff0000, selection stays with the custom tableHover colour + 2× weight (detached from accent)')
     else fail('selection moved with accent despite custom tableHover: ' + JSON.stringify({ selection: accentChg.selectionBg, row: accentChg.rowBg }))
+
+    /* ---- 3b. the 2× weight is capped at 100% opacity: alpha 60 → 120 → 100 ---- */
+    await browser.evaluate(tune("T.tuneWrite('tableHover', 'alpha', 60)"))
+    await sleep(browser, 170)
+    const cap = await browser.evaluate(READ)
+    if (cap.rowBg === 'rgba(51, 102, 255, 0.6)' && cap.selectionBg === 'rgb(51, 102, 255)') {
+      pass('weight cap: tableHover alpha 60 × 2 = 120 → selection clamps to 100% (opaque rgb(51,102,255)); table row stays at 0.6')
+    } else fail('selection weight cap wrong: ' + JSON.stringify({ rowBg: cap.rowBg, selection: cap.selectionBg }))
 
     /* ---- 4. reset returns to follow-the-theme, and follows the (new) accent ---- */
     await browser.evaluate(tune("T.tuneResetRole('tableHover')"))
@@ -212,8 +226,8 @@ const sleep = (browser, ms) => browser.sleep(ms)
     if (reset.tableVar === '' && reset.rowBg === reset.auto15) {
       pass('reset role: inline var removed, hover returns to color-mix(current accent 15%, bg-base): ' + reset.rowBg)
     } else fail('reset tableHover did not restore accent-bound wash: ' + JSON.stringify({ var: reset.tableVar, rowBg: reset.rowBg, expected: reset.auto15 }))
-    if (reset.selectionBg === reset.auto15) pass('reset role: selection returns to the auto accent wash with tableHover: ' + reset.selectionBg)
-    else fail('selection did not reset with tableHover: ' + JSON.stringify({ selection: reset.selectionBg, auto15: reset.auto15 }))
+    if (reset.selectionBg === reset.auto30) pass('reset role: selection returns to the default 2× auto wash (accent 30%) with tableHover: ' + reset.selectionBg)
+    else fail('selection did not reset with tableHover: ' + JSON.stringify({ selection: reset.selectionBg, auto30: reset.auto30 }))
     const resetTune = JSON.parse(await browser.evaluate("JSON.stringify(window.__exports.__tune.readTune())"))
     if (resetTune.roles.tableHover.alpha === 15 && resetTune.roles.tableHover.hex === '') pass('reset restores alpha 15 / hex "" (default state)')
     else fail('reset state wrong: ' + JSON.stringify(resetTune.roles.tableHover))
@@ -233,8 +247,9 @@ const sleep = (browser, ms) => browser.sleep(ms)
     if (light.rowBg === expectedLight) {
       pass('switch to light: the predicted tableHover colour applies with alpha 0.4: ' + light.rowBg)
     } else fail('light tableHover not applied: ' + JSON.stringify({ rowBg: light.rowBg, expectedLight, var: light.tableVar }))
-    if (light.selectionBg === expectedLight) pass('switch to light: selection follows the predicted tableHover colour: ' + light.selectionBg)
-    else fail('light selection did not follow tableHover: ' + JSON.stringify({ selection: light.selectionBg, expectedLight }))
+    const expectedLightSelection = `rgba(${predRgb[0]}, ${predRgb[1]}, ${predRgb[2]}, 0.8)`
+    if (light.selectionBg === expectedLightSelection) pass('switch to light: selection follows the predicted tableHover colour at 2× alpha 40 → 0.8: ' + light.selectionBg)
+    else fail('light selection did not follow tableHover at 2× weight: ' + JSON.stringify({ selection: light.selectionBg, expectedLightSelection }))
 
     /* non-table text must not be painted by the table-hover rule */
     const para = await browser.evaluate("(() => { const p = document.getElementById('para'); const cs = getComputedStyle(p); return { bg: cs.backgroundColor, color: cs.color } })()")

@@ -80,9 +80,10 @@
          So the opacity knob alone can soften/strengthen the wash without touching
          the accent; once a custom colour is picked the wash becomes that colour
          at <alpha>% opacity and no longer follows the accent at all.
-         v1.2.42: ::selection's background reads the same --edge-table-hover
-         variable, so this role now moves table-row hover AND selected-text
-         highlight together (the label-primary selection text is set in CSS). */
+         v1.2.42: ::selection's background follows this role too.
+         v1.2.43: ::selection uses the same colour at opacity × 2 (capped at 100),
+         computed as --edge-selection-bg; this role now moves table-row hover AND
+         selected-text highlight together (label-primary selection text is in CSS). */
       tableHover: ['hex', 'alpha'],
     }
     /* Per-role defaults, so the mask can ship at 20% opacity while every other
@@ -110,8 +111,15 @@
     const TUNE_VARS = [
       '--edge-accent', '--edge-accent-rgb', '--edge-accent-deep', '--edge-accent-onpaper',
       '--edge-caret', '--edge-focus-ring', '--edge-wm-alpha', '--edge-backdrop',
-      '--edge-video-mask', '--edge-table-hover',
+      '--edge-video-mask', '--edge-table-hover', '--edge-selection-bg',
     ]
+    /* v1.2.43 — selected-text opacity weight. Table hover paints the translucent
+       tableHover wash on the row AND on every descendant (tr:hover, tr:hover *), so
+       the layers compound (10% row + 10% cell = 19% effective) while ::selection is
+       painted once. To make equal parameter values read as similarly strong, the
+       selection background gets the SAME colour at min(100, tableHover.alpha * 2)%.
+       This is a fixed design ratio, not a user-facing setting. */
+    const TUNE_SELECTION_WEIGHT = 2
     const tuneIsDark = () => {
       if (typeof document === 'undefined' || document.body === null) return false
       return document.body.hasAttribute('data-ds-dark-theme')
@@ -736,19 +744,28 @@
 
       /* 表格悬浮（v1.2.37）: the table-row hover wash used to be a fixed
          color-mix(accent 15%, bg-base) that only followed 强调色. It is now driven
-         by its own role (v1.2.42: text ::selection reads the same var too):
-           - hex '' + alpha 15 (default): no inline var → the stylesheet fallback is
-             the exact old color-mix(accent 15%, bg-base);
-           - hex '' + other alpha: same accent-derived mix, with alpha as the share;
-           - custom hex: <hex> at <alpha>% opacity, independent of the accent.
-         Only this wash changes; every other accent consumer is untouched. */
+         by its own role. Since v1.2.43 the text ::selection background is the SAME
+         colour at a weighted OPACITY: alpha × TUNE_SELECTION_WEIGHT, capped at 100
+         (see --edge-selection-bg below; 17-tune only computes it, ::selection uses it):
+           - hex '' + alpha 15 (default): no inline var → the stylesheet fallbacks are
+             the exact old table color-mix(accent 15%, bg-base) for table rows and
+             color-mix(accent 30%, bg-base) for selection (15 × 2);
+           - hex '' + other alpha: same accent-derived mix, with alpha as the share
+             for table rows and min(100, alpha × 2) for selection;
+           - custom hex: <hex> at <alpha>% opacity for table rows, min(100, alpha×2)%
+             for selection, independent of the accent.
+         Only these two wash consumers change; every other accent consumer is untouched. */
       const tableHover = active.tableHover
+      const selectionAlpha = Math.min(100, tableHover.alpha * TUNE_SELECTION_WEIGHT)
       if (tableHover.hex !== '') {
         tuneVar(style, '--edge-table-hover', tuneWithAlpha(tableHover.hex, tableHover.alpha))
+        tuneVar(style, '--edge-selection-bg', tuneWithAlpha(tableHover.hex, selectionAlpha))
       } else if (tableHover.alpha !== tuneRoleDefault('tableHover', 'alpha', 100)) {
         tuneVar(style, '--edge-table-hover', 'color-mix(in srgb, var(--edge-accent) ' + String(tableHover.alpha) + '%, var(--dsw-alias-bg-base))')
+        tuneVar(style, '--edge-selection-bg', 'color-mix(in srgb, var(--edge-accent) ' + String(selectionAlpha) + '%, var(--dsw-alias-bg-base))')
       } else {
         tuneVar(style, '--edge-table-hover', null)
+        tuneVar(style, '--edge-selection-bg', null)
       }
       if (tune.decor >= 100) {
         tuneVar(style, '--edge-wm-alpha', null)

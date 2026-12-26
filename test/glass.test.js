@@ -30,12 +30,16 @@ const {launch,boot}=require('./fixtures/chrome-cdp.js')
       const c=document.createElement('canvas').getContext('2d');
       const rgba=v=>{c.clearRect(0,0,1,1);c.fillStyle=v;c.fillRect(0,0,1,1);return Array.from(c.getImageData(0,0,1,1).data)};
       const normal=getComputedStyle(td),selected=getComputedStyle(td,'::selection');
-      return{hover:rgba(normal.backgroundColor),ink:rgba(normal.color),selection:rgba(selected.backgroundColor),selectedInk:rgba(selected.color)}
+      const bs=getComputedStyle(document.body),accent=bs.getPropertyValue('--edge-accent').trim(),bg=bs.getPropertyValue('--dsw-alias-bg-base').trim();
+      const probe=(expr)=>{const d=document.createElement('div');d.style.background=expr;d.style.position='absolute';d.style.visibility='hidden';document.body.appendChild(d);const v=getComputedStyle(d).backgroundColor;d.remove();return v};
+      return{hover:rgba(normal.backgroundColor),ink:rgba(normal.color),selection:rgba(selected.backgroundColor),selectedInk:rgba(selected.color),auto30:rgba(probe('color-mix(in srgb, '+accent+' 30%, '+bg+')'))}
     })()`)
     const luminance=c=>c.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0)
     const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
-    // v1.2.42: text selection follows the tableHover wash — same colour as the hovered cell.
-    assert.deepEqual(colors.hover,colors.selection)
+    // v1.2.42/43: selection uses the tableHover colour at 2× weight (15 → 30% default),
+    // so it is distinct from the hovered cell (15%) but equals the 2× auto wash.
+    assert.notDeepEqual(colors.hover,colors.selection)
+    assert.deepEqual(colors.selection,colors.auto30)
     assert.ok(contrast(colors.ink,colors.hover)>=4.5)
     assert.ok(contrast(colors.selectedInk,colors.selection)>=4.5)
     console.log('PASS:',dark?'dark':'light',palette,'glass tiers, stable geometry, readable hover and selection')

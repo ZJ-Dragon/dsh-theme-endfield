@@ -1994,6 +1994,10 @@ clip 裁成侧栏宽度。
 
 ## 文本选中背景链接「表格悬浮」（2026-12-26，v1.2.42）
 
+> **2026-12-26 追加（v1.2.43）**：同参数下选中观感比表格淡很多，因表格 hover 把半透明 wash
+> 叠在 tr + 后代上（alpha 叠加），选区只画一层。现选区 = 同色 ×2 不透明度（上限 100%），
+> `--edge-selection-bg`；详见下一节。本节保留 v1.2.42 的历史记录。
+
 需求：鼠标选中文本（复制前的那步）的背景颜色链接到微调「表格悬浮」颜色上。
 
 - 旧规则：`::selection { color:#000; background: var(--edge-signal, var(--edge-accent)) }`
@@ -2035,3 +2039,54 @@ clip 裁成侧栏宽度。
     glass.md、README 更新；设计取舍：选中没有单独旋钮，调「表格悬浮」不透明度会同时
     改表格 hover 与选中（用户要的链接）。按当前用户档案 alpha=10%，选中会是较淡的淡染；
     若想更醒目，把表格悬浮 alpha 调高即可（两者一起）。
+
+## 选中背景 2× 权重与 100% 封顶（2026-12-26，v1.2.43）
+
+用户反馈：同样的参数，选中文本的背景色观感上比表格淡很多；要求为选区不透明度加固定 2×
+权重——颜色仍绑定表格悬浮，不透明度 = 表格参数 × 权重，不新增设置项，超过 100% 收敛到 100%。
+
+### 为什么同参数会淡很多
+
+不是同一层：表格 hover 规则（v1.2.37）是
+`tbody tr:hover, tbody tr:hover *, [table] tbody tr:hover, ... { background: var(--edge-table-hover) !important }`。
+主题为了让单元格/段落/行内文字一起变色，把**同一份半透明 wash 同时画在 `<tr>` 与它的所有后代
+元素**上；`tr` 的 10% + `td` 的 10% 叠起来有效 alpha 已是 1−(1−0.1)² ≈ 19%，单元格里再嵌
+一层（Markdown `<p>` / `span` / `code` 等）还会到 ~27%。选区 `::selection` 只在文本背后画
+**一层**：同 alpha=10% 就只有 10%。所以观感差异来自 alpha 叠加，不是颜色/变量配错。用户
+自定义 tableHover 浅 #e8e2bf @10%、深 #433f23 @10% 时尤其明显。
+
+### 方案（无设置项）
+
+- 固定常量 `TUNE_SELECTION_WEIGHT = 2`（17-tune.js；设计权重，不是用户设置；不新增 UI/字段）。
+- syncTune 在写 `--edge-table-hover` 时同步写新内联变量 **`--edge-selection-bg`**：
+  - `tableHover.hex !== ''`：`tuneWithAlpha(hex, Math.min(100, tableHover.alpha * 2))`
+    （alpha 40 → 0.8；alpha 60 → 100 → `tuneWithAlpha` 返回 hex，即不透明；alpha 100 → 100）；
+  - `hex === ''` 且 alpha 非默认：`color-mix(in srgb, var(--edge-accent) <min(100, alpha*2)>%,
+    var(--dsw-alias-bg-base))`；
+  - `hex === ''` 且 alpha 默认 15：两个内联变量都不写，CSS 回退分别是 15%（表格）与
+    **30%**（选区，15×2）。
+  - 其它分支：`--edge-selection-bg` 置 null（回 CSS 30% 回退）；加入 `TUNE_VARS`，重置/
+    卸载会一并 removeProperty；`tuneResetRole('tableHover')`、accent 改动、深浅翻转都会经
+    syncTune 重算，选区的颜色仍与表格同源、脱钩与预测逻辑一致。
+- `theme.css`：
+  ```
+  ::selection {
+    color: var(--dsw-alias-label-primary);
+    background: var(--edge-selection-bg, color-mix(in srgb, var(--edge-accent) 30%, var(--dsw-alias-bg-base)));
+  }
+  ```
+  文字继续用 label-primary（2× 后暗色默认 30% 的橄榄底仍然过 AA：glass.test 全 5 调色板 ×
+  浅/深 × 3 档玻璃断言通过）。选区在 auto 模式放大的「占比」、自定义色模式放大的是 alpha；
+  上限 100%。
+- 为什么是 2× 而不是跟 CSS 一起自适应：表格层数随 DOM 嵌套变化（Markdown 段落多少层），
+  无法用纯 CSS 可靠复刻；2× 是用户指定、对典型 2 层（tr + td）≈ 19% 的实测补偿。超过
+  100% 封顶避免 alpha>1 的无效色值。
+- 测试（`test/table-hover.test.js`）：默认选区 = auto30（表格 auto15）；alpha 0 → 0；
+  alpha 40 → auto80；自定义 #3366ff/40% → 选区 rgba(51,102,255,0.8) 而表格仍 0.4；
+  alpha 60 → 选区 rgb(51,102,255)（120→100 封顶）而表格 0.6；改 accent 时自定义选区不动；
+  重置 → auto30；浅色预测 #002699/40% → 选区 rgba(0,38,153,0.8)。`test/glass.test.js`：
+  hover 15% 与 selection 30% 不再相等；断言 selection == auto30，保持 selectedInk 对
+  selection 的 AA 检查（全部通过）。
+- 文档更新：features 表格悬浮段、design-language、glass、README、codemap 的选区行
+  （v1.2.42 行脚本更新为含 2× 变量）；版本 1.2.43；build marker →
+  `endfield-build/2026-12-26-selection-weight`。

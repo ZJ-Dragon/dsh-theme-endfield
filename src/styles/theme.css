@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-26-selection-table-hover — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-26-selection-weight — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -956,17 +956,19 @@
       [data-composer-card] {
         --dsw-elevation-stroke-color: transparent !important;
       }
-      /* ---------- Text selection follows the 微调「表格悬浮」role (v1.2.42) ----------
-         The selected-text background is --edge-table-hover (syncTune 17-tune.js): the
-         same wash as a hovered table row. Untouched installs fall back to the exact old
-         table-hover default — accent at 15% over bg-base; a tuned 表格悬浮 colour or
-         opacity now moves BOTH the row hover and text selection. Text is label-primary
-         (not fixed black), so it stays readable on the wash after the wash replaces the
-         old solid accent fill. Changing 强调色 still moves the auto wash; a custom
-         tableHover colour detaches selection from the accent exactly like the table. */
+      /* ---------- Text selection follows the 微调「表格悬浮」role at 2× weight (v1.2.43) ----------
+         Colour is still the tableHover colour, but selection opacity = min(100, tableHover.alpha
+         × 2), computed by syncTune (17-tune.js) into --edge-selection-bg; the fixed 2× is a
+         design weight, not a user setting. WHY: the table-hover rule paints the translucent
+         wash on the row AND every descendant (tr:hover, tr:hover *), so those layers compound
+         (10% row + 10% cell ≈ 19% effective), whereas ::selection paints its colour once; the
+         same alpha therefore looked much paler. Untouched installs (tableHover hex '' / alpha
+         15) fall back to the old table default scaled: accent 30% over bg-base. Custom colour
+         or alpha on 表格悬浮 moves both table hover and selection; the 2× share caps at 100%.
+         Text is label-primary (not fixed black) so the wash stays readable. */
       ::selection {
         color: var(--dsw-alias-label-primary);
-        background: var(--edge-table-hover, color-mix(in srgb, var(--edge-accent) 15%, var(--dsw-alias-bg-base)));
+        background: var(--edge-selection-bg, color-mix(in srgb, var(--edge-accent) 30%, var(--dsw-alias-bg-base)));
       }
       /* Square corners (default): zero EVERY classed element, then restore circles/pills below.
          body.theme-endfield-round disables all of this and restores app-native rounding. */
@@ -2032,7 +2034,9 @@
          (--edge-table-hover, written by syncTune 17-tune.js). The var() fallback
          is the exact old behavior (accent at 15% over bg-base) so an untouched
          install looks identical; the role can change the strength (alpha) or
-         pick a custom colour without touching 强调色. */
+         pick a custom colour without touching 强调色. (v1.2.43: ::selection gets
+         the same colour at 2× alpha — --edge-selection-bg — because these row and
+         descendant layers compound while a selection is painted once.) */
       tbody tr:hover,
       tbody tr:hover *,
       [class*='table' i] tbody tr:hover,

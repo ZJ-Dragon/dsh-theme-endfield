@@ -212,7 +212,7 @@ DSH 自带 DeepSeek 品牌蓝。主题把这些令牌整组重映射，否则会
 
 | 表面 | 声明 |
 | --- | --- |
-| 文本选中 | `::selection` 背景 `--edge-table-hover`（与表格行悬停同一份淡染，默认强调色 15% × 纸底；v1.2.42 起），文字 `label-primary` |
+| 文本选中 | `::selection` 背景与表格行悬停同一 tableHover 颜色（`--edge-selection-bg`），不透明度 = `min(100%, tableHover.alpha × 2)`（v1.2.43；默认 15% → 30%；无独立设置，超过 100% 收敛），文字 `label-primary` |
 | 输入光标 | `caret-color: var(--edge-accent)` |
 | 焦点环 | `outline: 2px solid var(--edge-accent)`，`offset: 1px` |
 | 滚动条 | 轨道透明，滑块 `--edge-line`，悬停 `--edge-accent` |
