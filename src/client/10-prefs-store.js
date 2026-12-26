@@ -149,6 +149,8 @@
       tintDecor: '100',
       tintPresets: '',
       approvalNative: '0',
+      /* 会话底部渐变模糊 — default OFF (opt-in; backdrop-filter has a GPU cost). */
+      bottomBlur: '0',
     }
 
     /* Convert a namespaced storage key tail to the camelCase field the settings
@@ -246,6 +248,7 @@
       'dsh-theme-endfield-tint-decor': 'tintDecor',
       'dsh-theme-endfield-tint-presets': 'tintPresets',
       'dsh-theme-endfield-approval-native': 'approvalNative',
+      'dsh-theme-endfield-bottom-blur': 'bottomBlur',
     }
     /* The pre-migration spelling of a compound field, for the sections that the
        buggy build already wrote: 'contourAnim' -> 'contour-anim'. Derived from

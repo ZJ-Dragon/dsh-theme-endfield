@@ -28,6 +28,11 @@
         /* Same reasoning for the 背景底色 gate: with the attribute left behind,
            the next mount would paint a backdrop colour it no longer owns. */
         document.body.removeAttribute?.('data-endfield-backdrop')
+        /* 底部渐变模糊 gate lives on <html>; leave nothing behind for a re-mount.
+           Guarded: the in-process settings tests use a minimal document without documentElement. */
+        if (document.documentElement && typeof document.documentElement.removeAttribute === 'function') {
+          document.documentElement.removeAttribute('data-endfield-bottom-blur')
+        }
       }
       // The plate is styled by the theme stylesheet just torn down — an orphaned
       // plate would sit there as an unstyled black-less div, so drop it too.
@@ -138,6 +143,7 @@
         syncTune()
         syncVideo()
         syncApprovalMode()
+        syncBottomBlur()
         syncPageMarkers()
         syncWatermarkVisibility()
         syncContour()

@@ -1935,3 +1935,59 @@ clip 裁成侧栏宽度。
   回会话同节点、零 play、内容区透明；自动化任务页同理；面板期间关/开视频时 marker 与
   层清理干净、sidebar 恢复/重新透明。`test/video-windows-sidebar.test.js` 继续覆盖左栏
   root 清除。test:ci 74→75；build marker → `endfield-build/2026-12-26-panel-video-continuity`。
+
+## 会话底部渐变模糊（2026-12-26，v1.2.41）
+
+需求：为会话页底部——输入框 + 「x 轮 x 步 / token/s」信息栏（composer seat 整体）——背后加一层
+自上而下渐强的高斯模糊，避免背后会话内容与输入框/信息栏抢视觉焦点；01 主题新增可选开关（默认
+关闭，低性能设备可保持不开）。
+
+### DOM 与层叠
+
+- 会话结构（DSH 0.3.0-rc.5）：`ConversationRoot`（`data-phase='active'`）> `ConversationContent`
+  （`data-content-phase='active'`）> `.scrollBody[data-conversation-scroll]` > Views +
+  `.composerSeat[data-composer-seat]`（`position: sticky; bottom:0; z-index:9; margin-top:auto`，
+  active 时宿主自己画 `linear-gradient(transparent → bg-base 36px)` 纸底）。
+  seat 内 `.composerStack` 含 InputBar（输入卡片 `data-composer-card` + 底部
+  `[data-composer-dock]`：统计 pills `[data-slot='conversation.composer.dock']` 的轮/步、tok/s、
+  缓存命中，以及 ContextMeter）。即用户说的「输入框及信息栏，整体上即会话页面的 bottom」=
+  这个 composer seat。
+- 层用 `[data-composer-seat]::before`、`position:absolute; left/right/bottom:0; height:calc(100% + 64px);
+  z-index:-1`，位于 seat 的 stacking context（z-index 9 + sticky）内：在对话内容（外部）之上、
+  卡片/信息栏（seat 内 in-flow 内容）之下；`pointer-events:none`。高度比 seat 多 64px，向上
+  形成渐入带；`mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.35) 40%, #000 100%)`
+  叠加 `backdrop-filter: blur(16px)`（`-webkit-` 同写）→ 顶端 0、越往下越强、底部全强度。
+- 必须同时清掉宿主 composerSeat 的不透明纸底：普通模式下它从 36px 起就是实心 `bg-base`，
+  否则 blur 只会模糊这块实色、看不到任何内容。规则 `html[data-endfield-bottom-blur]
+  :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] { background:
+  transparent !important }` 比宿主 `.root[data-phase='active'] … .composerSeat`（0,3,0）以及
+  视频/等高线/背景底色清除规则更具体、且在其后；video/contour/backdrop 下 seat 本来就是
+  透明的，此开关开/关都一致。::-before 的特异度同样足够（用 html 前缀）。
+- 仅 active 阶段：`hero`（尚无对话内容）不画；一级主面板没有 composerSeat。视频背景开着时
+  该层照常工作（blur 把后面的视频+内容一起柔化）；等高线/背景底色同理。没有 `:has()`。
+
+### 开关与性能取舍
+
+- 01 主题新增行「底部渐变模糊」（`bottom-blur`，插在圆角与审批形态之间），按钮式开关；
+  字段 `bottomBlur: '0'`（host `10-identity.js` + `FIELD_DEFAULTS` + client 默认 + fixture），
+  UI key `dsh-theme-endfield-bottom-blur` → `bottomBlur` 映射表。`18-bottom-blur.js`：
+  `isBottomBlurOn()` 读 `prefsGet(...)==='1'`；`syncBottomBlur()` 写/删
+  `<html data-endfield-bottom-blur>`（gated `isEnabled() && isBottomBlurOn()`）。挂载收尾
+  (42-mount-tail)、reconcileFromPrefs、unmount 清理（43）均接入；设置页 toggle 调
+  `prefsSet` + `syncBottomBlur`。关闭时：无属性 → CSS 不匹配 → 不生成伪元素/不产生
+  backdrop-filter 层，宿主原纸底渐变照旧，零额外合成成本。
+- 默认关是 opt-in：`backdrop-filter` 每帧采样背后内容（视频开着时还要采样动态视频），
+  低性能设备可保持关闭；开启后底部 64px+seat 高度的区域参与模糊合成。窄屏/低端无自动降级
+  （用户明确要可选开关）。 `mask-image` 让 blur 强度渐变，不是简单整块 blur。
+- 测试 `test/bottom-blur.test.js`：真实 client + 近似宿主 DOM（active root/content、sticky
+  seat + 宿主渐变、卡片+dock、条纹背景），校验：
+  - 默认：无 html 标记、无 ::before、宿主渐变保留；
+  - pref 回显 `bottomBlur=1`：标记/::-before 出现、backdrop-filter blur(16px)、
+    mask 0%→40%→100%、z-index -1/pointer-events none、层高 seat+64、宿主渐变被清；
+  - 像素（`Page.captureScreenshot` + canvas 取行）：关闭时宿主纸底遮住条纹（对比度 0）；
+    开启后底部行显出被模糊的条纹（mean ~137、对比度 ~16），过渡带顶端对比度 ~201、
+    再往上 100px 处 ~255（截图采样：offBottom=0, onBottom 对比 15.9 / mean 137,
+    onLead 201, sharp 255）→ 证明自上而下渐强且只限底部区域；
+  - hero 阶段即使 pref 开着也不画；关开关/卸载主题移除标记并恢复宿主渐变；
+  - 视频背景开着时 blur 层仍在（seat 透明 + ::before blur(16px)）。
+  test:ci 75→76；build marker → `endfield-build/2026-12-26-bottom-blur`。

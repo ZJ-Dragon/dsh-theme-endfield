@@ -189,6 +189,9 @@ const FIELD_DEFAULTS = {
   tintPresets: '',
   // 审批弹窗形态：'0' = 终末地全屏白条（默认），'1' = DSH 自己的对话框（颜色仍跟主题）
   approvalNative: '0',
+  // 会话底部渐变模糊（01 主题）：'1' = 在输入框与统计信息栏背后加自上而下渐强的高斯模糊。
+  // 默认关（opt-in）：backdrop-filter 有 GPU 成本，低性能设备保持关闭。
+  bottomBlur: '0',
 };
 
 /** The two spellings a reachable Schemastery builder can have on disk. */

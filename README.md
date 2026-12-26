@@ -39,7 +39,7 @@ dsh plugin --profile web rm @zenux/dsh-theme-endfield
 
 开关集中在 **设置 › 终末地主题设置**（七组：主题／背景／开机／动画／娱乐／音频／调整）：
 
-- **主题**：总开关、谷地黄／武陵青／重燃赤／浸蓝／基石蓝配色（下拉选择）、直角／圆角模式。
+- **主题**：总开关、谷地黄／武陵青／重燃赤／浸蓝／基石蓝配色（下拉选择）、直角／圆角模式；**会话底部渐变模糊**（默认关闭、可选开启：在输入框与「x 轮 x 步 / token/s」信息栏背后加一层自上而下渐强的高斯模糊，低性能设备可保持关闭）。
 - **背景**：等高线背景（默认关闭）及动态开关、`24 / 60 / 120 FPS`、速度 `1x / 2x / 4x`；可选鼠标轨迹（鼠标附近的等高线局部变形并逐渐恢复，默认关闭）；背景水印及持续显示；**视频背景**（默认关闭；一级子页面时视频继续在左侧栏播放、内容区恢复纯色纸底，返回会话不重播）——把终末地登录实拍当背景铺满整个界面，新会话页 A 循环、进入会话 B→C、回到新会话 C→B⁻¹→A，带音频（C 段结尾随画面淡出）与可调蒙版；深色模式整帧反色（同源项目做法，不同步播放进度）；与等高线、水印互斥。
 - **开机**：开机音频（默认关闭，页面加载后播放一次内置登录语音；与背景方案、动画、通知总开关都无关，音量沿用音频设置）。
 - **动画**：输出滚动动画（默认开启，强度分 `柔和 / 标准 / 轻快`）——把模型流式输出的「整段跳一大格」摊成逐帧滑动，不改动应用自己的滚动位置，因此跟随不会中断，向上滚动、读者手势与系统「减少动态效果」下都保持瞬时；启动加载动画。
@@ -63,7 +63,7 @@ dsh plugin --profile web rm @zenux/dsh-theme-endfield
 | 0.1.7 – 0.1.x | 同一套 Config／configForms 接缝 | 无需改动 |
 | ≤ 0.1.5 | `ctx.settings.register` + `ctx.settingsScope` | 自动回落，无需配置 |
 
-- **0.2.x / 0.1.7+**：Host `index.js` 导出一份 44 个字段全部 `.volatile()` 的 schemastery `Config`（命名空间 = 本插件 profile entry id `theme-endfield`），浏览器 `client.js` 通过 `ctx.configForms` 读写并订阅，值随 `<profile>/cordis.patch.yml` 落盘。
+- **0.2.x / 0.1.7+**：Host `index.js` 导出一份 45 个字段全部 `.volatile()` 的 schemastery `Config`（命名空间 = 本插件 profile entry id `theme-endfield`），浏览器 `client.js` 通过 `ctx.configForms` 读写并订阅，值随 `<profile>/cordis.patch.yml` 落盘。
 - **≤ 0.1.5**：回落到 `ctx.settings.register('dsh-theme-endfield', schema)` + `ctx.settingsScope`（`<dshHome>/settings.yaml`）。
 - 0.1.7 升级后旧设置需要在设置页重设一次（`settings.yaml` 已被 DSH 废弃，见 [engineering-notes.md § DSH 0.1.7-rc.1 换掉了整套 settings API](docs/engineering-notes.md#dsh-017-rc1-换掉了整套-settings-api-v110-已跟进)）。
 

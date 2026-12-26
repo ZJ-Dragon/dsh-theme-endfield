@@ -47,7 +47,7 @@ window.__ModuleLoader__.load({
    through and re-install. The marker also rides in the sheet as a comment, so
    which build is mounted can be read straight out of devtools. Bump it whenever
    the stylesheet changes. */
-const SHEET_MARKER = 'endfield-build/2026-12-26-panel-video-continuity'
+const SHEET_MARKER = 'endfield-build/2026-12-26-bottom-blur'
 
 function insertCss(css) {
   // Dynamic Cordis runner provides the `styles` global; standalone bundle does not.
@@ -242,6 +242,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       tintDecor: '100',
       tintPresets: '',
       approvalNative: '0',
+      /* 会话底部渐变模糊 — default OFF (opt-in; backdrop-filter has a GPU cost). */
+      bottomBlur: '0',
     }
 
     /* Convert a namespaced storage key tail to the camelCase field the settings
@@ -339,6 +341,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       'dsh-theme-endfield-tint-decor': 'tintDecor',
       'dsh-theme-endfield-tint-presets': 'tintPresets',
       'dsh-theme-endfield-approval-native': 'approvalNative',
+      'dsh-theme-endfield-bottom-blur': 'bottomBlur',
     }
     /* The pre-migration spelling of a compound field, for the sections that the
        buggy build already wrote: 'contourAnim' -> 'contour-anim'. Derived from
@@ -2746,6 +2749,34 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       TUNE_PROFILES_KEY, TUNE_DECOR_KEY, TUNE_PRESETS_KEY,
       tuneReadPresets, tuneSavePreset, tuneApplyPreset, tuneDeletePreset, tuneRefreshPreset, tuneActivePreset,
       TUNE_PRESET_LIMIT, TUNE_PRESET_NAME_LIMIT,
+    }
+    /* ---------- 会话底部渐变模糊（01 主题 › 底部渐变模糊） ----------
+       在会话页底部（输入框 composer 卡 + 下方「x 轮 x 步 / token/s / 缓存命中」
+       信息栏）背后加一层自上而下渐强的高斯模糊，让对话内容在接近输入区时逐渐虚化，
+       避免与输入框和信息栏抢视觉焦点。
+
+       WHY A SEPARATE, DEFAULT-OFF SWITCH: the layer is a real backdrop-filter layer
+       (the blur samples moving content — and video when the video background is on);
+       low-power machines should be able to keep the faster, plain surface. So the
+       host preference ships '0' (same opt-in posture as the other expensive effects),
+       and the stylesheet only paints the layer when <html> carries this attribute.
+
+       The layer is a ::before on the host's own composer seat (sticky/absolute at the
+       bottom, z-index 9): absolute inset anchored to the bottom, z-index -1 inside the
+       seat's stacking context, so it sits ABOVE the conversation content and BELOW
+       the card and dock. It is taller than the seat (64px lead-in) and masked with a
+       top→bottom transparent→opaque gradient — the Gaussian blur grows stronger
+       toward the bottom edge. The host's own opaque composerSeat paper gradient is
+       cleared while the feature is on (CSS), otherwise that solid fill would hide
+       the blur in normal (non-video) mode. */
+    const BOTTOM_BLUR_KEY = 'dsh-theme-endfield-bottom-blur'
+    const isBottomBlurOn = () => prefsGet(BOTTOM_BLUR_KEY) === '1'
+    const syncBottomBlur = () => {
+      if (typeof document === 'undefined' || !document.documentElement || document.body === null) return
+      const root = document.documentElement
+      if (typeof root.setAttribute !== 'function' || typeof root.removeAttribute !== 'function') return
+      if (isEnabled() && isBottomBlurOn()) root.setAttribute('data-endfield-bottom-blur', '')
+      else root.removeAttribute('data-endfield-bottom-blur')
     }
 
     /* ---------- contour (topographic) background ------------------------------
@@ -8139,7 +8170,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         font-display: block;
         src: url("data:font/ttf;base64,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ABUAFgAXABgAGQAaABsAHAAdAB4AHwAgACEAIgAjACQAJQAmACcAKAApACoAKwAsAC0ALgAvADAAMQAyADMANAA1ADYANwA4ADkAOgA7ADwAPQA+AD8AQABBAEIAQwBEAEUARgBHAEgASQBKAEsATABNAE4ATwBQAFEAUgBTAFQAVQBWAFcAWABZAFoAWwBcAF0AXgBfAGAAYQCjAIQAhQC9AJYA6ACGAI4AiwCdAQMApACKANoAgwCTAPIA8wCNAJcAiADDAN4A8QCeAQQA9QD0APYAogCtAMkAxwCuAGIAYwCQAGQAywBlAMgAygDPAMwAzQDOAOkAZgDTANAA0QCvAGcA8ACRANYA1ADVAGgA6wDtAIkAagBpAGsAbQBsAG4AoABvAHEAcAByAHMAdQB0AHYAdwDqAHgAegB5AHsAfQB8ALgAoQB/AH4AgACBAOwA7gC6AQUBBgEHAQgBCQEKAQsBDAENAQ4BDwCyALMAtgC3AMQAtAC1AMUAggDCAIcAqwC+AL8AvAEQAREBEgETARQAjAEVARYBFwEYAO8BGQCSAJwBGgEbARwAwADBC2h5cGhlbm1pbnVzDWd1aWxsZW1ldGxlZnQOZ3VpbGxlbWV0cmlnaHQIaWRvdGxlc3MJZ3JhdmVjb21iCWFjdXRlY29tYg5jaXJjdW1mbGV4Y29tYgl0aWxkZWNvbWIKbWFjcm9uY29tYg1kb3RhY2NlbnRjb21iDGRpZXJlc2lzY29tYghyaW5nY29tYgljYXJvbmNvbWILY2VkaWxsYWNvbWIPZnJlbmNoZnJhbmNzaWduCGxpcmFzaWduCnBlc2V0YXNpZ24EZXVybwpudW1lcm9zaWduE3BhcnRpYWxkaWZmZXJlbnRpYWwJaW5jcmVtZW50C25hcnlwcm9kdWN0DW5hcnlzdW1tYXRpb24Kc3F1YXJlcm9vdA1hbG1vc3RlcXVhbHRvEWxlc3N0aGFub3JlcXVhbHRvFGdyZWF0ZXJ0aGFub3JlcXVhbHRvAAEAAf//AA8AAAAAAAAAAAAAAAAAAAAAAAAAAACPAI8BZQH0AfQD6AV4AAAD6APoAAAAAAV4AAAD6APoAAAAALAALCCwAFVYRVkgIEu4AA5RS7AGU1pYsDQbsChZYGYgilVYsAIlYbkIAAgAY2MjYhshIbAAWbAAQyNEsgABAENgQi2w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OCFZsTABFCstsEcssQA6Ky6xMAEUKy2wSCyxADsrISMgIDywBiNCIzixMAEUK7AGQy6wMCstsEkssAAVIEewACNCsgABARUUEy6wNiotsEossAAVIEewACNCsgABARUUEy6wNiotsEsssQABFBOwNyotsEwssDkqLbBNLLAAFkUjIC4gRoojYTixMAEUKy2wTiywCiNCsE0rLbBPLLIAAEYrLbBQLLIAAUYrLbBRLLIBAEYrLbBSLLIBAUYrLbBTLLIAAEcrLbBULLIAAUcrLbBVLLIBAEcrLbBWLLIBAUcrLbBXLLMAAABDKy2wWCyzAAEAQystsFksswEAAEMrLbBaLLMBAQBDKy2wWyyzAAABQystsFwsswABAUMrLbBdLLMBAAFDKy2wXiyzAQEBQystsF8ssgAARSstsGAssgABRSstsGEssgEARSstsGIssgEBRSstsGMssgAASCstsGQssgABSCstsGUssgEASCstsGYssgEBSCstsGcsswAAAEQrLbBoLLMAAQBEKy2waSyzAQAARCstsGosswEBAEQrLbBrLLMAAAFEKy2wbCyzAAEBRCstsG0sswEAAUQrLbBuLLMBAQFEKy2wbyyxADwrLrEwARQrLbBwLLEAPCuwQCstsHEssQA8K7BBKy2wciywABaxADwrsEIrLbBzLLEBPCuwQCstsHQssQE8K7BBKy2wdSywABaxATwrsEIrLbB2LLEAPSsusTABFCstsHcssQA9K7BAKy2weCyxAD0rsEErLbB5LLEAPSuwQistsHossQE9K7BAKy2weyyxAT0rsEErLbB8LLEBPSuwQistsH0ssQA+Ky6xMAEUKy2wfiyxAD4rsEArLbB/LLEAPiuwQSstsIAssQA+K7BCKy2wgSyxAT4rsEArLbCCLLEBPiuwQSstsIMssQE+K7BCKy2whCyxAD8rLrEwARQrLbCFLLEAPyuwQCstsIYssQA/K7BBKy2whyyxAD8rsEIrLbCILLEBPyuwQCstsIkssQE/K7BBKy2wiiyxAT8rsEIrLbCLLLILAANFUFiwBhuyBAIDRVgjIRshWVlCK7AIZbADJFB4sQUBFUVYMFktAEu4AMhSWLEBAY5ZsAG5CAAIAGNwsQAHQrIZAQAqsQAHQrMNCQEKKrEAB0KzFgYBCiqxAAhCugOAAAEACyqxAAlCugCAAAEACyq5AAMAAESxJAGIUViwQIhYuQADAGREsSgBiFFYuAgAiFi5AAMAAERZG7EnAYhRWLoIgAABBECIY1RYuQADAABEWVlZWVmzEAYBDiq4Af+FsASNsQIARLMFZAYAREQA") format("truetype");
       }
-      /* endfield-build/2026-12-26-panel-video-continuity — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-26-bottom-blur — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -8973,6 +9004,43 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
          20% 的纱变成另一种色。filter 作用在 <video> 上，不影响外面的任何东西。 */
       body[data-ds-dark-theme] [data-endfield-video-clip] {
         filter: invert(1);
+      }
+      /* ================= 会话底部渐变模糊（01 主题 › 底部渐变模糊，默认关闭） =================
+         Opt-in switch (html[data-endfield-bottom-blur], written by 18-bottom-blur.js from
+         prefs bottomBlur='1'; default '0' so low-power machines keep the plain fast page).
+         Draws a real backdrop-filter layer behind the composer seat — the input card plus
+         the 「x 轮 x 步 / token/s」 dock below it — and fades its strength from 0 at the
+         top to full toward the bottom edge:
+           - ::before on [data-composer-seat] (sticky / absolute at the bottom, z-index 9),
+             absolute left/right/bottom 0, height calc(100% + 64px), z-index -1 inside the
+             seat's own stacking context → above conversation content, below the card/dock;
+           - backdrop-filter: blur(16px) masked by transparent→black vertical gradient, so
+             the blur grows stronger downward (and extends 64px above the seat as a lead-in);
+           - the host's own opaque composerSeat paper gradient (transparent 0 → bg-base 36px)
+             is cleared while the feature is on, otherwise in plain non-video mode that fill
+             would hide the blur; with video/contour/backdrop the seat was already transparent.
+         Gated on the active conversation phase only (data-phase / data-content-phase =
+         "active"), so the hero page and first-level panels are untouched. The selector is
+         specific enough to beat the host's .root[data-phase='active'] ... .composerSeat
+         gradient and the theme's own video/contour/backdrop clear rules; no has-selectors.
+         The layer itself holds no colour — only blur (theme background / video still show
+         through, softened) — so it works on every palette, light/dark and video/contour. */
+      html[data-endfield-bottom-blur] :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
+        background: transparent !important;
+      }
+      html[data-endfield-bottom-blur] :is([data-phase='active'], [data-content-phase='active']) [data-composer-seat]::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: calc(100% + 64px);
+        z-index: -1;
+        pointer-events: none;
+        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: blur(16px);
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 40%, #000 100%);
+        mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 40%, #000 100%);
       }
       /* ---------- 展开的「思考过程」sticky toggle row: don't paint bg-base over a background layer ----------
          DSH 0.3.0-rc.5 ReasoningRow.module.css makes the open row's header sticky and paints
@@ -11787,6 +11855,8 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       /* 审批弹窗形态 is an attribute on <body>, so it belongs to the same
          mount/unmount pair as the class flips above. */
       syncApprovalMode()
+      /* 底部渐变模糊: an <html> attribute gate; CSS only paints while it is set. */
+      syncBottomBlur()
     }
     const unmount = () => {
       if (!mounted) return
@@ -11818,6 +11888,11 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         /* Same reasoning for the 背景底色 gate: with the attribute left behind,
            the next mount would paint a backdrop colour it no longer owns. */
         document.body.removeAttribute?.('data-endfield-backdrop')
+        /* 底部渐变模糊 gate lives on <html>; leave nothing behind for a re-mount.
+           Guarded: the in-process settings tests use a minimal document without documentElement. */
+        if (document.documentElement && typeof document.documentElement.removeAttribute === 'function') {
+          document.documentElement.removeAttribute('data-endfield-bottom-blur')
+        }
       }
       // The plate is styled by the theme stylesheet just torn down — an orphaned
       // plate would sit there as an unstyled black-less div, so drop it too.
@@ -11928,6 +12003,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
         syncTune()
         syncVideo()
         syncApprovalMode()
+        syncBottomBlur()
         syncPageMarkers()
         syncWatermarkVisibility()
         syncContour()
@@ -12284,6 +12360,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       approvalThemedLabel: '终末地白条',
       approvalToNative: '改回默认',
       approvalToThemed: '恢复白条',
+      bottomBlurRow: '底部渐变模糊',
+      bottomBlurHint: '会话底部（输入框＋「x 轮 x 步 / token/s」信息栏）背后加一层自上而下渐强的高斯模糊，压低背后对话内容的干扰；默认关闭，低性能设备可保持关闭',
+      bottomBlurOn: '开启模糊',
+      bottomBlurOff: '关闭模糊',
     }
     const LOCALE_EN = {
       nav: 'Endfield Theme',
@@ -12588,6 +12668,10 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
       approvalThemedLabel: 'Endfield band',
       approvalToNative: 'Use default',
       approvalToThemed: 'Restore band',
+      bottomBlurRow: 'Bottom gradient blur',
+      bottomBlurHint: 'Adds a top-to-bottom Gaussian blur behind the conversation bottom (composer and the turns/steps/token-speed strip) so content underneath competes less with it; off by default — leave it off on low-power devices',
+      bottomBlurOn: 'Turn on blur',
+      bottomBlurOff: 'Turn off blur',
     }
 
     /* The locale service is optional, exactly like `theme` and `sessions`: the
@@ -12684,6 +12768,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
              already the canonical shape (the runtime reads it the same way). */
           const [tune, setTune] = R.useState(readTune())
           const [approvalNative, setApprovalNative] = R.useState(isApprovalNativeOn())
+          const [bottomBlur, setBottomBlur] = R.useState(isBottomBlurOn())
           /* ---------- 微调预设（保存 / 切换） ----------
              A saved preset is a snapshot of BOTH schemes plus the decor strength.
              The dialog is rendered by this panel (no app modal dependency): it is
@@ -12802,6 +12887,7 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               setMode(prefsGet(RADIUS_KEY) || 'square')
               setTune(readTune())
               setApprovalNative(isApprovalNativeOn())
+              setBottomBlur(isBottomBlurOn())
               setPresets(tuneReadPresets())
               /* The 音频 rows seed themselves from the same store, so they are
                  re-derived here as well — the section can arrive after the
@@ -13247,6 +13333,12 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
             prefsSet(APPROVAL_NATIVE_KEY, next ? '1' : '0')
             setApprovalNative(next)
             syncApprovalMode()
+          }
+          const toggleBottomBlur = () => {
+            const next = !isBottomBlurOn()
+            prefsSet(BOTTOM_BLUR_KEY, next ? '1' : '0')
+            setBottomBlur(next)
+            syncBottomBlur()
           }
           const openPresetDialog = () => {
             setPresetName('')
@@ -13805,6 +13897,16 @@ function apply(ctx) {    // Idempotency: the installed bundle can be applied mor
               row('radius', false, [
                 R.createElement('span', { style: labelStyle }, t('radiusRow') + t('sep') + t(mode === 'round' ? 'radiusRound' : 'radiusSquare')),
                 R.createElement('button', { type: 'button', onClick: toggleMode, style: btnStyleFor(mode === 'round') }, t(mode === 'round' ? 'radiusToSquare' : 'radiusToRound'))
+              ]),
+              /* 底部渐变模糊：默认关闭（opt-in）；开启后只在会话底部（输入框 + 统计
+                 信息栏）背后画渐强高斯模糊。开关只写 <html> 属性，规则在样式表里闸门。 */
+              row('bottom-blur', false, [
+                R.createElement('span', { style: labelStyle },
+                  t('bottomBlurRow') + t('sep') + stateOf(bottomBlur),
+                  R.createElement('span', { style: hintStyle }, t('bottomBlurHint'))
+                ),
+                R.createElement('button', { type: 'button', onClick: toggleBottomBlur, style: btnStyleFor(bottomBlur) },
+                  t(bottomBlur ? 'bottomBlurOff' : 'bottomBlurOn'))
               ]),
               /* 审批弹窗形态：themed band (default) or the app's own dialog. One
                  attribute on <body> decides it; the stylesheet gates its whole

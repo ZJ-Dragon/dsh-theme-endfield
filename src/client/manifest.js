@@ -42,6 +42,9 @@ module.exports = [
   /* ---- 颜色微调 + 审批弹窗形态（开关只改属性，规则在样式表里闸门） ---- */
   { file: '17-tune.js' },
 
+  /* ---- 会话底部渐变模糊（01 主题开关；只写 html 属性，规则在样式表） ---- */
+  { file: '18-bottom-blur.js' },
+
   /* ---- 等高线背景（含生成的内嵌 worker） ---------------------------- */
   { file: '20-contour.js' },
   { file: '21-contour-worker.embed.js' },

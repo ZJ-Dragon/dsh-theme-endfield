@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-26-panel-video-continuity — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-26-bottom-blur — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -832,6 +832,43 @@
          20% 的纱变成另一种色。filter 作用在 <video> 上，不影响外面的任何东西。 */
       body[data-ds-dark-theme] [data-endfield-video-clip] {
         filter: invert(1);
+      }
+      /* ================= 会话底部渐变模糊（01 主题 › 底部渐变模糊，默认关闭） =================
+         Opt-in switch (html[data-endfield-bottom-blur], written by 18-bottom-blur.js from
+         prefs bottomBlur='1'; default '0' so low-power machines keep the plain fast page).
+         Draws a real backdrop-filter layer behind the composer seat — the input card plus
+         the 「x 轮 x 步 / token/s」 dock below it — and fades its strength from 0 at the
+         top to full toward the bottom edge:
+           - ::before on [data-composer-seat] (sticky / absolute at the bottom, z-index 9),
+             absolute left/right/bottom 0, height calc(100% + 64px), z-index -1 inside the
+             seat's own stacking context → above conversation content, below the card/dock;
+           - backdrop-filter: blur(16px) masked by transparent→black vertical gradient, so
+             the blur grows stronger downward (and extends 64px above the seat as a lead-in);
+           - the host's own opaque composerSeat paper gradient (transparent 0 → bg-base 36px)
+             is cleared while the feature is on, otherwise in plain non-video mode that fill
+             would hide the blur; with video/contour/backdrop the seat was already transparent.
+         Gated on the active conversation phase only (data-phase / data-content-phase =
+         "active"), so the hero page and first-level panels are untouched. The selector is
+         specific enough to beat the host's .root[data-phase='active'] ... .composerSeat
+         gradient and the theme's own video/contour/backdrop clear rules; no has-selectors.
+         The layer itself holds no colour — only blur (theme background / video still show
+         through, softened) — so it works on every palette, light/dark and video/contour. */
+      html[data-endfield-bottom-blur] :is([data-phase='active'], [data-content-phase='active']) [class$='_composerSeat'] {
+        background: transparent !important;
+      }
+      html[data-endfield-bottom-blur] :is([data-phase='active'], [data-content-phase='active']) [data-composer-seat]::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: calc(100% + 64px);
+        z-index: -1;
+        pointer-events: none;
+        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: blur(16px);
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 40%, #000 100%);
+        mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 40%, #000 100%);
       }
       /* ---------- 展开的「思考过程」sticky toggle row: don't paint bg-base over a background layer ----------
          DSH 0.3.0-rc.5 ReasoningRow.module.css makes the open row's header sticky and paints

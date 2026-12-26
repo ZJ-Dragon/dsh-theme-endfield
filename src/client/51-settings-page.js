@@ -72,6 +72,7 @@
              already the canonical shape (the runtime reads it the same way). */
           const [tune, setTune] = R.useState(readTune())
           const [approvalNative, setApprovalNative] = R.useState(isApprovalNativeOn())
+          const [bottomBlur, setBottomBlur] = R.useState(isBottomBlurOn())
           /* ---------- 微调预设（保存 / 切换） ----------
              A saved preset is a snapshot of BOTH schemes plus the decor strength.
              The dialog is rendered by this panel (no app modal dependency): it is
@@ -190,6 +191,7 @@
               setMode(prefsGet(RADIUS_KEY) || 'square')
               setTune(readTune())
               setApprovalNative(isApprovalNativeOn())
+              setBottomBlur(isBottomBlurOn())
               setPresets(tuneReadPresets())
               /* The 音频 rows seed themselves from the same store, so they are
                  re-derived here as well — the section can arrive after the
@@ -635,6 +637,12 @@
             prefsSet(APPROVAL_NATIVE_KEY, next ? '1' : '0')
             setApprovalNative(next)
             syncApprovalMode()
+          }
+          const toggleBottomBlur = () => {
+            const next = !isBottomBlurOn()
+            prefsSet(BOTTOM_BLUR_KEY, next ? '1' : '0')
+            setBottomBlur(next)
+            syncBottomBlur()
           }
           const openPresetDialog = () => {
             setPresetName('')
@@ -1193,6 +1201,16 @@
               row('radius', false, [
                 R.createElement('span', { style: labelStyle }, t('radiusRow') + t('sep') + t(mode === 'round' ? 'radiusRound' : 'radiusSquare')),
                 R.createElement('button', { type: 'button', onClick: toggleMode, style: btnStyleFor(mode === 'round') }, t(mode === 'round' ? 'radiusToSquare' : 'radiusToRound'))
+              ]),
+              /* 底部渐变模糊：默认关闭（opt-in）；开启后只在会话底部（输入框 + 统计
+                 信息栏）背后画渐强高斯模糊。开关只写 <html> 属性，规则在样式表里闸门。 */
+              row('bottom-blur', false, [
+                R.createElement('span', { style: labelStyle },
+                  t('bottomBlurRow') + t('sep') + stateOf(bottomBlur),
+                  R.createElement('span', { style: hintStyle }, t('bottomBlurHint'))
+                ),
+                R.createElement('button', { type: 'button', onClick: toggleBottomBlur, style: btnStyleFor(bottomBlur) },
+                  t(bottomBlur ? 'bottomBlurOff' : 'bottomBlurOn'))
               ]),
               /* 审批弹窗形态：themed band (default) or the app's own dialog. One
                  attribute on <body> decides it; the stylesheet gates its whole

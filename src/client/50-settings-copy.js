@@ -332,6 +332,10 @@
       approvalThemedLabel: '终末地白条',
       approvalToNative: '改回默认',
       approvalToThemed: '恢复白条',
+      bottomBlurRow: '底部渐变模糊',
+      bottomBlurHint: '会话底部（输入框＋「x 轮 x 步 / token/s」信息栏）背后加一层自上而下渐强的高斯模糊，压低背后对话内容的干扰；默认关闭，低性能设备可保持关闭',
+      bottomBlurOn: '开启模糊',
+      bottomBlurOff: '关闭模糊',
     }
     const LOCALE_EN = {
       nav: 'Endfield Theme',
@@ -636,6 +640,10 @@
       approvalThemedLabel: 'Endfield band',
       approvalToNative: 'Use default',
       approvalToThemed: 'Restore band',
+      bottomBlurRow: 'Bottom gradient blur',
+      bottomBlurHint: 'Adds a top-to-bottom Gaussian blur behind the conversation bottom (composer and the turns/steps/token-speed strip) so content underneath competes less with it; off by default — leave it off on low-power devices',
+      bottomBlurOn: 'Turn on blur',
+      bottomBlurOff: 'Turn off blur',
     }
 
     /* The locale service is optional, exactly like `theme` and `sessions`: the

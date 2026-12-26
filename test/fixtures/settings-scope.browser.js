@@ -41,7 +41,7 @@ var __endfieldFieldDefaults = {
   audioEnabled:'0', audioVolume:'100', audioBoot:'1', audioTurnStart:'1', audioTurnDone:'1',
   audioAttention:'1', audioTurnFail:'1', audioDebounceMs:'2500', audioSoundDir:'',
   audioHumanOnly:'1', audioDiag:'0',
-  tintProfiles:'', tintDecor:'100', tintPresets:'', approvalNative:'0'
+  tintProfiles:'', tintDecor:'100', tintPresets:'', approvalNative:'0', bottomBlur:'0'
 };
 var __endfieldKeyToField = {
   'dsh-theme-endfield-enabled':'enabled', 'dsh-theme-endfield-palette':'palette',
@@ -67,7 +67,8 @@ var __endfieldKeyToField = {
   'dsh-theme-endfield-audio-debounce-ms':'audioDebounceMs', 'dsh-theme-endfield-audio-sound-dir':'audioSoundDir',
   'dsh-theme-endfield-audio-human-only':'audioHumanOnly', 'dsh-theme-endfield-audio-diag':'audioDiag',
   'dsh-theme-endfield-tint-profiles':'tintProfiles', 'dsh-theme-endfield-tint-decor':'tintDecor', 'dsh-theme-endfield-tint-presets':'tintPresets',
-  'dsh-theme-endfield-approval-native':'approvalNative'
+  'dsh-theme-endfield-approval-native':'approvalNative',
+  'dsh-theme-endfield-bottom-blur':'bottomBlur'
 };
 /* UI key -> schema field, mirroring client.js PREFS_KEY_TO_FIELD, plus the
    namespaced schema-field spelling ('dsh-theme-endfield-contourAnim') the

@@ -131,7 +131,7 @@ lib/slots.js + lib/tone.js ─► build-sounds.js ──► sounds/*.wav (5 个)
 | 片段 | 职责 | 关键点 |
 | --- | --- | --- |
 | `00-shell-head.js` | 模块头、两个顶层 `require`（`lib/audio.js`、`lib/slots.js`） | 必须保持普通 CommonJS |
-| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 44 个字段的默认值与极性都在这一处 |
+| `10-identity.js` | `NAME`、`SETTINGS_ENTRY='theme-endfield'`、`LEGACY_NAMESPACE`、`FIELD_DEFAULTS` | 45 个字段的默认值与极性都在这一处 |
 | `11-schema-specs.js` | 两个 schemastery 拼写、`SCHEMA_SOURCE`/`SCHEMA_MODE` 诊断位 | — |
 | `12-schema-resolution.js` | 候选根扫描（`resolutionRoots` / `processSeeds` / `pushLayout`）、`hasVolatile`、`hasVolatileMarker`、`selectBuilder` 所需的候选表 | 约 80 ms 的**求值期**成本会放大启动竞态，故有 fast-path + 进程级 Symbol 缓存 |
 | `13-schema-build.js` | `selectBuilder` / `loadSchemastery` / `buildSchemaWith` / `buildSchema` / `const Config = buildSchema(true)` | **`Config` 必须在模块求值期就存在** |
@@ -215,7 +215,7 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 | # | 片段 | 装了什么 / 声明了什么 |
 | --- | --- | --- |
 | 1 | `00-shell-head.js` | 模块壳、`SHEET_MARKER`、`insertCss`、幂等闸门、`apply()` 开场、取 `theme` |
-| 2 | `10-prefs-store.js` | 偏好命名空间常量、**44 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
+| 2 | `10-prefs-store.js` | 偏好命名空间常量、**45 字段默认值**、`PREFS_KEY_TO_FIELD` 显式映射、`prefsFieldOf` |
 | 3 | `11-prefs-fields.js` | 音频/余额相关的 key、URL、阈值、读取器、`previewSlot` |
 | 4 | `12-attention.js` | 三个注意力锚点、`reportAttention`、**偏好运行时状态**（`prefsLocal`、`prefsDirty`、`prefsScope`…） |
 | 5 | `13-transport.js` | 双 transport 选择、`prefsGet` / `prefsSubscribe` / `prefsEmit` / `prefsMarkSettled` |
@@ -223,6 +223,7 @@ DSH 的 loader 在**任何插件体运行之前**就从模块命名空间读 `Co
 | 7 | `15-palette.js` | 五套配色的 class 表、`activePalette()`（**从 DOM 读**）、`syncPaletteClass` |
 | 8 | `16-watermark.js` | 水印挂载点/层叠/透明度、**页面级 MutationObserver**（顺带驱动等高线与滚动动画重挂） |
 | 9 | `17-tune.js` | 颜色微调的深浅双档案（JSON）、预测启发式、写入门；背景底色与审批形态的 body 属性 |
+| 9a | `18-bottom-blur.js` | 01 主题「底部渐变模糊」：`isBottomBlurOn()`、`syncBottomBlur()` 写 `<html data-endfield-bottom-blur>`（规则在 theme.css） |
 | 10 | `20-contour.js` | 等高线内核：地形生成、marching squares、路径缝合、绘制、DPR/密度/扫描边界、Worker 切换、循环与拆除 |
 | 11 | `21-contour-worker.embed.js` | 内嵌 worker 源（生成物） |
 | 12 | `22-contour-visibility.js` | `visibilitychange` → 暂停/恢复 |
@@ -285,7 +286,7 @@ Client 侧 `acquisition` 先找 `configForms`（0.1.7 上 legacy 服务根本不
 ### 6.2 值模型与两张表
 
 - 所有字段都是**字符串**：默认开的存 `'1'`、读 `!== '0'`；默认关的存 `'0'`、读 `=== '1'`；枚举字段存固定字面量。
-- `PREFS_KEY_TO_FIELD`（45 条映射，覆盖 44 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
+- `PREFS_KEY_TO_FIELD`（46 条映射，覆盖 45 个字段；`contourRenderer` 同时有带前缀与裸键两种写法）是 **UI 键 → schema 字段**的唯一入口。**绝不可以用「去掉命名空间前缀」推导字段名**：那会把 `dsh-theme-endfield-thunder-anim` 变成 `thunder-anim`，而 schema 声明的是 `thunderAnim` —— schemastery 会把这个未声明键原样留下，声明的字段仍是默认值，于是「开关刷新后复位」（6 个字段受害，issue #15）。
 - `PREFS_FIELD_TO_LEGACY_KEY` 是它的反推（只对真有旧拼写的复合字段），用于**修复已被写坏的老存档**。
 
 ### 6.3 读路径
@@ -654,6 +655,7 @@ CI 结构（`.github/workflows/ci.yml`）：`static` 与 `test` 阻塞；`verdic
 | Windows 上视频背景被侧边栏整块遮挡 | SidebarRoot 内层 `.root` 画 `background: var(--dsw-specific-sidebar-fill)`，只有宿主 darwin 规则会清它；Windows 保留不透明底，而视频层 z-index:-1 在所有 in-flow 内容之下 | 视频激活时清 `[class$='_sidebarCol'] [data-slot='sidebar'] > [class*='_root']` 背景（必须用子串，折叠状态类会破坏 `$=` 后缀）；只清直接 root，nested *_root 与视频关状态不变；等高线 z-index:0 无需此步 |
 | 展开思考过程时控件那一行变纯黑/纯白 | 宿主 ReasoningRow 的展开头 `[data-disclosure-header]` sticky + `background: bg-base`；视频/等高线/背景底色让对话列透明后，它变成实心黑/白条 | 三种背景层激活时（`html[data-endfield-video-on]` / `html[data-endfield-contour-on]` / `body[data-endfield-backdrop]`）把 `[data-variant='think'][data-expanded] … [data-disclosure-header]` 背景清成 transparent；普通模式与其它 DisclosureRow 不变 |
 | 会话表格行鼠标悬浮高亮想单独调 / 不想跟随强调色 | 原来 theme.css 的 `tbody tr:hover` 写死 `color-mix(accent 15%, bg-base)`，直接绑 `--edge-accent` | 新微调角色 `tableHover`（微调行「表格悬浮」）：`--edge-table-hover`；默认 hex '' + alpha 15 = 旧 15% 强调色淡染；只调不透明度改强度（0 关闭），选色后 rgba(hex, alpha) 独立于强调色；`17-tune.js` 写入/预测/档案 + `51-settings-page.js` 行 + theme.css 表格块 |
+| 会话底部（输入框/信息栏）背后抢视觉焦点 | 可以在 composer seat 背后加 backdrop blur，但 `backdrop-filter` 有 GPU 成本，不能强制开 | 01 主题「底部渐变模糊」开关（默认关，`bottomBlur`）：`html[data-endfield-bottom-blur]` 时 `[data-composer-seat]::before` 上 `backdrop-filter: blur(16px)` + 透明→黑 mask 自上而下渐强（+64px lead-in），清宿主 composerSeat 纸底；仅 active 阶段、hero/一级页不生效 |
 | 一级子页面视频 / 进入面板后返回会重播 | v1.2.36 在一级页拆视频层（`videoOnFirstLevelPanel` → `videoDestroy`），回来 `videoMount()` 重建 clip 并 `videoStart(C/A)` 把 currentTime 归零 → 重播；侧栏也没视频 | 视频层不拆、相位/位置/音乐跨面板连续；`html[data-endfield-video-panel]` 标记（`videoSyncPanelMarker`）下恢复 `_centerCol`/`_rightbarCol`/`_bottomRow` 纸底与 Windows caption 条 sidebar-fill；左栏继续透明显示视频；回会话 marker 移除；无 `:has()` |
 | 插件页「添加插件」等 primary 按钮 hover 突然变亮/不透明 | 微调 accent 带 alpha 时 `--edge-accent` 半透明，但 hover 用的 `--edge-accent-deep` 用 `tuneShade()` hex 丢 alpha → hover 不透明更亮 | `--edge-accent-deep` 改为 `tuneWithAlpha(tuneShade(accent,92), accent.alpha)`；onpaper（文字墨色）保持不透明 |
 | 选中模型（如 DeepSeek-V4.1-Flash 1214）整行变黄、1214 badge 变黑底黄字 | 暗色通用 `[class*='selected' i]` 规则命中模型的 `_selected`（app 语义只是「当前使用」，背景应为透明）；其 badge 规则还命中 `_badgedName` | selected 四条规则排除 `_modelOption`；badge 规则同时排除 `_badgedName` / `[data-model-id] *`；模型行保留 `_optionActive` wash，普通 selected 行不受影响 |

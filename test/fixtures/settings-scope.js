@@ -104,6 +104,7 @@ const FIELD_DEFAULTS = {
   tintDecor: '100',
   tintPresets: '',
   approvalNative: '0',
+  bottomBlur: '0',
 }
 
 /** UI/store key -> schema field. Mirrors client.js PREFS_KEY_TO_FIELD. */
@@ -156,6 +157,7 @@ const KEY_TO_FIELD = {
   'dsh-theme-endfield-tint-decor': 'tintDecor',
   'dsh-theme-endfield-tint-presets': 'tintPresets',
   'dsh-theme-endfield-approval-native': 'approvalNative',
+  'dsh-theme-endfield-bottom-blur': 'bottomBlur',
 }
 
 /** Accept a UI key ('dsh-theme-endfield-thunder-anim'), a bare schema field
