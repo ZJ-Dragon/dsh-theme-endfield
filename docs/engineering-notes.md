@@ -1991,3 +1991,47 @@ clip 裁成侧栏宽度。
   - hero 阶段即使 pref 开着也不画；关开关/卸载主题移除标记并恢复宿主渐变；
   - 视频背景开着时 blur 层仍在（seat 透明 + ::before blur(16px)）。
   test:ci 75→76；build marker → `endfield-build/2026-12-26-bottom-blur`。
+
+## 文本选中背景链接「表格悬浮」（2026-12-26，v1.2.42）
+
+需求：鼠标选中文本（复制前的那步）的背景颜色链接到微调「表格悬浮」颜色上。
+
+- 旧规则：`::selection { color:#000; background: var(--edge-signal, var(--edge-accent)) }`
+  —— 实心强调色 + 固定黑字，和表格 hover 没有任何关系。v1.2.37 后表格 hover 已改由
+  `--edge-table-hover`（tableHover 微调角色）驱动，默认 = `color-mix(in srgb, accent 15%,
+  bg-base)`，自定义时 = `rgba(hex, alpha)`；用户当前档案：浅色 `#e8e2bf @ 10%`、深色
+  `#433f23 @ 10%`。
+- 新规则（v1.2.42）：
+  ```
+  ::selection {
+    color: var(--dsw-alias-label-primary);
+    background: var(--edge-table-hover, color-mix(in srgb, var(--edge-accent) 15%, var(--dsw-alias-bg-base)));
+  }
+  ```
+  背景与表格行 hover **同一个变量、同一个 auto 回退**（15% accent mix）；syncTune 的
+  tableHover 写入/删除 `--edge-table-hover` 时两者一起动：默认 15% 强调色淡染、只调
+  alpha 时同比例变化（0 = 无淡染）、选自定义色后两者一起与强调色脱钩、重置回跟随主题、
+  跨深/浅预测一起套用。
+- 文字颜色从固定 `#000` 改为 `var(--dsw-alias-label-primary)`：tableHover 现在可能是
+  深色/浅色 wash（尤其默认 15% mix 在暗色下是深橄榄），固定黑字在暗色 wash 上不可读；
+  label-primary 在浅色 wash（暗字）与暗色 wash（亮字）上分别达标。代价是选中不再拥有
+  独立的「实心强调底 + 墨色字」外观；若用户把 tableHover 设成不透明亮色（暗色下），
+  label-primary 字的对比度由该颜色自己负责（和表格 hover 同样的取舍）。
+- 影响：所有走全局 `::selection` 的普通文本（会话/输入框/侧栏等）；宿主 PDF/源码预览
+  有更具体的 ::selection 规则（文档选区 token），继续优先于全局规则，不受影响。
+  之前的 「Text selection keeps the full accent…」 注释已删；palette-contrast 的
+  "solid accent fill" 列表同步去掉 ::selection（不再有这条关系）。`--edge-signal` 仍保留
+  （其它填充用）。
+- 测试：
+  - `test/table-hover.test.js` 现在在每一步都会选中未 hover 的 `#para` 文本并读
+    `getComputedStyle(para,'::selection')`（Chrome 只有在真实选区存在时才解析 ::selection）：
+    默认背景 = auto15 color(srgb 0.203 0.200 0.053)、文字 = label-primary（非黑）；
+    alpha 0 → auto0；alpha 40 → auto40；自定义 #3366ff/40% → rgba(51,102,255,0.4)；
+    改 accent → selection 不动；重置 → auto15；浅色预测 #002699/40% → selection 跟随。
+  - `test/glass.test.js` 原先断言 `hover !== selection`（旧：表格 hover 淡染 vs 选中实心
+    accent），现改为 `hover === selection`（表格 hover 与选中同 wash）并保留
+    `selectedInk vs selection >= 4.5` 的 AA 读性检查：5 套配色 × 浅/深 × 3 档 glass 均通过。
+  - 文档：features（表格悬浮段 + 角色表）、design-language（强调色交互表两行）、
+    glass.md、README 更新；设计取舍：选中没有单独旋钮，调「表格悬浮」不透明度会同时
+    改表格 hover 与选中（用户要的链接）。按当前用户档案 alpha=10%，选中会是较淡的淡染；
+    若想更醒目，把表格悬浮 alpha 调高即可（两者一起）。

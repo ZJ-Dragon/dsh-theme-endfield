@@ -34,7 +34,8 @@ const {launch,boot}=require('./fixtures/chrome-cdp.js')
     })()`)
     const luminance=c=>c.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0)
     const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
-    assert.notDeepEqual(colors.hover,colors.selection)
+    // v1.2.42: text selection follows the tableHover wash — same colour as the hovered cell.
+    assert.deepEqual(colors.hover,colors.selection)
     assert.ok(contrast(colors.ink,colors.hover)>=4.5)
     assert.ok(contrast(colors.selectedInk,colors.selection)>=4.5)
     console.log('PASS:',dark?'dark':'light',palette,'glass tiers, stable geometry, readable hover and selection')

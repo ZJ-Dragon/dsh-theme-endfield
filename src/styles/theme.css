@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-26-bottom-blur — read this to tell which build's sheet is mounted.
+      /* endfield-build/2026-12-26-selection-table-hover — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -956,9 +956,17 @@
       [data-composer-card] {
         --dsw-elevation-stroke-color: transparent !important;
       }
+      /* ---------- Text selection follows the 微调「表格悬浮」role (v1.2.42) ----------
+         The selected-text background is --edge-table-hover (syncTune 17-tune.js): the
+         same wash as a hovered table row. Untouched installs fall back to the exact old
+         table-hover default — accent at 15% over bg-base; a tuned 表格悬浮 colour or
+         opacity now moves BOTH the row hover and text selection. Text is label-primary
+         (not fixed black), so it stays readable on the wash after the wash replaces the
+         old solid accent fill. Changing 强调色 still moves the auto wash; a custom
+         tableHover colour detaches selection from the accent exactly like the table. */
       ::selection {
-        color: #000;
-        background: var(--edge-signal, var(--edge-accent));
+        color: var(--dsw-alias-label-primary);
+        background: var(--edge-table-hover, color-mix(in srgb, var(--edge-accent) 15%, var(--dsw-alias-bg-base)));
       }
       /* Square corners (default): zero EVERY classed element, then restore circles/pills below.
          body.theme-endfield-round disables all of this and restores app-native rounding. */
@@ -2034,7 +2042,6 @@
         color: var(--dsw-alias-label-primary) !important;
         background: var(--edge-table-hover, color-mix(in srgb, var(--edge-accent) 15%, var(--dsw-alias-bg-base))) !important;
       }
-      /* Text selection keeps the full accent, visibly distinct from row hover. */
       /* ---------- New session button (sidebar) ---------- */
       [class$='_newSession'] {
         color: #000 !important;

@@ -212,12 +212,12 @@ DSH 自带 DeepSeek 品牌蓝。主题把这些令牌整组重映射，否则会
 
 | 表面 | 声明 |
 | --- | --- |
-| 文本选中 | `::selection { color:#000; background: var(--edge-accent) }` |
+| 文本选中 | `::selection` 背景 `--edge-table-hover`（与表格行悬停同一份淡染，默认强调色 15% × 纸底；v1.2.42 起），文字 `label-primary` |
 | 输入光标 | `caret-color: var(--edge-accent)` |
 | 焦点环 | `outline: 2px solid var(--edge-accent)`，`offset: 1px` |
 | 滚动条 | 轨道透明，滑块 `--edge-line`，悬停 `--edge-accent` |
 | 链接悬停 | 下划线着色；暗色模式下文字也变强调色 |
-| 表格行悬停 | 实心强调底 + 墨色字 |
+| 表格行悬停 | `--edge-table-hover` 淡染（默认强调色 15% × 纸底；v1.2.37 起独立微调角色）+ `label-primary` 字；与文本选中同色 |
 | 半透明色块 | `rgba(var(--edge-accent-rgb), α)`，亮色 α 略低于暗色 |
 
 亮色与暗色的 α 不同：**在近黑底上叠加亮度，比在纸底上减去亮度显得响得多**。同一个 α 在暗色下更吵，所以暗色的半透明块普遍取更高的 α（因为强调色本身在暗色下要更突出），而装饰性图层（水印）在暗色下反而要**降低** α。

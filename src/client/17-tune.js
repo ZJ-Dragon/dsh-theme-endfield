@@ -79,7 +79,10 @@
          var(--dsw-alias-bg-base)) — alpha 15 is exactly the old fixed 15% wash.
          So the opacity knob alone can soften/strengthen the wash without touching
          the accent; once a custom colour is picked the wash becomes that colour
-         at <alpha>% opacity and no longer follows the accent at all. */
+         at <alpha>% opacity and no longer follows the accent at all.
+         v1.2.42: ::selection's background reads the same --edge-table-hover
+         variable, so this role now moves table-row hover AND selected-text
+         highlight together (the label-primary selection text is set in CSS). */
       tableHover: ['hex', 'alpha'],
     }
     /* Per-role defaults, so the mask can ship at 20% opacity while every other
@@ -733,7 +736,7 @@
 
       /* 表格悬浮（v1.2.37）: the table-row hover wash used to be a fixed
          color-mix(accent 15%, bg-base) that only followed 强调色. It is now driven
-         by its own role:
+         by its own role (v1.2.42: text ::selection reads the same var too):
            - hex '' + alpha 15 (default): no inline var → the stylesheet fallback is
              the exact old color-mix(accent 15%, bg-base);
            - hex '' + other alpha: same accent-derived mix, with alpha as the share;

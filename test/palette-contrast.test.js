@@ -101,9 +101,11 @@ const palettes = {
 }
 
 /* ---------- 1. accent used as a SOLID FILL under ink text ----------
-   Rows, badges, the new-session button, approval chips and ::selection all paint
-   the accent as a background with #101110 / #000 on top. That pairing is the most
-   reused one in the theme, so it must clear AA on its own. */
+   Rows, badges, the new-session button and approval chips paint the accent as a
+   background with #101110 / #000 on top. That pairing is the most reused one in
+   the theme, so it must clear AA on its own. (Text ::selection no longer belongs
+   here since v1.2.42: it follows the tableHover wash — covered by glass.test.js
+   over all palettes/schemes.) */
 for (const [name, block] of Object.entries(palettes)) {
   const accent = varIn(block, '--edge-accent')
   if (accent === null) { fail(name + ': --edge-accent is not defined'); continue }
