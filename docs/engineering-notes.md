@@ -1645,6 +1645,11 @@ locale 新增 `tunePresetRefreshPickPrompt / PickHint / PickEmpty / PickConfirm 
 
 ## 模型菜单：选中态误高亮 + 模型 trigger 焦点描边（2026-12-25，v1.2.35，DSH 0.3.0-rc.5）
 
+> **2027-01-01 追加（v1.2.44，DSH 0.4.0-rc.2）**：本文的 trigger 锚点
+> `[class$='_trigger']` 在 Team mode（`..._teamMode` 第二类）下失配；且 DSH 0.4 新增
+> `[data-model-menu]` 菜单面、`[data-dsh-pointer-focus]` 指针焦点抑制。偶现蓝描边的根因
+> 与修复见下文「模型选择页与菜单偶现蓝色描边（DSH 0.4.0-rc.2）」；本节保留 v1.2.35 历史。
+
 ### 1. 选中模型行被通用暗色 selected 规则误伤
 
 DSH 0.3.0 的模型选项：`<button class="option modelOption [selected] [optionActive]">`，当前使用中的
@@ -2090,3 +2095,75 @@ clip 裁成侧栏宽度。
 - 文档更新：features 表格悬浮段、design-language、glass、README、codemap 的选区行
   （v1.2.42 行脚本更新为含 2× 变量）；版本 1.2.43；build marker →
   `endfield-build/2026-12-26-selection-weight`。
+
+## 模型选择页与菜单偶现蓝色描边（2027-01-01，v1.2.44，DSH 0.4.0-rc.2）
+
+用户反馈：某些情况下仍会在会话聊天输入框的模型选择页和其菜单中**偶现按钮蓝色描边**，要删掉。
+本轮只提交并推 GitHub，**不发 npm**。
+
+### 当前 DSH 0.4.0-rc.2 的变化（实测 asar 源码）
+
+- `dsh-client-ui-theme/src/styles/focus.css` 改为只设 `:focus-visible` 的
+  `outline-color: var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary))` +
+  `outline-width: var(--dsw-focus-ring-width)`；**另新增**
+  `html body [data-dsh-pointer-focus]:focus-visible:not(:read-write) { --dsw-focus-ring-color:
+  transparent; outline-color: transparent }`。
+  `dsh-client-ui-primitives/src/client/input-modality.ts` 在 pointerdown / 键盘移动后
+  给当前聚焦控件打 `data-dsh-pointer-focus`（不是文档根上），用于指针焦点不画环。
+- 主题旧规则 `:focus-visible:not(input)... { outline: 2px solid var(--edge-focus-ring) !important }`
+  的 `!important` 完全绕过了上面这条主机的 pointer-focus 抑制 → 鼠标 hover 模型行时
+  `onMouseMove` 会 `itemRefs.current[index]?.focus()`，程序化 focus 让 `:focus-visible` 为真，
+  host 设的 outline 透明被主题 !important 改回 2px 蓝（`--edge-focus-ring` = 主机旧蓝
+  #4176e6/#7aaaff）；菜单点击、选中后焦点返回等同类场景也复现 → 就是「偶现」。
+- ModelSelect（0.4）新增：根 div `role=menu` 包整个 MenuSurface
+  `<div data-model-menu ...>`；pane 有 root（`.cell` 角色 menuitem：模型 / 推理强度 /
+  Team 入口）、model（`.option role=menuitemradio` + 搜索清除 `.searchClear`）、effort
+  （`.option`）、detail（`conversation.input.model.pane`，内建为 Team mode 的 Switch /
+  buttons，带 `.summary` 等）。宿主这些菜单项自己的焦点反馈是
+  `:focus-visible { background: var(--dsw-alias-interactive-bg-hover) }` 且 `outline:none`
+  （`.cell/.option/.summary/.searchClear`），`.retry` / 详情页 primitive 控件则仍用 host
+  outline / box-shadow。主题全局蓝色 outline 全都被 `!important` 加了上去。
+- trigger：`<button class={clsx(css.trigger, showTeam && css.teamMode)} ... style={anchorStyle}
+  aria-haspopup="menu" aria-expanded ...>`，`anchorStyle` 是 inline
+  `--dsh-model-anchor: --dsh-model-<id>`。v1.2.35 的 `[class$='_trigger']` 只在无额外类时成立；
+  Team mode 下 class 以 `_teamMode` 结尾 → 锚点失配 → 老 trigger 蓝 outline + host box-shadow
+  再次出现。
+
+### 修复（theme.css，仍不改宿主）
+
+1. 全局键盘环：
+   ```
+   :focus-visible:not(input):not(textarea):not(select):not([contenteditable='true']):not([role='searchbox']):not([role='textbox']):not([data-dsh-pointer-focus]) { outline: 2px solid var(--edge-focus-ring, var(--edge-accent)) !important; outline-offset:1px }
+   ```
+   排除带 `[data-dsh-pointer-focus]` 的控件后，主机的指针焦点抑制生效（键盘焦点没有该属性，
+   环照旧）。这修复的不止模型菜单——所有 DSH 0.4 指针焦点控件都不再被主题 !important 打蓝环。
+2. 模型 trigger 选择器：
+   `html body [data-composer-card] button[aria-haspopup='menu'][aria-expanded]:is([style*='--dsh-model-anchor'], [class$='_trigger'], [class*='_trigger '])`
+   （+ `:focus` / `:focus-visible` 变体，特异度 (0,5,3) 与旧规则相同），保留
+   `outline:none!important; box-shadow:none!important; --dsw-focus-ring-color:transparent!important`。
+   inline anchor 是模型选择自己的标记；class 两种写法兼容单类/teamMode。仍限定 composer card。
+3. 模型菜单面：`[data-model-menu]`（容器本身也含，detail pane 的 tabIndex=-1）和其后代
+   `:focus-visible`（复制全局规则的 `:not(...)` 链，压过其特异度）→ `outline:none!important`；
+   并对 `[data-model-menu], [data-model-menu] *` 设 `--dsw-focus-ring-color: transparent !important`
+   （消灭详情页 primitive/Switch 用 box-shadow 读 focus-ring 变量的描边）。
+   菜单项的 host 背景焦点 wash 不动（键盘焦点仍可见）；`.retry`/详情页等靠 outline 的按钮
+   在本菜单内按需求不再画任何焦点环。trigger 走 2 的单独规则。无 has-selectors。
+4. 未改宿主，无新设置/字段；未改 npm/package 发布。`src/client` 未改（纯 CSS 固定规则）。
+
+### 测试
+
+`test/model-menu.test.js` fixture 升到 DSH 0.4 形状：加入 host focus.css 的
+`:focus-visible` outline-color/width 与 `[data-dsh-pointer-focus]` 透明抑制；`data-model-menu`
+包围整个菜单（root cell / option / retry / detail button / 搜索框）；modelTrigger 用
+`class="Xy_trigger Xy_teamMode"` + inline `--dsh-model-anchor`。新增断言（dark + light 冒烟）：
+- 旧 client（未修复）实测 FAIL：teamMode trigger outline solid rgb(122,170,255) + host shadow 黄、
+  pointer-focus 仍 solid 蓝、menu container/cell/option/retry/detail 全部 solid 2px 蓝；
+- 修复后：trigger（teamMode）Tab 焦点无 outline/shadow、data-selection-focus 仍无环；
+  `[data-dsh-pointer-focus]` 的普通按钮 outline 透明、移除后主题键盘环回来；
+  `[data-model-menu]` 容器、root cell、option 无 outline 且 host focus background 仍在
+  （`rgba(255,245,0,.18)` dark）；菜单 retry、detail button outline none 且
+  `--dsw-focus-ring-color` = transparent；指针焦点 option 也无 outline；light option 无 outline。
+  其它 composer 按钮的键盘蓝环仍在（控制组）。
+- `test:ci` 76 项不变（无新测试文件）；build marker →
+  `endfield-build/2027-01-01-model-menu-no-ring`；版本 1.2.44；文档 features/codemap 同步。
+  本轮不发布 npm（用户明确要求）。

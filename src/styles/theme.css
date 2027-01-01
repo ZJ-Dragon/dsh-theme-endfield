@@ -1,4 +1,4 @@
-      /* endfield-build/2026-12-26-selection-weight — read this to tell which build's sheet is mounted.
+      /* endfield-build/2027-01-01-model-menu-no-ring — read this to tell which build's sheet is mounted.
          Kept literal (no template interpolation): check.js requires the stylesheet literal to be
          interpolation-free. test/theme-sheet-refresh.test.js pins it equal to SHEET_MARKER. */
       /* ================= typography: SCOPED to the theme's own elements =====
@@ -1238,8 +1238,17 @@
          back to the app's, which is what "no theme installed" looks like.
          TEXT-ENTRY CONTROLS ARE EXCLUDED (see the next block): their focus
          feedback is owned by the input rules below, and the product decision is
-         that an input/search field shows no blue stroke when focused. */
-      :focus-visible:not(input):not(textarea):not(select):not([contenteditable='true']):not([role='searchbox']):not([role='textbox']) {
+         that an input/search field shows no blue stroke when focused.
+
+         DSH 0.4.0-rc.2 added [data-dsh-pointer-focus] to the focused control after
+         pointer input (input-modality.ts + focus.css sets its outline-color to
+         transparent). This rule's !important used to bypass that suppression, so
+         the blue ring reappeared when the app focused a control on pointer input —
+         e.g. hovering a model-menu row calls .focus() on it ("偶现" blue outline).
+         Excluding [data-dsh-pointer-focus] restores the host's pointer-focus
+         suppression; keyboard focus never carries that attribute and keeps the
+         theme's blue keyboard ring. */
+      :focus-visible:not(input):not(textarea):not(select):not([contenteditable='true']):not([role='searchbox']):not([role='textbox']):not([data-dsh-pointer-focus]) {
         outline: 2px solid var(--edge-focus-ring, var(--edge-accent)) !important;
         outline-offset: 1px;
       }
@@ -2131,11 +2140,41 @@
          The html/body/button/[aria-expanded] additions here take this rule to
          (0,5,3) for the focused state, so it wins on both layers without !important
          escalation beyond the properties below. */
-      html body [data-composer-card] button[class$='_trigger'][aria-haspopup='menu'][aria-expanded],
-      html body [data-composer-card] button[class$='_trigger'][aria-haspopup='menu'][aria-expanded]:focus,
-      html body [data-composer-card] button[class$='_trigger'][aria-haspopup='menu'][aria-expanded]:focus-visible {
+      /* DSH 0.4.0-rc.2: clsx(css.trigger, showTeam && css.teamMode) appends a second
+         class when agent-team Team mode is on, so the old class-ends-with-_trigger
+         anchor silently stopped matching for the "偶现" case. Keep the class forms
+         but also anchor on ModelSelect's own inline --dsh-model-anchor custom property
+         (style={anchorStyle} on the trigger). Still scoped to the composer card. */
+      html body [data-composer-card] button[aria-haspopup='menu'][aria-expanded]:is([style*='--dsh-model-anchor'], [class$='_trigger'], [class*='_trigger ']),
+      html body [data-composer-card] button[aria-haspopup='menu'][aria-expanded]:is([style*='--dsh-model-anchor'], [class$='_trigger'], [class*='_trigger ']):focus,
+      html body [data-composer-card] button[aria-haspopup='menu'][aria-expanded]:is([style*='--dsh-model-anchor'], [class$='_trigger'], [class*='_trigger ']):focus-visible {
         outline: none !important;
         box-shadow: none !important;
+        --dsw-focus-ring-color: transparent !important;
+      }
+      /* ---------- Model-selection menu (DSH 0.4.0-rc.2): no focus outlines/strokes ----------
+         The whole portaled model menu — root pane (cells: 模型 / 推理强度 / Team), the
+         model list and effort panes (options), and the plugin detail pane (Team switch,
+         buttons) — is one MenuSurface carrying [data-model-menu] (ModelSelect.tsx).
+         DSH's own menu rows show :focus-visible with an interactive-background wash
+         and set outline:none; the theme's global blue focus outline was painted over
+         them. DSH 0.4 also suppresses pointer focus via [data-dsh-pointer-focus] on
+         the focused control, which the theme's !important outline bypassed. Remove
+         the theme outline for the menu surface and everything inside it (including
+         the detail pane's container, tabIndex=-1), and resolve the host focus-ring
+         variable to transparent there so Switch / primitive box-shadow rings in the
+         detail pane also disappear. The model trigger is handled by its own rule
+         above. Menu rows keep the host's background focus wash (background-based
+         focus stays); everything else in the menu simply draws no stroke. The
+         :not(...) chain is copied from the global rule so this selector outranks its
+         specificity (0,6,5 vs 0,5,3) without adding any !important beyond outline +
+         the custom property. No has-selectors. */
+      html body [data-model-menu]:focus-visible:not(input):not(textarea):not(select):not([contenteditable='true']):not([role='searchbox']):not([role='textbox']):not([data-dsh-pointer-focus]),
+      html body [data-model-menu] :focus-visible:not(input):not(textarea):not(select):not([contenteditable='true']):not([role='searchbox']):not([role='textbox']):not([data-dsh-pointer-focus]) {
+        outline: none !important;
+      }
+      html body [data-model-menu],
+      html body [data-model-menu] * {
         --dsw-focus-ring-color: transparent !important;
       }
       /* ---------- Agent-preset header chip: accent fill, stock geometry ---------- */

@@ -38,6 +38,20 @@
  * data-menu-group-heading[data-stuck] / trigger），并带一个菜单外的普通 badge
  * 作为控制组，证明 badge 反转规则本身没有被删掉。
  *
+ * 4. DSH 0.4.0-rc.2：模型选择页和菜单里仍会偶现蓝色按钮描边。原因两条：
+ *    (a) 主题全局 :focus-visible 的 !important 蓝 outline 绕过了 DSH 0.4 新增的
+ *        [data-dsh-pointer-focus] 指针焦点抑制（鼠标 hover 模型行会程序化 focus 它，
+ *        菜单/触发器的 :focus-visible 仍成立 → 蓝圈偶现）；
+ *    (b) ModelSelect 新增 [data-model-menu] 整个菜单面（root 的 cell、模型/努力程度
+ *        option、detail pane 的 Team Switch/按钮）与 teamMode 情况下的
+ *        class="..._trigger ..._teamMode"（旧 [class$='_trigger'] 锚点失配）。
+ *    修复见 theme.css：全局焦点环排除 [data-dsh-pointer-focus]；[data-model-menu] 内
+ *    outline 清零 + --dsw-focus-ring-color 透明；trigger 锚点加 inline
+ *    --dsh-model-anchor 与 class 包含 _trigger 兼容 teamMode。测试的 fixture 也改成
+ *    DSH 0.4 形状（data-model-menu、teamMode trigger、menu cell / option / retry /
+ *    detail 按钮、host focus.css 的 [data-dsh-pointer-focus] 规则），并验证键盘
+ *    焦点下菜单按钮没有描边、菜单外普通按钮的键盘蓝环仍在（控制组）。
+ *
  * Usage: node test/model-menu.test.js
  */
 'use strict'
@@ -55,6 +69,10 @@ const fail = (m) => { console.error('FAIL  ' + m); failures++ }
 
 const pageFor = (dark) => `<!doctype html><html><head><meta charset="utf-8"><style>
   html,body{height:100%;margin:0}
+  /* DSH 0.4 focus.css shape: ring colour + width only; pointer focus suppression on the control. */
+  :root{--dsw-focus-ring-width:2px}
+  :focus-visible{outline-color:var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-width:var(--dsw-focus-ring-width)}
+  html body [data-dsh-pointer-focus]:focus-visible:not(:read-write){--dsw-focus-ring-color:transparent;outline-color:transparent}
   body{--dsw-alias-bg-base:#e8e8e2;--dsw-alias-bg-layer-1:#f2f2ec;--dsw-alias-label-primary:#101110;
     --dsw-alias-label-secondary:#4a4c48;--dsw-alias-label-tertiary:#6a6d68;--dsw-alias-label-caption:#5a5d58;
     --dsw-alias-border-l1:#d8d9d5;--dsw-alias-border-l2:#b6b8b3;--dsw-alias-border-l4:#9a9d98;
@@ -77,6 +95,12 @@ const pageFor = (dark) => `<!doctype html><html><head><meta charset="utf-8"><sty
   /* 0.3.0-rc.4 model menu (class suffixes copied from ModelSelect.module.css) */
   .Xy_root{position:relative;width:420px;margin:12px 0;color:var(--dsw-alias-label-primary)}
   .Xy_menu{position:relative;isolation:isolate;width:420px;padding:4px;border-radius:12px}
+  /* DSH 0.4 root-menu cell + retry + detail-pane buttons (ModelSelect / TeamModePane). */
+  .Xy_cell{box-sizing:border-box;display:flex;align-items:center;gap:6px;width:auto;min-width:100%;height:34px;padding:0 8px;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;text-align:left;cursor:pointer;outline:none}
+  .Xy_cell:focus-visible{background:var(--dsw-alias-interactive-bg-hover)}
+  .Xy_retry{flex:0 0 auto;padding:0;border:none;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}
+  .Xy_detailButton{border:0;background:transparent;color:var(--dsw-alias-label-primary);padding:4px 8px;border-radius:6px}
+  .Xy_detailButton:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}
   .Xy_material{position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--dsw-menu-surface-fill);pointer-events:none}
   .Xy_search{display:flex;padding:5px 7px;border-radius:8px}
   .Xy_search input{flex:1;border:0;outline:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:12px}
@@ -85,6 +109,7 @@ const pageFor = (dark) => `<!doctype html><html><head><meta charset="utf-8"><sty
   .Xy_heading{position:sticky;top:0;z-index:1;padding:4px 7px 2px;background:transparent;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;font-weight:500}
   .Xy_heading[data-stuck]{background:var(--dsw-alias-menu-group-header-fill)}
   .Xy_option{box-sizing:border-box;display:flex;align-items:center;gap:6px;width:auto;min-width:100%;min-height:34px;padding:5px 7px;border:none;border-radius:8px;outline:none;background:transparent;color:inherit;text-align:left;cursor:pointer}
+  .Xy_option:focus-visible{background:var(--dsw-alias-interactive-bg-hover)}
   .Xy_optionActive{background:var(--dsw-alias-interactive-bg-hover)}
   .Xy_optionCopy{display:flex;flex:1;flex-direction:column;min-width:0}
   .Xy_modelName{overflow:hidden;color:inherit;font-size:13px;line-height:18px;font-weight:400;white-space:nowrap}
@@ -100,12 +125,16 @@ const pageFor = (dark) => `<!doctype html><html><head><meta charset="utf-8"><sty
       <button class="Xy_trigger" id="headerTrigger" aria-expanded="true">Jobs</button>
     </header>
     <div data-composer-card id="composerCard">
-      <button class="Xy_trigger" id="modelTrigger" aria-haspopup="menu" aria-expanded="true">DeepSeek-V4.1-Flash 1214</button>
+      <button class="Xy_trigger Xy_teamMode" id="modelTrigger" style="--dsh-model-anchor: --dsh-model-r0" aria-haspopup="menu" aria-expanded="true">DeepSeek-V4.1-Flash 1214</button>
       <button class="Xy_otherButton" id="otherBtn">+</button>
     </div>
     <div class="Xy_root">
-      <div class="Xy_menu" role="menu">
+      <div class="Xy_menu" id="modelMenu" role="menu" data-model-menu="">
         <div class="Xy_material" aria-hidden="true"></div>
+        <button type="button" class="Xy_cell" id="menuCell" role="menuitem">模型 <span>DeepSeek-V4.1-Flash</span></button>
+        <button type="button" class="Xy_cell" id="menuCell2" role="menuitem">推理强度 <span>标准</span></button>
+        <button type="button" class="Xy_retry" id="menuRetry">重试</button>
+        <button type="button" class="Xy_detailButton" id="detailRing">Team 设置</button>
         <div class="Xy_search"><input id="q" placeholder="搜索模型..." role="searchbox"></div>
         <div class="Xy_groups">
           <section data-menu-group class="Xy_group">
@@ -264,8 +293,8 @@ const STYLES = `(() => {
     const focusModel = await browser.evaluate(FOCUS_STYLES)
     const noModelRing = focusModel.model.outline === 'none 0px rgba(0, 0, 0, 0)' || focusModel.model.outline.startsWith('none ')
     if (focusModel.model.fv && noModelRing && focusModel.model.shadow === 'none') {
-      pass('keyboard focus on the model trigger draws no theme outline and no host box-shadow')
-    } else fail('model trigger still ringed on keyboard focus: ' + JSON.stringify(focusModel.model))
+      pass('keyboard focus on the teamMode model trigger (class ends _teamMode + --dsh-model-anchor) draws no theme outline and no host box-shadow')
+    } else fail('teamMode model trigger still ringed on keyboard focus: ' + JSON.stringify(focusModel.model))
     await browser.evaluate("document.getElementById('modelTrigger').setAttribute('data-selection-focus', '')")
     const focusSelected = await browser.evaluate(FOCUS_STYLES)
     if (focusSelected.model.outline.startsWith('none ') && focusSelected.model.shadow === 'none') {
@@ -277,6 +306,83 @@ const STYLES = `(() => {
     if (focusOther.other.outline.startsWith('solid 2px')) {
       pass('control: other composer buttons keep the theme keyboard focus ring')
     } else fail('control button lost its keyboard focus ring: ' + JSON.stringify(focusOther.other))
+
+    /* ===== 5c) DSH 0.4 pointer-focus marker: the theme ring must not bypass it ===== */
+    await browser.evaluate("document.getElementById('otherBtn').setAttribute('data-dsh-pointer-focus', '')")
+    const pointerOther = await browser.evaluate(`(() => {
+      const el = document.getElementById('otherBtn'), s = getComputedStyle(el)
+      return { outlineStyle: s.outlineStyle, outlineWidth: s.outlineWidth, outlineColor: s.outlineColor }
+    })()`)
+    const ringVisible = (o) => !(o.outlineStyle === 'none' || o.outlineWidth === '0px'
+      || o.outlineColor === 'rgba(0, 0, 0, 0)' || o.outlineColor === 'transparent')
+    if (!ringVisible(pointerOther)) {
+      pass('DSH 0.4 pointer-focus marker suppresses the theme blue outline globally (control button): ' + JSON.stringify(pointerOther))
+    } else fail('theme !important outline bypasses [data-dsh-pointer-focus]: ' + JSON.stringify(pointerOther))
+    await browser.evaluate("document.getElementById('otherBtn').removeAttribute('data-dsh-pointer-focus')")
+    const otherAgain = await browser.evaluate(FOCUS_STYLES)
+    if (otherAgain.other.outline.startsWith('solid 2px')) {
+      pass('after removing pointer-focus marker, ordinary keyboard-focused buttons show the theme ring again')
+    } else fail('keyboard ring did not return after pointer-focus marker removal: ' + JSON.stringify(otherAgain.other))
+
+    /* ===== 5d) DSH 0.4 model menu surface [data-model-menu]: no button focus outlines ===== */
+    const focusViaTab = async (id) => {
+      await browser.evaluate(`(() => {
+        document.querySelectorAll('button,input,[tabindex]').forEach((el) => { el.tabIndex = -1 })
+        document.body.tabIndex = -1
+        const el = document.getElementById(${JSON.stringify(id)})
+        el.tabIndex = 0
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+        document.body.focus()
+      })()`)
+      await pressTab()
+    }
+    const FOCUS_ONE = (id) => `(() => {
+      const el = document.getElementById(${JSON.stringify(id)}), s = getComputedStyle(el)
+      return { active: document.activeElement && document.activeElement.id, fv: el.matches(':focus-visible'),
+        outlineStyle: s.outlineStyle, outlineWidth: s.outlineWidth, outlineColor: s.outlineColor,
+        background: s.backgroundColor, ring: s.getPropertyValue('--dsw-focus-ring-color').trim(), shadow: s.boxShadow }
+    })()`
+    const readOneFocus = async (id) => browser.evaluate(FOCUS_ONE(id))
+
+    await focusViaTab('modelMenu')
+    const menuFocus = await readOneFocus('modelMenu')
+    if (menuFocus.active === 'modelMenu' && menuFocus.fv && menuFocus.outlineStyle === 'none') {
+      pass('model-menu surface itself: no blue outline when keyboard/programmatic focus lands on it')
+    } else fail('model-menu surface still outlined: ' + JSON.stringify(menuFocus))
+
+    await focusViaTab('menuCell')
+    const cellFocus = await readOneFocus('menuCell')
+    if (cellFocus.active === 'menuCell' && cellFocus.fv && cellFocus.outlineStyle === 'none' && cellFocus.ring === 'transparent'
+        && cellFocus.background !== 'rgba(0, 0, 0, 0)') {
+      pass('root-menu cell: blue outline gone; host keyboard background wash remains (' + cellFocus.background + '), --dsw-focus-ring-color transparent')
+    } else fail('root-menu cell focus style wrong: ' + JSON.stringify(cellFocus))
+
+    await focusViaTab('row2')
+    const optionFocus = await readOneFocus('row2')
+    if (optionFocus.active === 'row2' && optionFocus.fv && optionFocus.outlineStyle === 'none' && optionFocus.ring === 'transparent'
+        && optionFocus.background !== 'rgba(0, 0, 0, 0)') {
+      pass('model option (role=menuitemradio): blue outline gone; host focus background wash remains (' + optionFocus.background + ')')
+    } else fail('model option focus style wrong: ' + JSON.stringify(optionFocus))
+
+    await browser.evaluate("document.getElementById('row2').setAttribute('data-dsh-pointer-focus', '')")
+    const pointerOption = await readOneFocus('row2')
+    if (pointerOption.outlineStyle === 'none' || !ringVisible(pointerOption)) {
+      pass('pointer-focused model option also draws no outline')
+    } else fail('pointer-focused model option still outlined: ' + JSON.stringify(pointerOption))
+    await browser.evaluate("document.getElementById('row2').removeAttribute('data-dsh-pointer-focus')")
+
+    await focusViaTab('menuRetry')
+    const retryFocus = await readOneFocus('menuRetry')
+    if (retryFocus.active === 'menuRetry' && retryFocus.fv && retryFocus.outlineStyle === 'none' && retryFocus.ring === 'transparent') {
+      pass('menu 重试 button (host has no outline:none) no longer receives the theme blue outline')
+    } else fail('menu retry button still outlined: ' + JSON.stringify(retryFocus))
+
+    await focusViaTab('detailRing')
+    const detailFocus = await readOneFocus('detailRing')
+    if (detailFocus.active === 'detailRing' && detailFocus.fv && detailFocus.outlineStyle === 'none'
+        && detailFocus.ring === 'transparent') {
+      pass('detail-pane button (host box-shadow ring via --dsw-focus-ring-color): outline gone and focus-ring colour transparent')
+    } else fail('detail-pane button focus style wrong: ' + JSON.stringify(detailFocus))
 
     /* ================= light ================= */
     await boot(browser, false)
@@ -292,6 +398,22 @@ const STYLES = `(() => {
     if (light.row === 'rgba(255, 245, 0, 0.16)' && light.nameFg === 'rgb(16, 17, 16)' && light.tag === 'rgb(242, 242, 236)') {
       pass('light: selected model row keeps the app wash / ink label / neutral badge')
     } else fail('light selected model row wrong: ' + JSON.stringify({ row: light.row, nameFg: light.nameFg, tag: light.tag }))
+
+    /* light smoke: model menu option still has no theme outline */
+    await browser.evaluate(`(() => {
+      document.querySelectorAll('button,input').forEach((el) => { el.tabIndex = -1 })
+      document.body.tabIndex = -1
+      const el = document.getElementById('row2'); el.tabIndex = 0
+      document.activeElement && document.activeElement.blur && document.activeElement.blur()
+      document.body.focus()
+    })()`)
+    await browser.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+    await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+    await browser.sleep(80)
+    const lightFocus = await browser.evaluate(FOCUS_ONE('row2'))
+    if (lightFocus.active === 'row2' && lightFocus.fv && lightFocus.outlineStyle === 'none' && lightFocus.ring === 'transparent') {
+      pass('light: model option has no blue outline (host background wash only)')
+    } else fail('light model option focus style wrong: ' + JSON.stringify(lightFocus))
   } finally {
     await browser.close()
   }
